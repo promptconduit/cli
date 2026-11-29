@@ -116,10 +116,14 @@ func skillsMCPTools() []*mcp.Tool {
 			Title: "Install a skill",
 			Description: "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. " +
 				"Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. " +
-				"A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill.",
+				"A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. " +
+				"Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, " +
+				"as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
 			InputSchema: objectSchema(schemaProps{
 				"skill": skillProp,
 				"all":   boolProp("Install every approved skill instead of one."),
+				"org":   strProp("Team id, slug or name: install that team's skill bundle for the repo instead of your own skills."),
+				"repo":  strProp("With org: the repo whose team skills to install. Must match the checkout at cwd (default: its repo)."),
 				"scope": strProp("Where to install.", "project", "global"),
 				"force": boolProp("Overwrite a SKILL.md that was edited locally."),
 				"cwd":   strProp("Repo directory for project scope. Default: the directory the agent runs in."),
@@ -428,9 +432,20 @@ func toolSkillsInstall(_ context.Context, raw json.RawMessage) (interface{}, err
 		Scope string `json:"scope"`
 		Force bool   `json:"force"`
 		Cwd   string `json:"cwd"`
+		Org   string `json:"org"`
+		Repo  string `json:"repo"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
+	}
+	if a.Org != "" {
+		if a.All || a.Skill != "" {
+			return nil, errors.New("org installs the team's whole bundle for the repo: omit skill and all")
+		}
+		return toolTeamSkillsInstall(a.Org, a.Repo, installOptions{cwd: absCwd(a.Cwd), scope: a.Scope, force: a.Force})
+	}
+	if a.Repo != "" {
+		return nil, errors.New("repo needs org")
 	}
 	if a.All == (a.Skill != "") {
 		return nil, errors.New("pass either skill or all: true")

@@ -22,6 +22,7 @@ var (
 	skillsRepo     string
 	skillsLocal    bool
 	skillsTool     string
+	skillsOrg      string
 )
 
 // skillsCmd is the parent command
@@ -92,7 +93,19 @@ After syncing, invoke skills with /skill-name inside Claude Code.
 
 Only approved skills are synced. Approve one with 'promptconduit skills
 approve <name>', or ask your agent (the skills_approve MCP tool). New
-skills are not installed until you do.`,
+skills are not installed until you do.
+
+Team bundle (--org):
+  Pulls the team's skills for this repo (every teammate's approved skills,
+  merged) into the checkout: .claude/skills/INDEX.md plus one
+  .claude/skills/<name>/SKILL.md per skill. Team skills that have left the
+  bundle are removed unless you edited them. Files edited locally are kept
+  unless --force.
+
+Examples:
+  promptconduit skills sync
+  promptconduit skills sync --org acme             # this checkout's repo
+  promptconduit skills sync --org acme --repo api  # must match the checkout`,
 	RunE: runSkillsSync,
 }
 
@@ -127,6 +140,9 @@ func init() {
 
 	skillsSyncCmd.Flags().StringVar(&skillsSyncDir, "dir", "", "Override global command directory (default: ~/.claude/commands/)")
 	skillsSyncCmd.Flags().StringP("format", "f", "text", "Output format (text, json)")
+	skillsSyncCmd.Flags().StringVar(&skillsOrg, "org", "", "Pull this team's skill bundle for the repo instead (team id, slug or name)")
+	skillsSyncCmd.Flags().StringVar(&skillsRepo, "repo", "", "With --org: the repo whose team skills to pull (default: this checkout's repo)")
+	skillsSyncCmd.Flags().BoolVar(&skillsInstallForce, "force", false, "With --org: overwrite team skill files edited locally")
 
 	skillsPatternsCmd.Flags().StringP("format", "f", "text", "Output format (text, json)")
 	skillsPatternsCmd.Flags().StringVar(&skillsRepo, "repo", "", "Scope to a specific project (auto-detected if in a git repo)")
@@ -134,6 +150,8 @@ func init() {
 	skillsInstallCmd.Flags().BoolVar(&skillsInstallAll, "all", false, "Install every approved skill")
 	skillsInstallCmd.Flags().StringVar(&skillsInstallScope, "scope", "", "Install scope: project (in current git repo) or global (~/.claude/skills)")
 	skillsInstallCmd.Flags().BoolVar(&skillsInstallForce, "force", false, "Overwrite local edits without prompting")
+	skillsInstallCmd.Flags().StringVar(&skillsOrg, "org", "", "Install this team's skill bundle for the repo (team id, slug or name)")
+	skillsInstallCmd.Flags().StringVar(&skillsRepo, "repo", "", "With --org: the repo whose team skills to install (default: this checkout's repo)")
 
 	skillsUninstallCmd.Flags().BoolVar(&skillsUninstallAll, "all", false, "Uninstall every promptconduit-installed skill")
 	skillsUninstallCmd.Flags().BoolVar(&skillsUninstallForce, "force", false, "Remove even if the file has been hand-edited")
@@ -288,6 +306,22 @@ func runSkillsGenerate(cmd *cobra.Command, args []string) error {
 }
 
 func runSkillsSync(cmd *cobra.Command, args []string) error {
+	if skillsOrg != "" {
+		if skillsSyncDir != "" {
+			return fmt.Errorf("--dir doesn't apply to --org: team skills go in the repo's .claude/skills")
+		}
+		format, _ := cmd.Flags().GetString("format")
+		return runTeamSkillsPull(skillsOrg, skillsRepo, installOptions{
+			force: skillsInstallForce,
+			askOverwrite: func(name string) bool {
+				return confirm(fmt.Sprintf("%s has local modifications — overwrite?", name))
+			},
+			out: cmd.OutOrStderr(),
+		}, format == "json")
+	}
+	if skillsRepo != "" || skillsInstallForce {
+		return fmt.Errorf("--repo and --force need --org")
+	}
 	cfg := client.LoadConfig()
 	if !cfg.IsConfigured() {
 		return fmt.Errorf("API key not configured. Run: promptconduit login")

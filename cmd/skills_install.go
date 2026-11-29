@@ -46,7 +46,14 @@ The argument is matched as a UUID first, falling back to skill name. If
 multiple skills share the same name (common after re-running 'generate'),
 the command errors with each candidate's UUID so you can disambiguate.
 
+With --org, installs the team's bundle for this checkout's repo instead:
+every teammate's approved skills for the repo, merged, written as
+.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.
+Team skills that have left the bundle are removed unless you edited them.
+
 Examples:
+  promptconduit skills install --org acme
+  promptconduit skills install --org acme --repo api
   promptconduit skills install shipping-features
   promptconduit skills install shipping-features --scope project
   promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45
@@ -161,6 +168,22 @@ func runSkillsDelete(cmd *cobra.Command, args []string) error {
 // ============================================================================
 
 func runSkillsInstall(cmd *cobra.Command, args []string) error {
+	if skillsOrg != "" {
+		if skillsInstallAll || len(args) > 0 {
+			return errors.New("--org installs the team's whole bundle for the repo: drop the skill name and --all")
+		}
+		return runTeamSkillsPull(skillsOrg, skillsRepo, installOptions{
+			scope: skillsInstallScope,
+			force: skillsInstallForce,
+			askOverwrite: func(name string) bool {
+				return confirm(fmt.Sprintf("%s has local modifications — overwrite?", name))
+			},
+			out: cmd.OutOrStderr(),
+		}, false)
+	}
+	if skillsRepo != "" {
+		return errors.New("--repo needs --org")
+	}
 	if skillsInstallAll && len(args) > 0 {
 		return errors.New("--all is mutually exclusive with a positional skill name")
 	}
