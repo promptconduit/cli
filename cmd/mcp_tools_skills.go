@@ -50,6 +50,18 @@ func skillsMCPTools() []*mcp.Tool {
 			Handler:     toolSkillsPatterns,
 		},
 		{
+			Name:  "skills_impact",
+			Title: "Skills impact",
+			Description: "Did your approved skills make sessions cheaper? For each repo, its sessions before vs after the first approved skill that applies " +
+				"(approval or first use, whichever is earlier): median turns, tokens and cost per session, tool-error rate, and an estimated saving per month (USD). " +
+				"A correlation, not proof: report the sample sizes and say \"not enough data yet\" when enough_data is false. Pass org for the team view (each member, summed). Needs promptconduit login.",
+			InputSchema: objectSchema(schemaProps{
+				"org": strProp("Team id, slug or name for the team view. Omit for your own report."),
+			}),
+			Annotations: readOnly("Skills impact"),
+			Handler:     toolSkillsImpact,
+		},
+		{
 			Name:  "skills_generate",
 			Title: "Detect skills",
 			Description: "Run skill detection on your synced transcripts and return the skills found (new ones appear in skills_list as \"new\"). " +
@@ -242,6 +254,27 @@ func toolSkillsPatterns(_ context.Context, raw json.RawMessage) (interface{}, er
 		}
 		data["scope"] = scopeLabel(repo)
 		return data, nil
+	})
+}
+
+func toolSkillsImpact(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	var a struct {
+		Org string `json:"org"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.Org != "" {
+		return teamCall(a.Org, func(c *client.Client, o teamOrgInfo) (interface{}, error) {
+			return teamData("failed to get team skills impact", c.GetTeamSkillsImpact(o.ID), o)
+		})
+	}
+	return skillsCall(func(c *client.Client) (interface{}, error) {
+		resp := c.GetSkillsImpact()
+		if !resp.Success {
+			return nil, teamAPIError("failed to get skills impact", resp)
+		}
+		return resp.Data, nil
 	})
 }
 

@@ -63,6 +63,12 @@ func (c *Client) GetTeamSavings(orgID, period string) *APIResponse {
 	return c.Get(orgPath(orgID, "/analytics/savings"), map[string]string{"period": period})
 }
 
+// GetTeamSkillsImpact returns each member's sessions before vs after their
+// approved skills, with the team's estimated monthly saving.
+func (c *Client) GetTeamSkillsImpact(orgID string) *APIResponse {
+	return c.Get(orgPath(orgID, "/skills/impact"), nil)
+}
+
 // ListBudgets returns the organization's monthly budgets with month-to-date spend.
 func (c *Client) ListBudgets(orgID string) *APIResponse {
 	return c.Get(orgPath(orgID, "/budgets"), nil)

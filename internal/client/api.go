@@ -1087,6 +1087,12 @@ func (c *Client) GetSkillPatterns(repoName string) *APIResponse {
 	return c.Get("/v1/skills/patterns", map[string]string{"repo": repoName})
 }
 
+// GetSkillsImpact returns the caller's sessions before vs after their approved
+// skills, per repo and per skill, with an estimated monthly saving.
+func (c *Client) GetSkillsImpact() *APIResponse {
+	return c.Get("/v1/skills/impact", nil)
+}
+
 // ApproveSkill approves or rejects a skill by ID.
 func (c *Client) ApproveSkill(id string, approve bool) *APIResponse {
 	return c.patchRequest(fmt.Sprintf("/v1/skills/%s", id), map[string]interface{}{"is_approved": approve})
