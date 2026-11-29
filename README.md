@@ -584,6 +584,7 @@ Environment variables override config file settings:
 | `PROMPTCONDUIT_BATCH_UPLOAD` | No | on | `0`/`false` sends one request per event instead of [batching](#how-events-are-uploaded) |
 | `PROMPTCONDUIT_TELEMETRY` | No | on | `0`/`false`/`off` disables the [anonymous usage ping](#anonymous-usage-ping) |
 | `DO_NOT_TRACK` | No | unset | `1` disables the [anonymous usage ping](#anonymous-usage-ping) |
+| `PC_CAMPAIGN` | No | unset | `<source>/<campaign>` to credit `login` / checkout to (see [Privacy & Security](#privacy--security)) |
 | `PROMPTCONDUIT_NO_INPUT` | No | unset | `1` never prompts (same as `--no-input`) |
 | `PROMPTCONDUIT_QUIET` | No | unset | `1` hides update and telemetry notices and tips (same as `--quiet`) |
 | `PROMPTCONDUIT_NO_TIPS` | No | unset | `1` hides the occasional tip under `cost` output (shown at most weekly, never once you've used `team`) |
@@ -857,6 +858,14 @@ make snapshot
   `promptconduit config set --disable-auto-update=true` or
   `PROMPTCONDUIT_AUTO_UPDATE=0`.
 - **Anonymous usage ping**: see [below](#anonymous-usage-ping).
+- **Install campaign**: if you copied the install command from a
+  promptconduit.dev visit that came from a campaign link, the command carries
+  `PC_CAMPAIGN=<source>/<campaign>` and the installer saves it to
+  `~/.config/promptconduit/campaign`. For 30 days `promptconduit login` adds
+  it to the sign-in page URL as `utm_source` / `utm_campaign`, and
+  `team billing checkout` passes it with the checkout, so the sign-up is
+  credited to that link. Nothing else is sent, and without a campaign nothing
+  is saved or added. Delete the file to drop it.
 
 ### Anonymous usage ping
 

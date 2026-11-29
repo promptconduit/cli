@@ -6,7 +6,9 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"time"
 
+	"github.com/promptconduit/cli/internal/campaign"
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/spf13/cobra"
 )
@@ -203,7 +205,7 @@ func runTeamBillingCheckout(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--tier must be team or growth")
 	}
 	return teamRun(func(c *client.Client, org teamOrgInfo) error {
-		return outputBillingURL(org, c.CreateTeamCheckout(org.ID, billingTier, nil), "failed to start checkout",
+		return outputBillingURL(org, c.CreateTeamCheckout(org.ID, billingTier, installCampaign()), "failed to start checkout",
 			"Finish checkout in your browser; nothing is charged until you do:")
 	})
 }
@@ -458,4 +460,11 @@ func slackWebhookArg(arg string, stdin io.Reader) (string, error) {
 		return u, nil
 	}
 	return "", fmt.Errorf("no webhook URL on stdin")
+}
+
+// installCampaign is the campaign the CLI was installed under (internal/campaign)
+// as checkout utm_* values, or nil, so a terminal checkout is credited like a web one.
+func installCampaign() map[string]string {
+	c, _ := campaign.Load(client.ConfigDir(), time.Now())
+	return c.Params()
 }

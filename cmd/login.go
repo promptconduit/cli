@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/promptconduit/cli/internal/campaign"
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/spf13/cobra"
 )
@@ -63,6 +64,11 @@ func performLogin(cmd *cobra.Command, apiURLOverride string, openBrowser bool) (
 	verificationURL := deviceResp.VerificationURI
 	if verificationURL == "" {
 		verificationURL = deviceResp.VerificationURIComplete
+	}
+	// Credit the sign-up to the campaign the CLI was installed under, if any
+	// (internal/campaign). Without one the URL is unchanged.
+	if c, ok := campaign.Load(client.ConfigDir(), time.Now()); ok {
+		verificationURL = c.AddToURL(verificationURL)
 	}
 
 	_, _ = fmt.Fprintf(out, "\nTo sign in, visit:\n  %s\n\n", verificationURL)
