@@ -1098,6 +1098,18 @@ func (c *Client) ApproveSkill(id string, approve bool) *APIResponse {
 	return c.patchRequest(fmt.Sprintf("/v1/skills/%s", id), map[string]interface{}{"is_approved": approve})
 }
 
+// RetireSkill archives a skill (status "archived") so it leaves the active
+// lists. It is what the web UI's "Retire" does on an outdated skill.
+func (c *Client) RetireSkill(id string) *APIResponse {
+	return c.patchRequest(fmt.Sprintf("/v1/skills/%s", id), map[string]interface{}{"status": "archived"})
+}
+
+// KeepSkill hides a skill's "may be outdated" flags for 30 days (the web
+// UI's "Keep it").
+func (c *Client) KeepSkill(id string) *APIResponse {
+	return c.patchRequest(fmt.Sprintf("/v1/skills/%s", id), map[string]interface{}{"health_action": "keep"})
+}
+
 // GetSkill fetches a single skill by ID. Returns 404 if not found or
 // already soft-deleted.
 func (c *Client) GetSkill(id string) *APIResponse {

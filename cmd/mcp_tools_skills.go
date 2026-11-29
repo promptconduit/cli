@@ -26,10 +26,12 @@ func skillsMCPTools() []*mcp.Tool {
 		{
 			Name:  "skills_list",
 			Title: "List skills",
-			Description: "Skills detected from your AI coding sessions, with name, description, type, confidence, repo scope and approval state. " +
-				"filter \"new\" (default) is what still needs a decision, \"ready\" is approved and installable, \"removed\" is rejected. Needs promptconduit login.",
+			Description: "Skills detected from your AI coding sessions, with name, description, type, confidence, repo scope, approval state and health. " +
+				"filter \"new\" (default) is what still needs a decision, \"ready\" is approved and installable, \"outdated\" is approved but flagged by the daily re-check, \"removed\" is rejected. " +
+				"health is null until checked. When health.status is \"outdated\", tell the user the skill may be outdated, quote each health.reasons[].detail (and its error if any), " +
+				"and ask whether to update it, retire it (skills_retire) or keep it (skills_keep). Needs promptconduit login.",
 			InputSchema: objectSchema(schemaProps{
-				"filter": strProp("Which skills (default new).", "new", "ready", "removed", "all"),
+				"filter": strProp("Which skills (default new).", "new", "ready", "outdated", "removed", "all"),
 				"repo":   strProp("Only skills for this repo (e.g. acme/api). Omit for every scope; each skill's repo_name says which repo it belongs to, and an empty repo_name means global."),
 				"type":   strProp("Only this skill type.", "workflow", "command", "template", "checklist"),
 				"limit":  intProp("Maximum skills to return (default 50).", 1, 100),
@@ -92,6 +94,24 @@ func skillsMCPTools() []*mcp.Tool {
 			Handler:     toolSkillsReject,
 		},
 		{
+			Name:  "skills_retire",
+			Title: "Retire a skill",
+			Description: "Archive a skill so it leaves every skills_list filter. Use it when the user chooses to retire a skill flagged \"may be outdated\" (health.status \"outdated\"). " +
+				"Installed SKILL.md files are not touched. Only call it after the user has chosen to retire this skill.",
+			InputSchema: objectSchema(schemaProps{"skill": skillProp}, "skill"),
+			Annotations: teamWrite("Retire a skill", false, true),
+			Handler:     toolSkillsRetire,
+		},
+		{
+			Name:  "skills_keep",
+			Title: "Keep a skill",
+			Description: "Keep a skill flagged \"may be outdated\": hides its health flags for 30 days (health.snoozed_until). " +
+				"Use it when the user says the skill is still right.",
+			InputSchema: objectSchema(schemaProps{"skill": skillProp}, "skill"),
+			Annotations: teamWrite("Keep a skill", false, true),
+			Handler:     toolSkillsKeep,
+		},
+		{
 			Name:  "skills_install",
 			Title: "Install a skill",
 			Description: "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. " +
@@ -148,7 +168,7 @@ func skillRepo(repo *string, cwd string) string {
 // skillSummary keeps the fields an agent needs to decide about a skill.
 func skillSummary(m map[string]interface{}) map[string]interface{} {
 	out := map[string]interface{}{}
-	for _, k := range []string{"id", "name", "display_name", "description", "skill_type", "confidence", "repo_name", "conversation_count", "created_at", "evidence", "last_verified_at"} {
+	for _, k := range []string{"id", "name", "display_name", "description", "skill_type", "confidence", "repo_name", "conversation_count", "created_at", "evidence", "last_verified_at", "health"} {
 		if v, ok := m[k]; ok && v != nil {
 			out[k] = v
 		}
@@ -194,29 +214,33 @@ func toolSkillsList(_ context.Context, raw json.RawMessage) (interface{}, error)
 	approved := ""
 	switch a.Filter {
 	case "new", "all":
-	case "ready":
+	case "ready", "outdated":
 		approved = "true"
 	case "removed":
 		approved = "false"
 	default:
-		return nil, fmt.Errorf("filter must be new, ready, removed or all, got %q", a.Filter)
+		return nil, fmt.Errorf("filter must be new, ready, outdated, removed or all, got %q", a.Filter)
 	}
 	if a.Limit == 0 {
 		a.Limit = 50
 	}
 	return skillsCall(func(c *client.Client) (interface{}, error) {
-		// "new" (is_approved null) can't be expressed server-side, so fetch
-		// the server maximum and filter here before applying limit.
+		// "new" (is_approved null) and "outdated" (health) can't be expressed
+		// server-side, so fetch the server maximum and filter here before
+		// applying limit.
 		fetch := a.Limit
-		if a.Filter == "new" {
+		if a.Filter == "new" || a.Filter == "outdated" {
 			fetch = 100
 		}
 		resp := c.GetSkills(approved, a.Type, fetch, a.Repo)
 		if !resp.Success {
 			return nil, teamAPIError("failed to list skills", resp)
 		}
-		if a.Filter == "new" {
+		switch a.Filter {
+		case "new":
 			filterUnapproved(resp.Data)
+		case "outdated":
+			filterOutdated(resp.Data)
 		}
 		skills := summarizeSkills(resp.Data)
 		if len(skills) > a.Limit {
@@ -229,6 +253,8 @@ func toolSkillsList(_ context.Context, raw json.RawMessage) (interface{}, error)
 				out["note"] = "No new skills. Run skills_generate to detect skills from synced transcripts, or check filter \"ready\" for approved ones."
 			case "ready":
 				out["note"] = "No approved skills. Approve one from filter \"new\" with skills_approve."
+			case "outdated":
+				out["note"] = "No approved skill is flagged as may be outdated."
 			}
 		}
 		return out, nil
@@ -351,6 +377,45 @@ func approveOrRejectTool(raw json.RawMessage, approve bool) (interface{}, error)
 			out["next"] = "Install it with skills_install."
 		} else {
 			out["state"] = "removed"
+		}
+		return out, nil
+	})
+}
+
+func toolSkillsRetire(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	return skillHealthTool(raw, true)
+}
+
+func toolSkillsKeep(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	return skillHealthTool(raw, false)
+}
+
+func skillHealthTool(raw json.RawMessage, retire bool) (interface{}, error) {
+	var a struct {
+		Skill string `json:"skill"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	return skillsCall(func(c *client.Client) (interface{}, error) {
+		skill, err := resolveSkill(c, a.Skill)
+		if err != nil {
+			return nil, err
+		}
+		id, _ := skill["id"].(string)
+		if id == "" {
+			return nil, fmt.Errorf("skill %q has no id", a.Skill)
+		}
+		resp, verb, done := skillHealthAction(c, id, retire)
+		if !resp.Success {
+			return nil, teamAPIError("failed to "+verb+" skill", resp)
+		}
+		out := skillSummary(skill)
+		delete(out, "health")
+		out["result"] = done
+		if retire {
+			out["state"] = "retired"
+			out["next"] = "Remove an installed copy with promptconduit skills uninstall <name> if the user wants it gone locally too."
 		}
 		return out, nil
 	})

@@ -38,6 +38,8 @@ Examples:
   promptconduit skills generate         # Detect skills from your usage patterns
   promptconduit skills list             # List detected skills
   promptconduit skills list --approved  # Show only approved skills
+  promptconduit skills list --filter outdated  # Approved skills that may be outdated
+  promptconduit skills retire <name>    # Archive one you no longer want
   promptconduit skills sync             # Install approved skills to ~/.claude/commands/
   promptconduit skills patterns         # Show recurring prompt patterns`,
 }
@@ -49,6 +51,8 @@ var skillsListCmd = &cobra.Command{
 	Long: `List skills detected from your AI coding session patterns.
 
 Use --approved to filter for approved skills ready to install.
+Use --filter outdated for approved skills the daily re-check flagged as
+may be outdated (update or retire?).
 Use --type to filter by skill type (workflow, command, template, checklist).`,
 	RunE: runSkillsList,
 }
@@ -109,7 +113,7 @@ Requires the Anthropic API key to be configured on the platform.`,
 func init() {
 	skillsListCmd.Flags().StringP("format", "f", "text", "Output format (text, json)")
 	skillsListCmd.Flags().StringVar(&skillsApproved, "approved", "", "Filter by approval: true, false, or pending")
-	skillsListCmd.Flags().StringVar(&skillsFilter, "filter", "all", "Tab filter: new (unapproved), ready (approved), removed (rejected), all")
+	skillsListCmd.Flags().StringVar(&skillsFilter, "filter", "all", "Tab filter: new (unapproved), ready (approved), outdated (approved, may be outdated), removed (rejected), all")
 	skillsListCmd.Flags().StringVar(&skillsType, "type", "", "Filter by type: workflow, command, template, checklist")
 	skillsListCmd.Flags().IntVarP(&skillsLimit, "limit", "l", 50, "Maximum number of skills to show")
 	skillsListCmd.Flags().StringVar(&skillsRepo, "repo", "", "Filter to a specific project (e.g. my-org/my-repo)")
@@ -163,9 +167,13 @@ func runSkillsList(cmd *cobra.Command, args []string) error {
 	// Server has an approved=true|false param; null requires a client-side pass.
 	approvedFilter := ""
 	wantNullOnly := false
+	wantOutdated := false
 	switch strings.ToLower(skillsFilter) {
 	case "ready":
 		approvedFilter = "true"
+	case "outdated":
+		approvedFilter = "true"
+		wantOutdated = true
 	case "removed":
 		approvedFilter = "false"
 	case "new":
@@ -179,11 +187,16 @@ func runSkillsList(cmd *cobra.Command, args []string) error {
 			approvedFilter = "false"
 		}
 	default:
-		return fmt.Errorf("invalid --filter %q (want new|ready|removed|all)", skillsFilter)
+		return fmt.Errorf("invalid --filter %q (want new|ready|outdated|removed|all)", skillsFilter)
 	}
 
 	apiClient := client.NewClient(cfg, Version)
-	resp := apiClient.GetSkills(approvedFilter, skillsType, skillsLimit, skillsRepo)
+	// Health has no server-side filter: fetch the server maximum and filter here.
+	fetch := skillsLimit
+	if wantOutdated && fetch < 100 {
+		fetch = 100
+	}
+	resp := apiClient.GetSkills(approvedFilter, skillsType, fetch, skillsRepo)
 
 	if !resp.Success {
 		return fmt.Errorf("failed to list skills: %s", resp.Error)
@@ -191,6 +204,12 @@ func runSkillsList(cmd *cobra.Command, args []string) error {
 
 	if wantNullOnly {
 		filterUnapproved(resp.Data)
+	}
+	if wantOutdated {
+		filterOutdated(resp.Data)
+		if list, _ := resp.Data["skills"].([]interface{}); len(list) > skillsLimit {
+			resp.Data["skills"] = list[:skillsLimit]
+		}
 	}
 
 	format, _ := cmd.Flags().GetString("format")
@@ -489,6 +508,7 @@ func outputSkillsList(data map[string]interface{}) error {
 		if description != "" {
 			fmt.Printf("          %s\n", description)
 		}
+		printSkillHealth(skill, "          ")
 		printEvidence(skill, "          ")
 		fmt.Println()
 	}
@@ -497,6 +517,15 @@ func outputSkillsList(data map[string]interface{}) error {
 		fmt.Printf("Showing %d of %.0f skills\n", len(skills), total)
 	}
 
+	outdated := 0
+	for _, s := range skills {
+		if m, ok := s.(map[string]interface{}); ok && skillOutdated(m) {
+			outdated++
+		}
+	}
+	if outdated > 0 {
+		fmt.Printf("%d may be outdated: update the skill, or 'promptconduit skills retire <name>' / 'promptconduit skills keep <name>'.\n", outdated)
+	}
 	fmt.Println("Approve with 'promptconduit skills approve <name>', then 'promptconduit skills install <name>' (or ask your agent).")
 	return nil
 }

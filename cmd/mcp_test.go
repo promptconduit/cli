@@ -100,11 +100,12 @@ func TestMCPToolDefinitions(t *testing.T) {
 		"team_invite": true, "team_create": true, "team_join": true,
 		"team_billing_checkout": true, "team_billing_portal": true, "team_set_member_role": true,
 		"team_remove_member": true, "team_connect_slack": true, "team_disconnect_slack": true,
-		"skills_generate": true, "skills_approve": true, "skills_reject": true, "skills_install": true, "skills_delete": true}
+		"skills_generate": true, "skills_approve": true, "skills_reject": true, "skills_install": true, "skills_delete": true,
+		"skills_retire": true, "skills_keep": true}
 	destructive := map[string]bool{"team_remove_budget": true, "team_set_member_role": true,
 		"team_remove_member": true, "team_disconnect_slack": true, "skills_delete": true}
 	tools := buildMCPServer().Tools()
-	if len(tools) != 35 {
+	if len(tools) != 37 {
 		t.Errorf("tool count = %d", len(tools))
 	}
 	for _, tool := range tools {
@@ -212,7 +213,8 @@ func fakeSkillsAPI(t *testing.T) (*httptest.Server, *[]string) {
 	t.Helper()
 	var calls []string
 	const list = `{"skills":[
-		{"id":"11111111-1111-1111-1111-111111111111","name":"ship-it","description":"Ship a PR","skill_type":"workflow","confidence":0.9,"is_approved":true,"repo_name":""},
+		{"id":"11111111-1111-1111-1111-111111111111","name":"ship-it","description":"Ship a PR","skill_type":"workflow","confidence":0.9,"is_approved":true,"repo_name":"",
+		 "health":{"status":"outdated","reasons":[{"flag":"command_gone","detail":"make ship failed in 3 sessions since approval.","error":"make: *** No rule to make target"}],"checked_at":"2026-11-29T14:00:00Z","snoozed_until":null}},
 		{"id":"22222222-2222-2222-2222-222222222222","name":"triage","description":"Triage issues","skill_type":"workflow","confidence":0.7,"is_approved":null,"repo_name":"acme/api"},
 		{"id":"33333333-3333-3333-3333-333333333333","name":"old","is_approved":false}],"total":3}`
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -316,6 +318,42 @@ func TestMCPSkillsTools(t *testing.T) {
 	}
 	if last := (*calls)[len(*calls)-1]; !strings.HasPrefix(last, "DELETE /v1/skills/33333333-3333-3333-3333-333333333333") {
 		t.Errorf("delete call = %s", last)
+	}
+}
+
+func TestMCPSkillsHealth(t *testing.T) {
+	isolatedHome(t)
+	srv, calls := fakeSkillsAPI(t)
+	t.Setenv("PROMPTCONDUIT_API_URL", srv.URL)
+	t.Setenv("PROMPTCONDUIT_API_KEY", "k")
+
+	// "outdated" asks for approved skills and keeps only flagged ones, with health.
+	r := callTool(t, "skills_list", `{"filter":"outdated"}`)
+	sc := r["structuredContent"].(map[string]interface{})
+	if r["isError"] == true || sc["count"] != float64(1) {
+		t.Fatalf("outdated list = %v", r)
+	}
+	if first := (*calls)[0]; !strings.Contains(first, "approved=true") {
+		t.Errorf("outdated list call = %s", first)
+	}
+	skill := sc["skills"].([]interface{})[0].(map[string]interface{})
+	health, _ := skill["health"].(map[string]interface{})
+	if skill["name"] != "ship-it" || health["status"] != "outdated" || len(health["reasons"].([]interface{})) != 1 {
+		t.Errorf("outdated skill = %v", skill)
+	}
+
+	// Retire archives, keep snoozes; both PATCH the resolved id.
+	if r := callTool(t, "skills_retire", `{"skill":"ship-it"}`); r["isError"] == true || r["structuredContent"].(map[string]interface{})["state"] != "retired" {
+		t.Fatalf("retire = %v", r)
+	}
+	if last := (*calls)[len(*calls)-1]; !strings.HasPrefix(last, "PATCH /v1/skills/11111111-1111-1111-1111-111111111111") || !strings.Contains(last, `"status":"archived"`) {
+		t.Errorf("retire call = %s", last)
+	}
+	if r := callTool(t, "skills_keep", `{"skill":"ship-it"}`); r["isError"] == true {
+		t.Fatalf("keep = %v", r)
+	}
+	if last := (*calls)[len(*calls)-1]; !strings.Contains(last, `"health_action":"keep"`) {
+		t.Errorf("keep call = %s", last)
 	}
 }
 
