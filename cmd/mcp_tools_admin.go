@@ -188,6 +188,12 @@ func toolTeamBillingCheckout(_ context.Context, raw json.RawMessage) (interface{
 		"utm_source": a.UTMSource, "utm_medium": a.UTMMedium,
 		"utm_campaign": a.UTMCampaign, "utm_content": a.UTMContent,
 	}
+	if a.UTMCampaign == "" {
+		// No campaign in the arguments: use the one the CLI was installed under, if any.
+		for k, v := range installCampaign() {
+			campaign[k] = v
+		}
+	}
 	return teamCall(a.Org, func(c *client.Client, o teamOrgInfo) (interface{}, error) {
 		out, err := teamData("failed to start checkout", c.CreateTeamCheckout(o.ID, a.Tier, campaign), o)
 		return withNextStep(out, err,

@@ -9,6 +9,7 @@
 # Environment variables:
 #   PROMPTCONDUIT_VERSION - Install a specific version (default: latest)
 #   PROMPTCONDUIT_INSTALL_DIR - Installation directory (default: /usr/local/bin)
+#   PC_CAMPAIGN - <source>/<campaign> the command was copied under (set by promptconduit.dev)
 #
 
 set -e
@@ -161,6 +162,23 @@ configure_api_key() {
     fi
 }
 
+# Remember the campaign the install command was copied under (PC_CAMPAIGN=<source>/<campaign>,
+# added by promptconduit.dev when the visit came from a campaign link) in the config dir.
+# `promptconduit login` adds it to the sign-in page URL (for 30 days) so that sign-up is
+# credited to the campaign. Nothing is stored without it; an invalid value is ignored.
+store_campaign() {
+    local tag="${PC_CAMPAIGN:-}"
+    if [ -z "$tag" ]; then
+        return
+    fi
+    if ! [[ "$tag" =~ ^[a-z0-9][a-z0-9_.-]{0,63}/[a-z0-9][a-z0-9_.-]{0,63}$ ]]; then
+        unset PC_CAMPAIGN
+        return
+    fi
+    local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/promptconduit"
+    mkdir -p "$config_dir" 2>/dev/null && printf '%s\n' "$tag" > "$config_dir/campaign" 2>/dev/null || true
+}
+
 # Run the init wizard after install when in an interactive terminal
 run_init_wizard() {
     local api_key="$1"
@@ -235,6 +253,9 @@ main() {
 
     # Configure API key if provided
     configure_api_key "$api_key"
+
+    # Remember the landing campaign, if the copied command carried one
+    store_campaign
 
     # Run init wizard if interactive terminal and CLI is available
     run_init_wizard "$api_key"
