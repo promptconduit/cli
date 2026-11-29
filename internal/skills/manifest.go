@@ -145,6 +145,19 @@ func (m *Manifest) Find(name string) *Entry {
 	return nil
 }
 
+// RecordedSHA returns the sha256 the manifest recorded for the file at
+// path, from any entry, or "" if no entry wrote that file.
+func (m *Manifest) RecordedSHA(path string) string {
+	for _, e := range m.Skills {
+		for _, f := range e.Files {
+			if f.Path == path {
+				return f.SHA256
+			}
+		}
+	}
+	return ""
+}
+
 // Add inserts or replaces the entry keyed by Name. Replacement matches the
 // semantics of "I just (re)installed this skill — record the new state."
 func (m *Manifest) Add(entry Entry) {

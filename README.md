@@ -174,6 +174,10 @@ promptconduit skills generate --local [flags]
 # Generate skills via platform (requires account)
 promptconduit skills generate [flags]
 
+# Pull your team's skills for this repo (every teammate's approved skills, merged)
+# into .claude/skills/INDEX.md + .claude/skills/<name>/SKILL.md
+promptconduit skills sync --org <team> [--repo <repo>]
+
 # Sync transcripts (manual)
 promptconduit sync [tool] [flags]
 

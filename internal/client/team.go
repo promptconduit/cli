@@ -101,14 +101,28 @@ func (c *Client) SetRepoClient(orgID, repoName, clientName string) *APIResponse 
 // On failure the CSV is empty and the APIResponse carries the error (with the
 // problem body parsed into Data, like every other call); it is nil on success.
 func (c *Client) ExportTeamCost(orgID, period, by string) (string, *APIResponse) {
+	return c.getText(orgPath(orgID, "/analytics/export"), url.Values{"period": {period}, "by": {by}})
+}
+
+// GetTeamSkillsBundle returns the team's skill bundle for one repo: the
+// capped index plus one SKILL.md per skill, built from every member's
+// approved skills for that repo (format: skills.ParseBundle). Errors come
+// back the same way as ExportTeamCost's.
+func (c *Client) GetTeamSkillsBundle(orgID, repoName string) (string, *APIResponse) {
+	return c.getText(orgPath(orgID, "/skills/export"), url.Values{"repo": {repoName}})
+}
+
+// getText GETs a non-JSON body (CSV, markdown). On failure the text is empty
+// and the APIResponse carries the error, with the problem body parsed into
+// Data like every other call; it is nil on success.
+func (c *Client) getText(path string, q url.Values) (string, *APIResponse) {
 	fail := func(msg string) (string, *APIResponse) {
 		return "", &APIResponse{Success: false, Error: msg}
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(c.config.TimeoutSeconds)*time.Second)
 	defer cancel()
 
-	q := url.Values{"period": {period}, "by": {by}}
-	req, err := http.NewRequestWithContext(ctx, "GET", c.config.APIURL+orgPath(orgID, "/analytics/export")+"?"+q.Encode(), nil)
+	req, err := http.NewRequestWithContext(ctx, "GET", c.config.APIURL+path+"?"+q.Encode(), nil)
 	if err != nil {
 		return fail(fmt.Sprintf("failed to create request: %v", err))
 	}

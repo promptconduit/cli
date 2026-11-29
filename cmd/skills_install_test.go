@@ -110,6 +110,9 @@ func setupSkillsEnv(t *testing.T, apiURL string) (configDir, homeDir string) {
 	skillsUninstallAll = false
 	skillsUninstallForce = false
 	skillsDeleteYes = false
+	skillsOrg = ""
+	skillsRepo = ""
+	skillsSyncDir = ""
 
 	// The promptconduit config dir is derived from XDG_CONFIG_HOME/promptconduit.
 	// Confirm with the real helper so the test assertions match production.
@@ -273,6 +276,26 @@ func TestInstall_MutexFlags(t *testing.T) {
 	skillsInstallAll = true
 	if err := runSkillsInstall(skillsInstallCmd, []string{"name"}); err == nil {
 		t.Error("expected mutex error when --all + positional arg, got nil")
+	}
+}
+
+func TestInstall_TeamFlags(t *testing.T) {
+	srv := newTestServer(t, nil, "", nil)
+	setupSkillsEnv(t, srv.URL)
+	skillsRepo = "api"
+	if err := runSkillsInstall(skillsInstallCmd, []string{"name"}); err == nil || !strings.Contains(err.Error(), "--repo needs --org") {
+		t.Errorf("--repo without --org: %v", err)
+	}
+	if err := runSkillsSync(skillsSyncCmd, nil); err == nil || !strings.Contains(err.Error(), "need --org") {
+		t.Errorf("sync --repo without --org: %v", err)
+	}
+	skillsOrg = "acme"
+	if err := runSkillsInstall(skillsInstallCmd, []string{"name"}); err == nil || !strings.Contains(err.Error(), "whole bundle") {
+		t.Errorf("--org with a skill name: %v", err)
+	}
+	skillsSyncDir = "/tmp/x"
+	if err := runSkillsSync(skillsSyncCmd, nil); err == nil || !strings.Contains(err.Error(), "--dir") {
+		t.Errorf("sync --org --dir: %v", err)
 	}
 }
 
