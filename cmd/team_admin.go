@@ -203,7 +203,7 @@ func runTeamBillingCheckout(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--tier must be team or growth")
 	}
 	return teamRun(func(c *client.Client, org teamOrgInfo) error {
-		return outputBillingURL(org, c.CreateTeamCheckout(org.ID, billingTier), "failed to start checkout",
+		return outputBillingURL(org, c.CreateTeamCheckout(org.ID, billingTier, nil), "failed to start checkout",
 			"Finish checkout in your browser; nothing is charged until you do:")
 	})
 }

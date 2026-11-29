@@ -110,6 +110,10 @@ func TestMCPBillingToolsReturnURLs(t *testing.T) {
 	if !strings.Contains(lastCall(calls), `{"tier":"growth"}`) {
 		t.Errorf("checkout call = %s", lastCall(calls))
 	}
+	callTool(t, "team_billing_checkout", `{"tier":"team","utm_source":"test","utm_campaign":"ads-test-x"}`)
+	if c := lastCall(calls); !strings.Contains(c, `"utm_source":"test"`) || !strings.Contains(c, `"utm_campaign":"ads-test-x"`) || strings.Contains(c, "utm_medium") {
+		t.Errorf("checkout with campaign call = %s", c)
+	}
 	if r := callTool(t, "team_billing_checkout", `{"tier":"enterprise"}`); r["isError"] != true {
 		t.Errorf("bad tier accepted: %v", r)
 	}
