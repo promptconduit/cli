@@ -50,7 +50,7 @@ func formatSkillsImpact(data map[string]interface{}) string {
 
 	repos, _ := data["repos"].([]interface{})
 	if len(repos) == 0 {
-		b.WriteString("No approved skills with sessions to compare yet.\n")
+		b.WriteString("No repo has sessions within 60 days of an approved skill's adoption yet: nothing to compare.\n")
 		return b.String()
 	}
 

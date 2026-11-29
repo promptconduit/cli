@@ -32,7 +32,7 @@ func TestFormatSkillsImpact(t *testing.T) {
 			t.Errorf("missing %q in:\n%s", want, out)
 		}
 	}
-	if !strings.Contains(formatSkillsImpact(map[string]interface{}{}), "No approved skills") {
+	if !strings.Contains(formatSkillsImpact(map[string]interface{}{}), "nothing to compare") {
 		t.Error("empty report")
 	}
 }
