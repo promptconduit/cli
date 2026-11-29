@@ -143,9 +143,17 @@ func (c *Client) GetTeamBilling(orgID string) *APIResponse {
 }
 
 // CreateTeamCheckout starts a subscription for a paid tier and returns the
-// hosted checkout URL.
-func (c *Client) CreateTeamCheckout(orgID, tier string) *APIResponse {
-	return c.jsonRequest("POST", orgPath(orgID, "/billing/checkout"), map[string]string{"tier": tier})
+// hosted checkout URL. campaign holds optional utm_* attribution
+// (utm_source, utm_medium, utm_campaign, utm_content) that the server copies
+// into the payment metadata; empty values are left out.
+func (c *Client) CreateTeamCheckout(orgID, tier string, campaign map[string]string) *APIResponse {
+	body := map[string]string{"tier": tier}
+	for k, v := range campaign {
+		if v != "" {
+			body[k] = v
+		}
+	}
+	return c.jsonRequest("POST", orgPath(orgID, "/billing/checkout"), body)
 }
 
 // CreateTeamBillingPortal returns a hosted billing portal URL (change plan,

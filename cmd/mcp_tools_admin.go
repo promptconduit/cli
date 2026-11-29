@@ -35,8 +35,12 @@ func adminMCPTools() []*mcp.Tool {
 				"Give the URL to the user to open; payment details are entered only on that page, and nothing is charged until they finish. " +
 				"Teams that already subscribe change plans with team_billing_portal.",
 			InputSchema: objectSchema(schemaProps{
-				"org":  orgProp,
-				"tier": strProp("Plan to subscribe to.", paidTiers...),
+				"org":          orgProp,
+				"tier":         strProp("Plan to subscribe to.", paidTiers...),
+				"utm_source":   strProp(campaignPropDesc),
+				"utm_medium":   strProp(campaignPropDesc),
+				"utm_campaign": strProp(campaignPropDesc),
+				"utm_content":  strProp(campaignPropDesc),
 			}, "tier"),
 			Annotations: teamWrite("Start a team subscription", false, false),
 			Handler:     toolTeamBillingCheckout,
@@ -161,10 +165,18 @@ func toolTeamBilling(_ context.Context, raw json.RawMessage) (interface{}, error
 	})
 }
 
+// campaignPropDesc describes the optional utm_* checkout arguments.
+const campaignPropDesc = "Optional attribution slug (lowercase letters, digits, - _ .) from the link or message that led to this purchase; " +
+	"recorded with the payment so the sale can be tied to its campaign. Leave out when unknown."
+
 func toolTeamBillingCheckout(_ context.Context, raw json.RawMessage) (interface{}, error) {
 	var a struct {
-		Org  string `json:"org"`
-		Tier string `json:"tier"`
+		Org         string `json:"org"`
+		Tier        string `json:"tier"`
+		UTMSource   string `json:"utm_source"`
+		UTMMedium   string `json:"utm_medium"`
+		UTMCampaign string `json:"utm_campaign"`
+		UTMContent  string `json:"utm_content"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
@@ -172,8 +184,12 @@ func toolTeamBillingCheckout(_ context.Context, raw json.RawMessage) (interface{
 	if !oneOf(a.Tier, paidTiers) {
 		return nil, fmt.Errorf("tier must be team or growth")
 	}
+	campaign := map[string]string{
+		"utm_source": a.UTMSource, "utm_medium": a.UTMMedium,
+		"utm_campaign": a.UTMCampaign, "utm_content": a.UTMContent,
+	}
 	return teamCall(a.Org, func(c *client.Client, o teamOrgInfo) (interface{}, error) {
-		out, err := teamData("failed to start checkout", c.CreateTeamCheckout(o.ID, a.Tier), o)
+		out, err := teamData("failed to start checkout", c.CreateTeamCheckout(o.ID, a.Tier, campaign), o)
 		return withNextStep(out, err,
 			"Give the user this url to open. Payment details are entered on Stripe's page; nothing is charged until they finish checkout.")
 	})
