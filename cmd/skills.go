@@ -489,6 +489,7 @@ func outputSkillsList(data map[string]interface{}) error {
 		if description != "" {
 			fmt.Printf("          %s\n", description)
 		}
+		printEvidence(skill, "          ")
 		fmt.Println()
 	}
 
@@ -550,6 +551,7 @@ func outputSkillsGenerated(data map[string]interface{}) error {
 		if triggerPattern != "" {
 			fmt.Printf("  Triggers: %s\n", truncateString(triggerPattern, 80))
 		}
+		printEvidence(skill, "  ")
 		fmt.Println()
 	}
 
@@ -605,7 +607,7 @@ func outputPromptPatterns(data map[string]interface{}) error {
 		if description != "" {
 			fmt.Printf("   %s\n", description)
 		}
-		if len(examples) > 0 {
+		if !printEvidence(cluster, "   ") && len(examples) > 0 {
 			for _, ex := range examples {
 				if exStr, ok := ex.(string); ok {
 					fmt.Printf("   • \"%s\"\n", truncateString(exStr, 70))
@@ -629,4 +631,61 @@ func truncateString(s string, max int) string {
 		return s
 	}
 	return string(runes[:max-3]) + "..."
+}
+
+// printEvidence prints the verbatim excerpts behind a pattern or skill and
+// when it was last verified. It reads both the pattern shape (evidence,
+// lastVerifiedAt) and the skill shape (evidence, last_verified_at). It
+// reports whether there was any evidence to print.
+func printEvidence(item map[string]interface{}, indent string) bool {
+	verified, _ := item["lastVerifiedAt"].(string)
+	if verified == "" {
+		verified, _ = item["last_verified_at"].(string)
+	}
+	list, _ := item["evidence"].([]interface{})
+	if len(list) == 0 {
+		if verified != "" {
+			fmt.Printf("%sEvidence: none kept (verified %s)\n", indent, shortDate(verified))
+		}
+		return false
+	}
+	if verified != "" {
+		fmt.Printf("%sEvidence (verified %s):\n", indent, shortDate(verified))
+	} else {
+		fmt.Printf("%sEvidence:\n", indent)
+	}
+	for _, raw := range list {
+		e, ok := raw.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		at, _ := e["at"].(string)
+		when := ""
+		if at != "" {
+			when = " (" + shortDate(at) + ")"
+		}
+		if prompt, _ := e["prompt"].(string); prompt != "" {
+			fmt.Printf("%s  • \"%s\"%s\n", indent, truncateString(prompt, 90), when)
+			continue
+		}
+		failed, _ := e["failedCommand"].(string)
+		fix, _ := e["fixCommand"].(string)
+		if failed == "" && fix == "" {
+			continue
+		}
+		fmt.Printf("%s  • failed: %s%s\n", indent, truncateString(failed, 90), when)
+		if msg, _ := e["error"].(string); msg != "" {
+			fmt.Printf("%s    error:  %s\n", indent, truncateString(msg, 90))
+		}
+		fmt.Printf("%s    worked: %s\n", indent, truncateString(fix, 90))
+	}
+	return true
+}
+
+// shortDate trims an ISO timestamp to its date; other strings pass through.
+func shortDate(ts string) string {
+	if len(ts) >= 10 && ts[4] == '-' && ts[7] == '-' {
+		return ts[:10]
+	}
+	return ts
 }

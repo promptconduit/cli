@@ -41,6 +41,7 @@ func skillsMCPTools() []*mcp.Tool {
 			Name:  "skills_patterns",
 			Title: "Recurring prompt patterns",
 			Description: "The recurring themes in your prompts that skill detection is based on, grouped by theme with counts and examples. " +
+				"Each pattern carries evidence (verbatim, redacted excerpts: the failed command, its error and the one that worked, or the prompts asked) and lastVerifiedAt; quote the evidence when explaining a pattern. " +
 				"Scoped to the current repo unless repo is given. Needs promptconduit login.",
 			InputSchema: objectSchema(schemaProps{
 				"repo": strProp("Repo to scope to (e.g. acme/api); empty string for global patterns. Default: the repo of cwd."),
@@ -147,7 +148,7 @@ func skillRepo(repo *string, cwd string) string {
 // skillSummary keeps the fields an agent needs to decide about a skill.
 func skillSummary(m map[string]interface{}) map[string]interface{} {
 	out := map[string]interface{}{}
-	for _, k := range []string{"id", "name", "display_name", "description", "skill_type", "confidence", "repo_name", "conversation_count", "created_at"} {
+	for _, k := range []string{"id", "name", "display_name", "description", "skill_type", "confidence", "repo_name", "conversation_count", "created_at", "evidence", "last_verified_at"} {
 		if v, ok := m[k]; ok && v != nil {
 			out[k] = v
 		}
