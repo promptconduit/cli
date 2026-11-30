@@ -62,6 +62,7 @@ Each AI tool's transcript format is different. Parsers live in `internal/sync/`.
 3. **Tests:** `make test` must pass. Add tests for new parsers and envelope logic.
 4. **Lint:** `make lint` must pass.
 5. **Squash merge:** PRs are squash-merged — keep your commit history clean or we'll squash it.
+6. **Required check:** `main` is protected. A PR can't merge until the `Test` job (`make test`, `make docs-check`, `make build`) passes, so the docs reference in `docs/reference/` can't fall behind the code. Bot PRs from `refresh-extension.yml` / `refresh-graph.yml` are opened with `GITHUB_TOKEN`, which doesn't start CI. Close and reopen one, or push a commit to it, to run `Test` before merging.
 
 ## Open Source Guardrails
 
