@@ -33,6 +33,7 @@ var statusJSON bool
 
 func init() {
 	statusCmd.Flags().BoolVar(&statusJSON, "json", false, "Print machine-readable JSON")
+	statusCmd.Flags().Bool("drift-demo", false, "Throwaway flag: proves CI fails when the docs reference is not regenerated")
 }
 
 // errNothingInstalled is status's failure: no tool has hooks installed.
