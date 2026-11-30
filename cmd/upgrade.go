@@ -57,9 +57,12 @@ func runUpgrade(cmd *cobra.Command, args []string) error {
 
 	cachePath := filepath.Join(client.ConfigDir(), updater.CacheFileName)
 	_ = updater.SaveCache(cachePath, &updater.CheckResult{
-		CheckedAt:      time.Now(),
-		LatestVersion:  rel.TagName,
-		CurrentVersion: Version,
+		CheckedAt:     time.Now(),
+		LatestVersion: rel.TagName,
+		// upgrade skips the post-upgrade notice and reconcile, so recording
+		// the running version here would mark that work done when it never
+		// ran. RecordedVersion keeps a pending upgrade pending.
+		CurrentVersion: updater.RecordedVersion(cachePath, Version),
 		ReleaseURL:     rel.HTMLURL,
 	})
 

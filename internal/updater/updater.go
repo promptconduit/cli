@@ -102,6 +102,18 @@ func (r *CheckResult) DetectUpgrade(runningVersion string) bool {
 	return ok && cmp > 0
 }
 
+// RecordedVersion is the CurrentVersion that a process which doesn't run the
+// post-upgrade work (the upgrade command) should write to the cache at
+// cachePath. When the cache shows runningVersion as an upgrade not yet
+// handled, it returns the cached older version, so the next ordinary command
+// still detects the upgrade. Otherwise it returns runningVersion.
+func RecordedVersion(cachePath, runningVersion string) string {
+	if cached, _ := LoadCache(cachePath); cached.DetectUpgrade(runningVersion) {
+		return cached.CurrentVersion
+	}
+	return runningVersion
+}
+
 // LoadCache reads the cache from cachePath. Returns (nil, nil) when missing
 // or unreadable; callers should treat that as "no fresh result".
 func LoadCache(cachePath string) (*CheckResult, error) {
