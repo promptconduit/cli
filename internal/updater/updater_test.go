@@ -112,3 +112,24 @@ func TestAssetForCurrent_NoChecksums(t *testing.T) {
 		t.Error("expected error when checksums.txt is missing")
 	}
 }
+
+// The upgrade command must not use up a pending post-upgrade detection: when
+// the cache still records the older version, it keeps it.
+func TestRecordedVersion_KeepsPendingUpgrade(t *testing.T) {
+	path := filepath.Join(t.TempDir(), CacheFileName)
+	if got := RecordedVersion(path, "0.43.3"); got != "0.43.3" {
+		t.Errorf("no cache: got %q, want running version", got)
+	}
+	if err := SaveCache(path, &CheckResult{CurrentVersion: "0.43.2"}); err != nil {
+		t.Fatal(err)
+	}
+	if got := RecordedVersion(path, "0.43.3"); got != "0.43.2" {
+		t.Errorf("pending upgrade: got %q, want 0.43.2", got)
+	}
+	if got := RecordedVersion(path, "0.43.2"); got != "0.43.2" {
+		t.Errorf("same version: got %q", got)
+	}
+	if got := RecordedVersion(path, "0.43.1"); got != "0.43.1" {
+		t.Errorf("downgrade: got %q, want running version", got)
+	}
+}

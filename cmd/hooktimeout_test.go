@@ -1,8 +1,13 @@
 package cmd
 
 import (
+	"io"
+	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 )
 
 // Claude Code reads hook timeouts in seconds; every handler we build must
@@ -90,4 +95,41 @@ func TestReconcileClaudeHookTimeouts_MigratesOnlyOurLegacyHandlers(t *testing.T)
 func TestReconcileClaudeHookTimeouts_NoSettingsFile(t *testing.T) {
 	home := t.TempDir()
 	reconcileClaudeHookTimeouts(home, func(string, ...interface{}) { t.Error("unexpected notice") })
+}
+
+// The hook, the MCP server and the detached upgrade child never touch
+// settings.json; ordinary commands migrate it, whatever the update cache says.
+func TestMaybeMigrateHookTimeouts_SkipsHookPath(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	path := filepath.Join(home, ".claude", "settings.json")
+	writeJSON(t, path, map[string]interface{}{
+		"hooks": map[string]interface{}{
+			"Stop": []interface{}{
+				map[string]interface{}{"hooks": []interface{}{
+					map[string]interface{}{"type": "command", "command": testExe + " hook", "timeout": 5000},
+				}},
+			},
+		},
+	})
+	before, _ := os.ReadFile(path)
+
+	root := &cobra.Command{Use: "promptconduit"}
+	hook := &cobra.Command{Use: "hook"}
+	status := &cobra.Command{Use: "status"}
+	root.AddCommand(hook, status)
+	root.SetErr(io.Discard)
+
+	maybeMigrateHookTimeouts(hook)
+	if after, _ := os.ReadFile(path); string(after) != string(before) {
+		t.Fatalf("hook command rewrote settings.json: %s", after)
+	}
+	maybeMigrateHookTimeouts(status)
+	after, _ := os.ReadFile(path)
+	if strings.Contains(string(after), "5000") || !strings.Contains(string(after), `"timeout": 30`) {
+		t.Fatalf("status did not migrate: %s", after)
+	}
+	if _, err := os.Stat(path + ".promptconduit-tmp"); !os.IsNotExist(err) {
+		t.Error("temp file left behind")
+	}
 }
