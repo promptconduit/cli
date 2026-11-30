@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -360,6 +361,18 @@ func toolLabel(t installableTool) string {
 	return t.label
 }
 
+// printLoginHint suggests `promptconduit login` after an install, but only
+// when no API key is configured: init in cloud mode has just saved one, and
+// telling that user sync is "optional" contradicts the mode they picked.
+func printLoginHint(w io.Writer, heading string) {
+	if client.LoadConfig().IsConfigured() {
+		return
+	}
+	_, _ = fmt.Fprintln(w)
+	_, _ = fmt.Fprintln(w, heading)
+	_, _ = fmt.Fprintln(w, "  promptconduit login")
+}
+
 func installClaudeCode(exePath string) error {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -406,9 +419,7 @@ func installClaudeCode(exePath string) error {
 	fmt.Println("  This session:  promptconduit cost")
 	fmt.Println("  Recent days:   promptconduit cost history")
 	fmt.Println("  Live spend:    the editor extension (https://promptconduit.dev/docs/editor-extension)")
-	fmt.Println()
-	fmt.Println("Optional — also sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — also sync events to the PromptConduit platform:")
 
 	return nil
 }
@@ -552,9 +563,7 @@ func installCursor(exePath string) error {
 	fmt.Println("  This session:  promptconduit cost")
 	fmt.Println("  Recent days:   promptconduit cost history")
 	fmt.Println("  Live spend:    the PromptConduit status bar in Cursor")
-	fmt.Println()
-	fmt.Println("Optional — also sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — also sync events to the PromptConduit platform:")
 
 	return nil
 }
@@ -654,9 +663,7 @@ func installGemini(exePath string) error {
 
 	fmt.Println("✓ Installed PromptConduit hooks for Gemini CLI")
 	fmt.Printf("  %s\n", settingsPath)
-	fmt.Println()
-	fmt.Println("Optional — sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — sync events to the PromptConduit platform:")
 
 	return nil
 }
@@ -768,9 +775,7 @@ func installCodex(exePath string) error {
 
 	fmt.Println("✓ Installed PromptConduit hooks for OpenAI Codex CLI")
 	fmt.Printf("  %s\n", settingsPath)
-	fmt.Println()
-	fmt.Println("Optional — sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — sync events to the PromptConduit platform:")
 
 	return nil
 }
@@ -869,9 +874,7 @@ func installCopilot(exePath string) error {
 
 	fmt.Println("✓ Installed PromptConduit hooks for GitHub Copilot CLI")
 	fmt.Printf("  %s\n", settingsPath)
-	fmt.Println()
-	fmt.Println("Optional — sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — sync events to the PromptConduit platform:")
 
 	return nil
 }
@@ -978,9 +981,7 @@ func installGrok(exePath string) error {
 	fmt.Println("If you also install PromptConduit for Claude Code or Cursor, Grok may")
 	fmt.Println("fire those hooks too (it loads their config by default). Compat copies")
 	fmt.Println("are skipped so only this native hook is captured.")
-	fmt.Println()
-	fmt.Println("Optional — sync events to the PromptConduit platform:")
-	fmt.Println("  promptconduit login")
+	printLoginHint(os.Stdout, "Optional — sync events to the PromptConduit platform:")
 
 	return nil
 }

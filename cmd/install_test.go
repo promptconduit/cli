@@ -7,8 +7,31 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/promptconduit/cli/internal/client"
 	"github.com/spf13/cobra"
 )
+
+// Init in cloud mode saves an API key before installing hooks, so the
+// install output must not then call sync "optional" and ask for a login.
+func TestPrintLoginHint_OnlyWithoutAPIKey(t *testing.T) {
+	isolateConfigSet(t)
+	const heading = "Optional — sync events to the PromptConduit platform:"
+
+	var b strings.Builder
+	printLoginHint(&b, heading)
+	if !strings.Contains(b.String(), "promptconduit login") {
+		t.Fatalf("no API key: want a login hint, got %q", b.String())
+	}
+
+	if err := client.SaveAPIKey("sk_test_key"); err != nil {
+		t.Fatalf("save api key: %v", err)
+	}
+	b.Reset()
+	printLoginHint(&b, heading)
+	if b.String() != "" {
+		t.Fatalf("API key configured: want no login hint, got %q", b.String())
+	}
+}
 
 func TestParseToolSelection(t *testing.T) {
 	cases := []struct {
