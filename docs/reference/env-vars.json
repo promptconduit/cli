@@ -1,0 +1,165 @@
+{
+  "schema": 1,
+  "vars": [
+    {
+      "name": "PROMPTCONDUIT_API_KEY",
+      "scope": "cli",
+      "description": "API key for sending events and for team commands. Overrides the key in config.json. Prefer `promptconduit login` or `config set --api-key-stdin`, which keep the key out of your shell history.",
+      "config_key": "api_key"
+    },
+    {
+      "name": "PROMPTCONDUIT_API_URL",
+      "scope": "cli",
+      "default": "https://api.promptconduit.dev",
+      "description": "API base URL. Overrides the URL in config.json.",
+      "config_key": "api_url"
+    },
+    {
+      "name": "PROMPTCONDUIT_TIMEOUT",
+      "scope": "cli",
+      "default": "30",
+      "description": "HTTP timeout in seconds for requests to the API. Only positive whole numbers are used.",
+      "config_key": "timeout_seconds"
+    },
+    {
+      "name": "PROMPTCONDUIT_ORG",
+      "scope": "cli",
+      "description": "Default team for `team` commands, `skills install/sync --org` and team MCP tools, as an id, slug or name. `--org` wins over it."
+    },
+    {
+      "name": "PROMPTCONDUIT_LOCAL_ONLY",
+      "scope": "cli",
+      "default": "unset",
+      "description": "`1`, `true` or `yes` forces local-only mode: events are written to the local event log and never sent, even with an API key.",
+      "config_key": "local_only"
+    },
+    {
+      "name": "PROMPTCONDUIT_BATCH_UPLOAD",
+      "scope": "cli",
+      "default": "on",
+      "description": "`0` or `false` sends each event in its own request. `1` or `true` turns batching back on when config.json turned it off.",
+      "config_key": "batch_upload"
+    },
+    {
+      "name": "PROMPTCONDUIT_EVENT_LOG",
+      "scope": "cli",
+      "default": "on",
+      "description": "`0`, `false` or `no` stops writing the local event log (`~/.promptconduit/events.jsonl`).",
+      "config_key": "disable_event_log"
+    },
+    {
+      "name": "PROMPTCONDUIT_EVENT_LOG_RETENTION_DAYS",
+      "scope": "cli",
+      "default": "30",
+      "description": "Days of local hook history to keep. `-1` keeps it forever. Overrides config.json in either direction.",
+      "config_key": "event_log_retention_days"
+    },
+    {
+      "name": "PROMPTCONDUIT_TOOL",
+      "scope": "cli",
+      "description": "Forces the assistant a hook event is attributed to (for example `claude-code`), instead of detecting it from the event."
+    },
+    {
+      "name": "PROMPTCONDUIT_QUIET",
+      "scope": "cli",
+      "default": "unset",
+      "description": "`1` does what `--quiet` does on every command: hides update and telemetry notices and tips."
+    },
+    {
+      "name": "PROMPTCONDUIT_NO_INPUT",
+      "scope": "cli",
+      "default": "unset",
+      "description": "`1` does what `--no-input` does on every command: never prompt, and fail with a hint naming the flag to pass instead."
+    },
+    {
+      "name": "PROMPTCONDUIT_NO_TIPS",
+      "scope": "cli",
+      "default": "unset",
+      "description": "`1` hides the one-line team tip under `cost` output. `--quiet` hides it too."
+    },
+    {
+      "name": "NO_COLOR",
+      "scope": "cli",
+      "description": "Any value turns off color output, like `--no-color`."
+    },
+    {
+      "name": "TERM",
+      "scope": "cli",
+      "description": "`dumb` turns off color output."
+    },
+    {
+      "name": "PROMPTCONDUIT_DEBUG",
+      "scope": "cli",
+      "default": "unset",
+      "description": "`1` or `true` turns on debug logging to the CLI log (`promptconduit logs`). `--debug` also echoes it to stderr for one run.",
+      "config_key": "debug"
+    },
+    {
+      "name": "PROMPTCONDUIT_AUTO_UPDATE",
+      "scope": "cli",
+      "default": "on",
+      "description": "`0`, `false` or `no` turns off the background update check and self-upgrade.",
+      "config_key": "disable_auto_update"
+    },
+    {
+      "name": "PROMPTCONDUIT_TELEMETRY",
+      "scope": "cli",
+      "default": "on",
+      "description": "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping.",
+      "config_key": "disable_telemetry"
+    },
+    {
+      "name": "DO_NOT_TRACK",
+      "scope": "cli",
+      "description": "Any value other than `0`, `false`, `off` or `no` turns off the anonymous daily usage ping."
+    },
+    {
+      "name": "CI",
+      "scope": "cli",
+      "description": "When set to anything other than `0`, `false`, `off` or `no`, the anonymous daily usage ping is not sent."
+    },
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "scope": "cli",
+      "description": "Used by `skills generate --local` when there is no Claude Code subscription to use."
+    },
+    {
+      "name": "OPENAI_API_KEY",
+      "scope": "cli",
+      "description": "Used by `skills generate --local` as a fallback when neither Claude Code nor `ANTHROPIC_API_KEY` is available."
+    },
+    {
+      "name": "GITHUB_TOKEN",
+      "scope": "cli",
+      "description": "GitHub token for `ci audit` and `ci sync`. Checked first, then `GH_TOKEN`, then `gh auth token`."
+    },
+    {
+      "name": "GH_TOKEN",
+      "scope": "cli",
+      "description": "GitHub token for `ci audit` and `ci sync`, used when `GITHUB_TOKEN` is unset."
+    },
+    {
+      "name": "XDG_CONFIG_HOME",
+      "scope": "cli",
+      "default": "~/.config",
+      "description": "Base directory for config.json: the CLI reads `$XDG_CONFIG_HOME/promptconduit/config.json`."
+    },
+    {
+      "name": "PROMPTCONDUIT_VERSION",
+      "scope": "installer",
+      "default": "latest",
+      "description": "Version to install, for example `0.42.1` or `v0.42.1`."
+    },
+    {
+      "name": "PROMPTCONDUIT_INSTALL_DIR",
+      "scope": "installer",
+      "default": "/usr/local/bin",
+      "description": "Directory to install the binary into. The installer uses sudo when it can't write there."
+    },
+    {
+      "name": "PC_CAMPAIGN",
+      "scope": "cli",
+      "description": "`<source>/<campaign>` the install command was copied under. Set by promptconduit.dev; the CLI attaches it to a team checkout it starts."
+    }
+  ]
+}

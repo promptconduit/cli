@@ -1,0 +1,1937 @@
+{
+  "schema": 1,
+  "binary": "promptconduit",
+  "short": "PromptConduit CLI - Capture AI assistant events",
+  "global_flags": [
+    {
+      "name": "debug",
+      "type": "bool",
+      "usage": "Print debug logging (e.g. each HTTP request) to stderr"
+    },
+    {
+      "name": "help",
+      "shorthand": "h",
+      "type": "bool",
+      "usage": "help for promptconduit"
+    },
+    {
+      "name": "no-color",
+      "type": "bool",
+      "usage": "Disable color output (also $NO_COLOR)"
+    },
+    {
+      "name": "no-input",
+      "type": "bool",
+      "usage": "Never prompt; fail with a hint instead (also $PROMPTCONDUIT_NO_INPUT=1)"
+    },
+    {
+      "name": "quiet",
+      "shorthand": "q",
+      "type": "bool",
+      "usage": "Hide update and telemetry notices and tips (also $PROMPTCONDUIT_QUIET=1)"
+    },
+    {
+      "name": "version",
+      "shorthand": "v",
+      "type": "bool",
+      "usage": "version for promptconduit"
+    }
+  ],
+  "commands": [
+    {
+      "path": "promptconduit ci",
+      "usage": "promptconduit ci",
+      "short": "What your GitHub Actions minutes cost, and which agent sessions caused them",
+      "long": "Estimate a repo's GitHub Actions spend, find CI waste (re-tests after merge,\nbursts of agent PRs, push storms, superseded runs, slow jobs) and match each\nrun to the agent session whose commit triggered it.\n\nReads only Actions metadata (runs and jobs: no logs, artifacts or code) with\nyour own GitHub token (GITHUB_TOKEN, GH_TOKEN, or `gh auth token`). Never\nwrites to the repo. `ci audit` runs fully on this machine.\n\nExamples:\n  promptconduit ci audit                          # this repo, last 30 days\n  promptconduit ci audit acme/api --since 2026-11-01 --until 2026-11-30\n  promptconduit ci audit --json                   # for an agent\n  promptconduit ci sync --since 2026-11-01        # add CI $ to your team dashboard",
+      "subcommands": [
+        "audit",
+        "sync"
+      ]
+    },
+    {
+      "path": "promptconduit ci audit",
+      "usage": "promptconduit ci audit [owner/repo] [flags]",
+      "short": "One-screen CI cost and waste report for a repo (runs locally)",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "30",
+          "usage": "days to read when --since is not set"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "machine-readable output"
+        },
+        {
+          "name": "no-sessions",
+          "type": "bool",
+          "usage": "skip matching runs to sessions in the local event log"
+        },
+        {
+          "name": "output",
+          "shorthand": "o",
+          "type": "string",
+          "usage": "also write the JSON report to this file"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "first UTC day, YYYY-MM-DD (default: --days ago)"
+        },
+        {
+          "name": "top",
+          "type": "int",
+          "default": "10",
+          "usage": "rows per table"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "usage": "last UTC day, YYYY-MM-DD (default: today)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit ci sync",
+      "usage": "promptconduit ci sync [owner/repo] [flags]",
+      "short": "Upload a repo's Actions job metadata so CI $ shows next to token $ for your team",
+      "long": "Reads the repo's Actions runs and jobs (metadata only) with your GitHub token\nand sends them to PromptConduit, which prices them and matches each job to the\nagent session that pushed its commit. Requires `promptconduit login`.",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "30",
+          "usage": "days to read when --since is not set"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "machine-readable output"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "first UTC day, YYYY-MM-DD (default: --days ago)"
+        },
+        {
+          "name": "until",
+          "type": "string",
+          "usage": "last UTC day, YYYY-MM-DD (default: today)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit collect",
+      "usage": "promptconduit collect [flags]",
+      "short": "Run a local OTLP receiver, store, and dashboard for agent traces",
+      "long": "Start a local-first agent observability stack:\n\n  - An OTLP/HTTP receiver on 127.0.0.1:4318 (paths /v1/traces, /v1/logs).\n  - A newline-delimited JSON store under ~/.config/promptconduit/collect/.\n  - A read-only HTML+JSON dashboard on 127.0.0.1:4319.\n\nThis is the \"weekend dogfood\" stack: zero infra, point any OTLP-emitting\nagent (Claude Code, Cursor on a recent build, anything using OpenInference\nor OpenLLMetry) at the receiver and watch traces accumulate. The receiver\nspeaks OTLP/HTTP+JSON only — protobuf is on the roadmap.\n\nPointing Claude Code at the local receiver:\n\n  export CLAUDE_CODE_ENABLE_TELEMETRY=1\n  export OTEL_EXPORTER_OTLP_PROTOCOL=http/json\n  export OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4318\n\nExamples:\n  promptconduit collect                          # run with defaults\n  promptconduit collect --otlp :4318             # bind on all interfaces\n  promptconduit collect --dir /tmp/pc-traces     # store somewhere else",
+      "flags": [
+        {
+          "name": "dashboard",
+          "type": "string",
+          "default": "127.0.0.1:4319",
+          "usage": "address for the read-only dashboard"
+        },
+        {
+          "name": "dir",
+          "type": "string",
+          "usage": "directory for NDJSON span files (defaults to ~/.config/promptconduit/collect)"
+        },
+        {
+          "name": "otlp",
+          "type": "string",
+          "default": "127.0.0.1:4318",
+          "usage": "address for the OTLP/HTTP receiver"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit completion",
+      "usage": "promptconduit completion",
+      "short": "Generate the autocompletion script for the specified shell",
+      "long": "Generate the autocompletion script for promptconduit for the specified shell.\nSee each sub-command's help for details on how to use the generated script.",
+      "subcommands": [
+        "bash",
+        "fish",
+        "powershell",
+        "zsh"
+      ]
+    },
+    {
+      "path": "promptconduit completion bash",
+      "usage": "promptconduit completion bash",
+      "short": "Generate the autocompletion script for bash",
+      "long": "Generate the autocompletion script for the bash shell.\n\nThis script depends on the 'bash-completion' package.\nIf it is not installed already, you can install it via your OS's package manager.\n\nTo load completions in your current shell session:\n\n\tsource <(promptconduit completion bash)\n\nTo load completions for every new session, execute once:\n\n#### Linux:\n\n\tpromptconduit completion bash > /etc/bash_completion.d/promptconduit\n\n#### macOS:\n\n\tpromptconduit completion bash > $(brew --prefix)/etc/bash_completion.d/promptconduit\n\nYou will need to start a new shell for this setup to take effect.",
+      "flags": [
+        {
+          "name": "no-descriptions",
+          "type": "bool",
+          "usage": "disable completion descriptions"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit completion fish",
+      "usage": "promptconduit completion fish [flags]",
+      "short": "Generate the autocompletion script for fish",
+      "long": "Generate the autocompletion script for the fish shell.\n\nTo load completions in your current shell session:\n\n\tpromptconduit completion fish | source\n\nTo load completions for every new session, execute once:\n\n\tpromptconduit completion fish > ~/.config/fish/completions/promptconduit.fish\n\nYou will need to start a new shell for this setup to take effect.",
+      "flags": [
+        {
+          "name": "no-descriptions",
+          "type": "bool",
+          "usage": "disable completion descriptions"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit completion powershell",
+      "usage": "promptconduit completion powershell [flags]",
+      "short": "Generate the autocompletion script for powershell",
+      "long": "Generate the autocompletion script for powershell.\n\nTo load completions in your current shell session:\n\n\tpromptconduit completion powershell | Out-String | Invoke-Expression\n\nTo load completions for every new session, add the output of the above command\nto your powershell profile.",
+      "flags": [
+        {
+          "name": "no-descriptions",
+          "type": "bool",
+          "usage": "disable completion descriptions"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit completion zsh",
+      "usage": "promptconduit completion zsh [flags]",
+      "short": "Generate the autocompletion script for zsh",
+      "long": "Generate the autocompletion script for the zsh shell.\n\nIf shell completion is not already enabled in your environment you will need\nto enable it.  You can execute the following once:\n\n\techo \"autoload -U compinit; compinit\" >> ~/.zshrc\n\nTo load completions in your current shell session:\n\n\tsource <(promptconduit completion zsh)\n\nTo load completions for every new session, execute once:\n\n#### Linux:\n\n\tpromptconduit completion zsh > \"${fpath[1]}/_promptconduit\"\n\n#### macOS:\n\n\tpromptconduit completion zsh > $(brew --prefix)/share/zsh/site-functions/_promptconduit\n\nYou will need to start a new shell for this setup to take effect.",
+      "flags": [
+        {
+          "name": "no-descriptions",
+          "type": "bool",
+          "usage": "disable completion descriptions"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit config",
+      "usage": "promptconduit config",
+      "short": "Manage PromptConduit configuration",
+      "long": "Manage PromptConduit configuration stored in ~/.config/promptconduit/config.json\n(or $XDG_CONFIG_HOME/promptconduit/config.json when XDG_CONFIG_HOME is set).\n\nThis config file is used by hooks when environment variables are not set,\nmaking it ideal for use with tools like Claude Code that spawn subprocesses.\n\nQuick start:\n  promptconduit login\n\nPriority order: environment variables > config file > defaults",
+      "example": "promptconduit config show\npromptconduit config set --local-only=true\npromptconduit config set --api-key-stdin < key.txt\npromptconduit config path",
+      "subcommands": [
+        "env",
+        "path",
+        "set",
+        "set-env",
+        "show"
+      ]
+    },
+    {
+      "path": "promptconduit config env",
+      "usage": "promptconduit config env",
+      "short": "Manage multiple environments (advanced)",
+      "long": "Manage multiple environment configurations for switching between\nlocal development, staging, and production.\n\nMost users don't need this - just use 'promptconduit login'",
+      "subcommands": [
+        "add",
+        "list",
+        "remove",
+        "use"
+      ]
+    },
+    {
+      "path": "promptconduit config env add",
+      "usage": "promptconduit config env add <name> [flags]",
+      "short": "Add or update an environment",
+      "long": "Add or update a named environment configuration.\n\nExamples:\n  promptconduit config env add local --api-key-stdin --api-url=http://localhost:8787 < key.txt\n  pbpaste | promptconduit config env add prod --api-key-stdin",
+      "flags": [
+        {
+          "name": "api-key",
+          "type": "string",
+          "usage": "API key (visible in shell history and ps; prefer --api-key-stdin) (this or --api-key-stdin is required)"
+        },
+        {
+          "name": "api-key-stdin",
+          "type": "bool",
+          "usage": "Read the API key from stdin, e.g. `pbpaste | promptconduit ... --api-key-stdin`"
+        },
+        {
+          "name": "api-url",
+          "type": "string",
+          "usage": "API URL"
+        },
+        {
+          "name": "debug-mode",
+          "type": "bool",
+          "usage": "Save debug mode for this environment"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit config env list",
+      "usage": "promptconduit config env list",
+      "short": "List configured environments"
+    },
+    {
+      "path": "promptconduit config env remove",
+      "usage": "promptconduit config env remove <name>",
+      "short": "Remove an environment"
+    },
+    {
+      "path": "promptconduit config env use",
+      "usage": "promptconduit config env use <name>",
+      "short": "Switch to an environment"
+    },
+    {
+      "path": "promptconduit config path",
+      "usage": "promptconduit config path",
+      "short": "Show the config file path"
+    },
+    {
+      "path": "promptconduit config set",
+      "usage": "promptconduit config set [flags]",
+      "short": "Set configuration values",
+      "long": "Set configuration values in ~/.config/promptconduit/config.json\n(or $XDG_CONFIG_HOME/promptconduit/config.json when XDG_CONFIG_HOME is set).\n\nWhen an environment is active (see \"config env use\"), --api-key, --api-url and\n--debug-mode apply to that environment's profile. The other flags are global and\nreplace any value set inside an individual environment.\n\nExamples:\n  # Basic setup (most users)\n  pbpaste | promptconduit config set --api-key-stdin\n\n  # With custom API URL\n  promptconduit config set --api-key-stdin --api-url=http://localhost:8787 < key.txt\n\n  # Enable debug mode\n  promptconduit config set --debug-mode\n\n  # Opt out of automatic background upgrades\n  promptconduit config set --disable-auto-update=true\n\n  # Re-enable automatic background upgrades\n  promptconduit config set --disable-auto-update=false\n\n  # Opt out of the anonymous daily usage ping\n  promptconduit config set --disable-telemetry=true\n\n  # Opt out of the local event log (~/.promptconduit/events.jsonl)\n  promptconduit config set --disable-event-log=true\n\n  # Free / local-only mode: capture events locally, never send to the cloud\n  promptconduit config set --local-only=true\n\n  # Re-enable cloud sync (events sent when an API key is set)\n  promptconduit config set --local-only=false\n\n  # Keep 90 days of local hook history (default is 30)\n  promptconduit config set --event-log-retention-days=90\n\n  # Never prune local hook history\n  promptconduit config set --event-log-retention-days=-1\n\n  # Send each event in its own request instead of batching (default: batched)\n  promptconduit config set --batch-upload=false",
+      "flags": [
+        {
+          "name": "api-key",
+          "type": "string",
+          "usage": "API key (visible in shell history and ps; prefer --api-key-stdin)"
+        },
+        {
+          "name": "api-key-stdin",
+          "type": "bool",
+          "usage": "Read the API key from stdin, e.g. `pbpaste | promptconduit ... --api-key-stdin`"
+        },
+        {
+          "name": "api-url",
+          "type": "string",
+          "usage": "API URL (default: https://api.promptconduit.dev)"
+        },
+        {
+          "name": "batch-upload",
+          "type": "bool",
+          "default": "true",
+          "usage": "Upload events in batches (default true); false sends one request per event"
+        },
+        {
+          "name": "debug-mode",
+          "type": "bool",
+          "usage": "Save debug mode: hooks write debug lines to the CLI log"
+        },
+        {
+          "name": "disable-auto-update",
+          "type": "bool",
+          "usage": "Disable the background self-upgrade check"
+        },
+        {
+          "name": "disable-event-log",
+          "type": "bool",
+          "usage": "Disable the local event log written to ~/.promptconduit/"
+        },
+        {
+          "name": "disable-telemetry",
+          "type": "bool",
+          "usage": "Disable the anonymous daily usage ping"
+        },
+        {
+          "name": "event-log-retention-days",
+          "type": "int",
+          "usage": "Days of local hook history to keep (default 30; -1 = keep forever)"
+        },
+        {
+          "name": "local-only",
+          "type": "bool",
+          "usage": "Free / local-only mode: capture events locally, never send to the cloud"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit config set-env",
+      "usage": "promptconduit config set-env <name>",
+      "short": "Switch to an environment (shortcut for 'config env use')",
+      "long": "Switch to a named environment configuration.\n\nExamples:\n  promptconduit config set-env local\n  promptconduit config set-env prod\n  promptconduit config set-env dev"
+    },
+    {
+      "path": "promptconduit config show",
+      "usage": "promptconduit config show",
+      "short": "Show current configuration"
+    },
+    {
+      "path": "promptconduit cost",
+      "usage": "promptconduit cost [flags]",
+      "short": "Real-time AI token cost for your sessions (100% local)",
+      "long": "Compute what your AI coding sessions cost, in real time, entirely on\nyour machine. The cost feature reads local transcripts/hook payloads, prices\neach turn against a bundled rate table, and never sends any of your data to the\nPromptConduit platform or anywhere else.\n\nRun with no subcommand to see the current session's cost.\n\nThe live per-request feed the editor extension renders comes from the cost\nenrichment on ~/.promptconduit/events.jsonl (the old 'cost watch' stream was\nretired with the v2 envelope).\n\nSubcommands:\n  (none)          Show the current session's cost summary\n  session         Same as running 'cost' with no subcommand\n  history         Aggregate cost over the last N days\n  refresh-pricing Fetch the latest public model-price table (opt-in)\n  refresh-card    Download the PromptConduit rate card (also runs once a day)\n\nCost tracking is part of the standard setup: 'promptconduit install cursor'\nwires the hooks that capture Cursor's exact token usage, and Claude Code cost\ncomes from its local transcripts automatically. Models not in the rate table are\nreported with exact tokens but flagged unpriced rather than guessed.",
+      "example": "promptconduit cost                 # current session in this directory\npromptconduit cost --json\npromptconduit cost history --days 30",
+      "flags": [
+        {
+          "name": "cwd",
+          "type": "string",
+          "usage": "workspace directory to scope to (default: current directory)"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "usage": "with --session: only requests at or after this RFC3339 time"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a human-readable summary"
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "usage": "price this Claude Code session id instead of the newest one"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "usage": "with --session: only requests at or before this RFC3339 time"
+        }
+      ],
+      "subcommands": [
+        "history",
+        "refresh-card",
+        "refresh-pricing",
+        "reprice",
+        "session"
+      ]
+    },
+    {
+      "path": "promptconduit cost history",
+      "usage": "promptconduit cost history [flags]",
+      "short": "Daily cost over recent days, from the local event log",
+      "example": "promptconduit cost history\npromptconduit cost history --days 30 --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "7",
+          "usage": "number of days to include"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost refresh-card",
+      "usage": "promptconduit cost refresh-card",
+      "short": "Download the PromptConduit rate card (also runs in the background once a day)",
+      "long": "Download https://promptconduit.dev/model-rates.json and store it at\n~/.config/promptconduit/cost/pricing-card.json. When the card's date is the\nsame or newer than the rates embedded in this binary, its rows override the\nembed. The hook never calls the network; it reads this file if it is present.\n\nA failed download leaves the previous card in place. The same download starts\nin the background about once a day from other promptconduit commands, unless\nauto-update is disabled. It sends none of your data."
+    },
+    {
+      "path": "promptconduit cost refresh-pricing",
+      "usage": "promptconduit cost refresh-pricing",
+      "short": "Fetch the latest public model-price table and cache it locally (opt-in)",
+      "long": "Fetch LiteLLM's public model_prices_and_context_window.json and cache it at\n~/.config/promptconduit/cost/pricing.json. The curated built-in rates always\ntake precedence; the cache only adds coverage for models the built-in table\ndoesn't include.\n\nThe cache only fills models the built-in table and the published PromptConduit\ncard do not already price. It never overrides those rows.\n\nThis sends none of your data — it's a plain GET of a public file. It does not\nrun from the hook."
+    },
+    {
+      "path": "promptconduit cost reprice",
+      "usage": "promptconduit cost reprice [flags]",
+      "short": "Fix recorded Cursor cost that double-counted cached tokens",
+      "long": "Cost is fixed when an event is recorded, so Cursor events captured before\nv0.21.0 still carry the cache double-count fixed in #169 (Cursor's\ninput_tokens already includes cache reads and writes). reprice finds those\nevents in ~/.promptconduit/events.jsonl and re-derives their cost enrichment\nfrom the raw hook payload stored with each one, keeping the request timestamp.\n\nOnly events that show the bug are touched (stored input equals the raw,\ncache-inclusive input_tokens), so events captured after the fix are never\nchanged and a second run does nothing. The original lines are written to a\nbackup file and fsynced before the log is rewritten. Use --dry-run to see the\neffect without writing.",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "show what would change without writing"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost session",
+      "usage": "promptconduit cost session [flags]",
+      "short": "Print the current session's cost summary",
+      "long": "Print a session's cost summary.\n\nBy default it prices the newest session in the workspace (--cwd, or the\ncurrent directory). With --session <id> it prices that Claude Code session\nwherever its transcript lives, subagents included, and --from/--to (RFC3339)\nkeep only the requests stamped inside that window, both ends inclusive.",
+      "example": "promptconduit cost session\npromptconduit cost session --cwd ~/code/my-repo --json\npromptconduit cost session --session <id> --from 2026-11-26T15:16:28Z --to 2026-11-26T15:48:22Z --json",
+      "flags": [
+        {
+          "name": "cwd",
+          "type": "string",
+          "usage": "workspace directory to scope to (default: current directory)"
+        },
+        {
+          "name": "from",
+          "type": "string",
+          "usage": "with --session: only requests at or after this RFC3339 time"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a human-readable summary"
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "usage": "price this Claude Code session id instead of the newest one"
+        },
+        {
+          "name": "to",
+          "type": "string",
+          "usage": "with --session: only requests at or before this RFC3339 time"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit debug",
+      "usage": "promptconduit debug",
+      "short": "Debugging utilities",
+      "example": "promptconduit debug trace 3f2a9c1e-…",
+      "subcommands": [
+        "trace"
+      ]
+    },
+    {
+      "path": "promptconduit debug trace",
+      "usage": "promptconduit debug trace <session_id>",
+      "short": "Print the correlation trace tree for a session",
+      "long": "Print the locally-stored trace ID and recorded parent spans for a session.\n\nUseful for support and self-debugging when correlation IDs look wrong.\nReads from ~/.config/promptconduit/traces/<session_id>.{json,spans.json}.",
+      "example": "promptconduit debug trace 3f2a9c1e-…"
+    },
+    {
+      "path": "promptconduit events",
+      "usage": "promptconduit events [flags]",
+      "short": "Inspect the local event log (captured v2 envelopes)",
+      "long": "Show the events the CLI has captured, exactly as they are (or would be)\nsent to the platform.\n\nThis reads ~/.promptconduit/events.jsonl — one v2 envelope per line, written at\ncapture time for every event, in cloud AND Free/local-only mode (secrets\nscrubbed; history is kept for the configured retention window, default 30 days —\nsee 'promptconduit prune'). Send outcomes are in 'promptconduit status'; raw\nHTTP diagnostics in 'promptconduit watch'.\n\nBy default each event is shown as a one-line summary:\n\n  16:55:02  PostToolUse        claude-code  9a402796  3.2KB  env,trace,vcs\n\nThe trailing list is the enrichment slugs attached to the event.\n\nUse --raw to print the full envelope beneath each summary, or --errors to tail\nthe human-readable failure/drop log (errors.log) instead.\n\nExamples:\n  promptconduit events                # last 20 events, summary lines\n  promptconduit events --raw          # include the full envelope per event\n  promptconduit events -n 5           # last 5 events\n  promptconduit events --follow       # stream new events live\n  promptconduit events --errors       # tail errors.log (failures + drops)\n  promptconduit events --path         # print the event-log file path",
+      "flags": [
+        {
+          "name": "errors",
+          "type": "bool",
+          "usage": "Show the human-readable error log (errors.log) instead of the event log"
+        },
+        {
+          "name": "follow",
+          "shorthand": "f",
+          "type": "bool",
+          "usage": "Stream new events as they are written (like `tail -f`)"
+        },
+        {
+          "name": "lines",
+          "shorthand": "n",
+          "type": "int",
+          "default": "20",
+          "usage": "Number of events to show from the end of the log"
+        },
+        {
+          "name": "path",
+          "type": "bool",
+          "usage": "Print only the log file path and exit"
+        },
+        {
+          "name": "raw",
+          "type": "bool",
+          "usage": "Print the full JSON envelope beneath each summary line"
+        }
+      ],
+      "subcommands": [
+        "flush"
+      ]
+    },
+    {
+      "path": "promptconduit events flush",
+      "usage": "promptconduit events flush [flags]",
+      "short": "Send waiting and failed events now",
+      "long": "Send everything waiting in the upload spool and the replay queue (outbox)\nright now.\n\nWith batched upload (the default) hooks spool each event locally and a\nbackground flusher sends them in groups; this sends whatever is waiting.\n\nEvents whose send failed for a reason that may clear (no connection, rate\nlimiting, a server error) are queued and normally replayed in the background\nafter a later send succeeds — so the queue only drains while you keep\ngenerating events. This command drains it on demand: it ignores the background\none-minute cooldown and tries every queued event once, stopping early if the\nserver stops accepting events (unreachable, rate limited, bad credentials).\nEvents that fail individually stay queued for a later retry.\n\nOnly the queue for the currently configured API URL is replayed. Nothing is\nsent in Free / local-only mode. 'promptconduit sync' runs the same drain at\nthe end of a full sync.\n\nExits non-zero when queued events could not be sent because of a server or\ncredential failure, or when another process is replaying the queue.\n\nExamples:\n  promptconduit events flush            # replay the queue now\n  promptconduit events flush --dry-run  # just show how many are queued",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "Only report how many events are queued; send nothing"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit feedback",
+      "usage": "promptconduit feedback [message] [flags]",
+      "short": "Send feedback to the PromptConduit team",
+      "long": "Send a note straight to the PromptConduit team — an idea, a bug, or\njust what you think. Pass the message as an argument or pipe it on stdin.\n\nIf you're logged in (an API key is configured) the feedback is tied to your\naccount so we can follow up; otherwise it's sent anonymously.\n\nExamples:\n  promptconduit feedback \"the graph view is great, add filtering\"\n  promptconduit feedback --category bug \"sync failed on a large repo\"\n  echo \"loving the cache savings stat\" | promptconduit feedback",
+      "flags": [
+        {
+          "name": "category",
+          "type": "string",
+          "usage": "optional: bug | idea | praise | other"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit graph",
+      "usage": "promptconduit graph [flags]",
+      "short": "Watch your AI coding sessions as a live, breathing graph",
+      "long": "Serve a live Session Graph in your browser — one AI coding session\nrendered as a growing tree: the session, each prompt→Stop turn (with its\ntool activity and cost), and every subagent it spawned, branching off as\nnested nodes. Running nodes pulse; worktrees get a badge. It updates in\nplace as your agent works, reading straight from the local event log.\n\n100% local. Nothing is sent anywhere — the page reads\n~/.promptconduit/events.jsonl on your machine. Works on the Free tier and\nneeds no editor: the same graph the Cursor/VS Code extension shows, in any\nbrowser.\n\nExamples:\n  promptconduit graph                        # open the live graph in your browser\n  promptconduit graph --addr 127.0.0.1:4321  # pick the address/port\n  promptconduit graph --no-open              # just print the URL (e.g. over SSH)\n  promptconduit graph --backfill 5000        # seed fewer historical events",
+      "flags": [
+        {
+          "name": "addr",
+          "type": "string",
+          "default": "127.0.0.1:4320",
+          "usage": "address to serve the graph on"
+        },
+        {
+          "name": "backfill",
+          "type": "int",
+          "default": "10000",
+          "usage": "recent events to seed before going live (raise for very long sessions)"
+        },
+        {
+          "name": "no-open",
+          "type": "bool",
+          "usage": "don't open a browser, just print the URL"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit init",
+      "usage": "promptconduit init [flags]",
+      "short": "Interactive setup wizard",
+      "long": "Guided setup for PromptConduit: choose cloud sync or local-only mode,\nauthenticate (if needed), detect installed AI tools, and install hooks.\n\nRun with no flags for an interactive wizard, or use --yes to accept defaults.",
+      "example": "promptconduit init                                   # interactive wizard\npromptconduit init --local-only --yes                # no account, every detected tool\npromptconduit init --tools claude-code,cursor --yes\npromptconduit init --api-key-stdin --yes < key.txt   # CI / provisioning",
+      "flags": [
+        {
+          "name": "api-key",
+          "type": "string",
+          "usage": "Set API key directly, skipping login (visible in shell history; prefer --api-key-stdin)"
+        },
+        {
+          "name": "api-key-stdin",
+          "type": "bool",
+          "usage": "Read the API key from stdin, e.g. `pbpaste | promptconduit ... --api-key-stdin`"
+        },
+        {
+          "name": "experimental",
+          "type": "bool",
+          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build)"
+        },
+        {
+          "name": "local-only",
+          "type": "bool",
+          "usage": "Local-only mode — no account or cloud sync"
+        },
+        {
+          "name": "tools",
+          "type": "string",
+          "usage": "Comma-separated tools to install (skips picker)"
+        },
+        {
+          "name": "yes",
+          "type": "bool",
+          "usage": "Non-interactive: install all detected tools"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit insights",
+      "usage": "promptconduit insights",
+      "short": "View your AI coding assistant usage insights",
+      "long": "View personal analytics and insights about your AI coding assistant usage.\n\nThis command shows you:\n  - Session counts and activity trends\n  - Tool usage patterns and mastery levels\n  - Error patterns and areas for improvement\n  - Activity streaks and consistency\n\nAll data is private to you - compare yourself to your own history, not others.",
+      "example": "promptconduit insights\npromptconduit insights --period 30d --repo my-org/my-repo\npromptconduit insights spend --json",
+      "flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ],
+      "subcommands": [
+        "errors",
+        "sessions",
+        "spend",
+        "tools",
+        "trends"
+      ]
+    },
+    {
+      "path": "promptconduit insights errors",
+      "usage": "promptconduit insights errors",
+      "short": "View error patterns",
+      "long": "See common error patterns to identify areas for improvement.",
+      "inherited_flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit insights sessions",
+      "usage": "promptconduit insights sessions [flags]",
+      "short": "List recent sessions",
+      "long": "View your recent AI coding assistant sessions.",
+      "flags": [
+        {
+          "name": "limit",
+          "shorthand": "l",
+          "type": "int",
+          "default": "10",
+          "usage": "Number of sessions to show"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit insights spend",
+      "usage": "promptconduit insights spend",
+      "short": "Your synced AI spend: total, change, cache savings, models",
+      "long": "Your own AI coding spend across every machine that syncs to your account\n(the web Overview page). For this machine only, without an account, use\n'promptconduit cost history'. Periods: 7d, 30d, 90d.",
+      "inherited_flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit insights tools",
+      "usage": "promptconduit insights tools",
+      "short": "View tool usage breakdown",
+      "long": "See which tools you use most frequently and your success rates.",
+      "inherited_flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit insights trends",
+      "usage": "promptconduit insights trends",
+      "short": "Your agent coaching trends and the top suggestions",
+      "long": "How you work with your AI agents over time (the web Trends page): plan mode,\nsubagents, interruptions, tool success, cache hit rate, and concrete coaching\nsuggestions with a guide for each. Periods: 7d, 30d, 90d.",
+      "inherited_flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON (same as --format json)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "7d",
+          "usage": "Time period (24h, 7d, 30d, 90d)"
+        },
+        {
+          "name": "repo",
+          "shorthand": "r",
+          "type": "string",
+          "usage": "Filter by repository name"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit install",
+      "usage": "promptconduit install [tool...] [flags]",
+      "short": "Set up PromptConduit for one or more AI tools",
+      "long": "Set up PromptConduit hooks for your AI coding assistants.\n\nRun with no arguments to pick interactively, or name one or more tools:\n  promptconduit install                      # interactive multi-select\n  promptconduit install cursor               # a single tool\n  promptconduit install cursor claude-code   # several at once\n  promptconduit install all                  # every supported tool\n\nSupported tools:\n  - claude-code: Claude Code CLI            (~/.claude/settings.json)\n  - cursor:      Cursor IDE                 (~/.cursor/hooks.json)\n\nExperimental tools (need --experimental; hooks install and capture events,\nbut cost tracking and the dashboard aren't verified for them yet):\n  - gemini-cli:  Gemini CLI                 (~/.gemini/settings.json; also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)\n  - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)\n  - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts \"grok-build\")\n\n  promptconduit install codex --experimental # one experimental tool\n  promptconduit install all --experimental   # supported + experimental\n\nClaude Code, Cursor and Gemini CLI also get the PromptConduit MCP server, so\nyour agent can answer cost and budget questions itself (skip with --no-mcp).\n\nThe hooks capture events locally and realtime cost tracking works immediately.\nThis is the Free tier: 100% local — every event is captured to\n~/.promptconduit/events.jsonl and nothing is sent anywhere. Sign in\n(promptconduit login) only if you also want to sync events to\nthe PromptConduit platform. To stay local-only even after signing in, pass\n--local-only.",
+      "flags": [
+        {
+          "name": "experimental",
+          "type": "bool",
+          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build)"
+        },
+        {
+          "name": "local-only",
+          "type": "bool",
+          "usage": "Free / local-only mode: capture events locally, never send to the cloud"
+        },
+        {
+          "name": "no-extension",
+          "type": "bool",
+          "usage": "Don't sideload the bundled cost status-bar editor extension (Cursor)"
+        },
+        {
+          "name": "no-mcp",
+          "type": "bool",
+          "usage": "Don't register the PromptConduit MCP server (Claude Code, Cursor, Gemini CLI)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit login",
+      "usage": "promptconduit login [flags]",
+      "short": "Sign in to PromptConduit via browser",
+      "long": "Authenticate with your PromptConduit account using a browser-based device flow.\n\nOpens your browser to sign in and approve CLI access. On success, your API key\nis saved to ~/.config/promptconduit/config.json.\n\nUse --no-browser to print the verification URL instead of opening it automatically.",
+      "example": "promptconduit login\npromptconduit login --no-browser   # print the URL, e.g. over SSH",
+      "flags": [
+        {
+          "name": "api-url",
+          "type": "string",
+          "usage": "Override API URL (default: from config or https://api.promptconduit.dev)"
+        },
+        {
+          "name": "no-browser",
+          "type": "bool",
+          "usage": "Don't open browser automatically"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit logs",
+      "usage": "promptconduit logs [flags]",
+      "short": "View the PromptConduit CLI log",
+      "long": "Show recent errors and trace lines from the CLI log file.\n\nErrors (failed sends, missing config, parse errors) are always recorded.\nDebug-level trace lines are only recorded when `debug: true` is set in the\nactive environment of your config — see `promptconduit config show`.\n\nExamples:\n  promptconduit logs              # last 50 lines\n  promptconduit logs -n 200       # last 200 lines\n  promptconduit logs --follow     # tail -f\n  promptconduit logs --path       # just print the log file path\n  promptconduit logs --clear      # truncate the log file",
+      "flags": [
+        {
+          "name": "clear",
+          "type": "bool",
+          "usage": "Truncate the log file and exit"
+        },
+        {
+          "name": "follow",
+          "shorthand": "f",
+          "type": "bool",
+          "usage": "Tail the log file (like `tail -f`)"
+        },
+        {
+          "name": "path",
+          "type": "bool",
+          "usage": "Print only the log file path and exit"
+        },
+        {
+          "name": "tail",
+          "shorthand": "n",
+          "type": "int",
+          "default": "50",
+          "usage": "Number of lines to show from the end of the log"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit mcp",
+      "usage": "promptconduit mcp",
+      "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status) work on\nthe Free tier and read only files on this machine. team_* tools need\n'promptconduit login' and a team.",
+      "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
+      "subcommands": [
+        "install",
+        "status",
+        "tools",
+        "uninstall"
+      ]
+    },
+    {
+      "path": "promptconduit mcp install",
+      "usage": "promptconduit mcp install [tool...]",
+      "short": "Register the MCP server with Claude Code, Cursor or Gemini CLI"
+    },
+    {
+      "path": "promptconduit mcp status",
+      "usage": "promptconduit mcp status [flags]",
+      "short": "Show where the MCP server is registered",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Print machine-readable JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit mcp tools",
+      "usage": "promptconduit mcp tools",
+      "short": "List the tools the MCP server exposes"
+    },
+    {
+      "path": "promptconduit mcp uninstall",
+      "usage": "promptconduit mcp uninstall [tool...]",
+      "short": "Remove the MCP server registration and don't re-add it after upgrades"
+    },
+    {
+      "path": "promptconduit prune",
+      "usage": "promptconduit prune [flags]",
+      "short": "Trim local hook history older than the retention window",
+      "long": "Remove locally-captured events older than the configured retention window\nfrom ~/.promptconduit/events.jsonl (and the hook-events trace).\n\nEvents within the retention window are ALWAYS kept — prune can only ever remove\nalready-expired data. The window defaults to 30 days and is configurable:\n\n  promptconduit config set --event-log-retention-days=90   # keep 90 days\n  promptconduit config set --event-log-retention-days=-1   # keep forever\n\nThe CLI also prunes automatically in the background once the log grows past its\nsize ceiling; this command lets you reclaim space on demand.",
+      "example": "promptconduit prune --dry-run\npromptconduit prune",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "Report what would be removed without changing any files"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit resume",
+      "usage": "promptconduit resume [session-id] [flags]",
+      "short": "Reopen an AI coding session in the directory it ran in",
+      "long": "Reopen a Claude Code session, changing into the exact directory it ran in\n(worktree-aware) and running 'claude --resume <id>'.\n\nWith no argument it resumes the most recently active session. A partial session\nid is accepted as long as it's unambiguous. Use 'promptconduit sessions' to see\nwhat's available, or --print to print the command instead of running it (handy\nfor shell integration).",
+      "example": "promptconduit resume                 # most recent interrupted session\npromptconduit resume 3f2a9c1e\npromptconduit resume 3f2a9c1e --print   # show the command instead of running it",
+      "flags": [
+        {
+          "name": "print",
+          "type": "bool",
+          "usage": "print the resume command instead of running it"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit sessions",
+      "usage": "promptconduit sessions [flags]",
+      "short": "List recent, resumable AI coding sessions",
+      "long": "List AI coding sessions reconstructed from the local event log, newest first.\n\nEach session records the exact working directory it ran in (worktree-aware) and\nits session id, so it can be reopened with 'promptconduit resume <id>' or\n'claude --resume <id>'. Sessions with a live process are marked (running) and,\nunless --all is given, hidden — the common use is finding sessions that were\ninterrupted (e.g. when the editor restarted and closed their terminals).\n\nThis is the engine behind the editor extension's automatic session restore;\n--json emits the machine-readable form it consumes.",
+      "example": "promptconduit sessions                    # interrupted sessions, last 12h\npromptconduit sessions --all --since 48h\npromptconduit sessions --under ~/code/my-repo --json",
+      "flags": [
+        {
+          "name": "all",
+          "type": "bool",
+          "usage": "include sessions that are still running"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit machine-readable JSON"
+        },
+        {
+          "name": "since",
+          "type": "duration",
+          "default": "12h0m0s",
+          "usage": "only sessions active within this window"
+        },
+        {
+          "name": "under",
+          "type": "string",
+          "usage": "only sessions whose directory is under this path"
+        }
+      ],
+      "subcommands": [
+        "resolve"
+      ]
+    },
+    {
+      "path": "promptconduit sessions resolve",
+      "usage": "promptconduit sessions resolve [flags]",
+      "short": "Resolve a terminal shell PID to a Claude Code session",
+      "long": "Map a VS Code / Cursor terminal shell PID to the Claude Code session\nrunning inside it. Used by the editor extension to follow terminal focus.\n\nResolution order per claude child process: --resume in argv, else an open\ntranscript file (lsof). When several claude processes exist under the shell\n(sub-agents), --json returns ambiguous: true with a candidates list.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit machine-readable JSON (always JSON; flag for CLI consistency)"
+        },
+        {
+          "name": "pid",
+          "type": "string",
+          "usage": "shell process id from the focused terminal"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills",
+      "usage": "promptconduit skills",
+      "short": "Manage AI-generated skills and slash commands",
+      "long": "PromptConduit analyzes your AI assistant usage patterns and generates\nreusable slash commands (skills) tailored to how you work.\n\nSkills are Claude Code command files stored in ~/.claude/commands/.\nOnce synced, invoke them with /skill-name inside Claude Code.\n\nExamples:\n  promptconduit skills generate         # Detect skills from your usage patterns\n  promptconduit skills list             # List detected skills\n  promptconduit skills list --approved  # Show only approved skills\n  promptconduit skills list --filter outdated  # Approved skills that may be outdated\n  promptconduit skills retire <name>    # Archive one you no longer want\n  promptconduit skills sync             # Install approved skills to ~/.claude/commands/\n  promptconduit skills patterns         # Show recurring prompt patterns",
+      "subcommands": [
+        "approve",
+        "delete",
+        "generate",
+        "impact",
+        "install",
+        "keep",
+        "list",
+        "patterns",
+        "reject",
+        "retire",
+        "sync",
+        "uninstall"
+      ]
+    },
+    {
+      "path": "promptconduit skills approve",
+      "usage": "promptconduit skills approve [name|uuid]",
+      "short": "Mark a skill as approved on the platform (the Ready tab)"
+    },
+    {
+      "path": "promptconduit skills delete",
+      "usage": "promptconduit skills delete [name|uuid] [flags]",
+      "short": "Soft-delete a skill on the platform (hidden from listings)",
+      "long": "Soft-delete a skill so it no longer appears in skill listings.\n\nThe row stays in the platform DB for audit; deletion is reversible by\nthe platform team if needed. Use this to clean up duplicates created by\nre-running 'skills generate', or to permanently remove a skill you've\nalready rejected.\n\nRefuses unless you confirm at the prompt or pass --yes. On non-TTY\n(scripts, CI) --yes is required.\n\nExamples:\n  promptconduit skills delete git-feature-workflow\n  promptconduit skills delete 15686eb6-52d5-443e-9d0e-86e4b3e9cc53 --yes",
+      "flags": [
+        {
+          "name": "yes",
+          "type": "bool",
+          "usage": "Skip the confirmation prompt (required for non-interactive use)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills generate",
+      "usage": "promptconduit skills generate [flags]",
+      "short": "Detect skills from your usage patterns",
+      "long": "Analyze your AI coding session history to detect repeatable workflows\nand generate suggested slash commands (skills).\n\nPlatform mode (default):\n  Analyzes synced transcripts on the platform. Results are pending approval.\n  Review with 'skills list', then install with 'skills sync'.\n\nLocal mode (--local):\n  Reads your AI tool transcripts directly from disk and writes skills\n  immediately to ~/.claude/skills/. No platform account required.\n  Uses your existing Claude Code subscription, ANTHROPIC_API_KEY, or OPENAI_API_KEY.\n\nExamples:\n  promptconduit skills generate             # Platform mode\n  promptconduit skills generate --local     # Local mode (any AI subscription)\n  promptconduit skills generate --local --tool claude-code  # Claude Code only\n  promptconduit skills generate --force     # Re-analyze regardless of cache",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "Preview skills that would be generated without writing files"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Re-analyze even if cache is still valid"
+        },
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "local",
+          "type": "bool",
+          "usage": "Run locally using your existing AI subscription (no platform account needed)"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "Scope to a specific project (auto-detected if in a git repo)"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "default": "all",
+          "usage": "Which AI tool transcripts to read: claude-code, codex, copilot, all"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills impact",
+      "usage": "promptconduit skills impact [flags]",
+      "short": "Compare sessions before and after your approved skills",
+      "long": "For each repo, compare your sessions before and after the first approved\nskill that applies to it (approval or first use, whichever is earlier):\nmedian turns, tokens and cost per session, tool-error rate, and an\nestimated saving per month.\n\nIt is a correlation, not proof: sample sizes are shown, and a repo needs\nenough sessions on each side before it gets an estimate.",
+      "flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills install",
+      "usage": "promptconduit skills install [name|uuid] [flags]",
+      "short": "Install a skill into .claude/skills/<name>/SKILL.md",
+      "long": "Download a skill from the platform and write it to the Claude Code\nskills directory. Tracks the install in a local manifest so it can be\nsafely uninstalled later.\n\nThe argument is matched as a UUID first, falling back to skill name. If\nmultiple skills share the same name (common after re-running 'generate'),\nthe command errors with each candidate's UUID so you can disambiguate.\n\nWith --org, installs the team's bundle for this checkout's repo instead:\nevery teammate's approved skills for the repo, merged, written as\n.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.\nTeam skills that have left the bundle are removed unless you edited them.\n\nExamples:\n  promptconduit skills install --org acme\n  promptconduit skills install --org acme --repo api\n  promptconduit skills install shipping-features\n  promptconduit skills install shipping-features --scope project\n  promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45\n  promptconduit skills install --all\n  promptconduit skills install shipping-features --force   # overwrite local edits",
+      "flags": [
+        {
+          "name": "all",
+          "type": "bool",
+          "usage": "Install every approved skill"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Overwrite local edits without prompting"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Install this team's skill bundle for the repo (team id, slug or name)"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "With --org: the repo whose team skills to install (default: this checkout's repo)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "Install scope: project (in current git repo) or global (~/.claude/skills)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills keep",
+      "usage": "promptconduit skills keep [name|uuid]",
+      "short": "Keep a skill flagged \"may be outdated\" (hides the flags for 30 days)"
+    },
+    {
+      "path": "promptconduit skills list",
+      "usage": "promptconduit skills list [flags]",
+      "short": "List detected skills",
+      "long": "List skills detected from your AI coding session patterns.\n\nUse --approved to filter for approved skills ready to install.\nUse --filter outdated for approved skills the daily re-check flagged as\nmay be outdated (update or retire?).\nUse --type to filter by skill type (workflow, command, template, checklist).",
+      "flags": [
+        {
+          "name": "approved",
+          "type": "string",
+          "usage": "Filter by approval: true, false, or pending"
+        },
+        {
+          "name": "filter",
+          "type": "string",
+          "default": "all",
+          "usage": "Tab filter: new (unapproved), ready (approved), outdated (approved, may be outdated), removed (rejected), all"
+        },
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "limit",
+          "shorthand": "l",
+          "type": "int",
+          "default": "50",
+          "usage": "Maximum number of skills to show"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "Filter to a specific project (e.g. my-org/my-repo)"
+        },
+        {
+          "name": "type",
+          "type": "string",
+          "usage": "Filter by type: workflow, command, template, checklist"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills patterns",
+      "usage": "promptconduit skills patterns [flags]",
+      "short": "Show recurring prompt patterns from your usage",
+      "long": "Analyze your prompt history to show recurring themes and requests.\n\nThis shows what you repeatedly ask your AI assistant, grouped by theme.\nThese patterns drive skill generation — if you see a pattern here,\nrunning 'skills generate' will produce a skill for it.\n\nRequires the Anthropic API key to be configured on the platform.",
+      "flags": [
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "Scope to a specific project (auto-detected if in a git repo)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills reject",
+      "usage": "promptconduit skills reject [name|uuid]",
+      "short": "Mark a skill as rejected on the platform (the Removed tab)"
+    },
+    {
+      "path": "promptconduit skills retire",
+      "usage": "promptconduit skills retire [name|uuid]",
+      "short": "Archive a skill on the platform (for one that may be outdated)",
+      "long": "Archive a skill so it leaves your skill lists. Use it for a skill flagged\n\"may be outdated\" that you no longer want. Installed SKILL.md files are not\ntouched; remove them with 'promptconduit skills uninstall <name>'."
+    },
+    {
+      "path": "promptconduit skills sync",
+      "usage": "promptconduit skills sync [flags]",
+      "short": "Install approved skills to ~/.claude/commands/",
+      "long": "Download all approved skills as Claude Code command files.\n\nEach skill becomes a .md file in ~/.claude/commands/ (or --dir).\nAfter syncing, invoke skills with /skill-name inside Claude Code.\n\nOnly approved skills are synced. Approve one with 'promptconduit skills\napprove <name>', or ask your agent (the skills_approve MCP tool). New\nskills are not installed until you do.\n\nTeam bundle (--org):\n  Pulls the team's skills for this repo (every teammate's approved skills,\n  merged) into the checkout: .claude/skills/INDEX.md plus one\n  .claude/skills/<name>/SKILL.md per skill. Team skills that have left the\n  bundle are removed unless you edited them. Files edited locally are kept\n  unless --force.\n\nExamples:\n  promptconduit skills sync\n  promptconduit skills sync --org acme             # this checkout's repo\n  promptconduit skills sync --org acme --repo api  # must match the checkout",
+      "flags": [
+        {
+          "name": "dir",
+          "type": "string",
+          "usage": "Override global command directory (default: ~/.claude/commands/)"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "With --org: overwrite team skill files edited locally"
+        },
+        {
+          "name": "format",
+          "shorthand": "f",
+          "type": "string",
+          "default": "text",
+          "usage": "Output format (text, json)"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Pull this team's skill bundle for the repo instead (team id, slug or name)"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "With --org: the repo whose team skills to pull (default: this checkout's repo)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit skills uninstall",
+      "usage": "promptconduit skills uninstall [name] [flags]",
+      "short": "Remove a previously installed skill",
+      "long": "Remove a skill that was installed via 'promptconduit skills install'.\n\nRefuses if the file on disk has been modified since install (sha mismatch),\nunless --force is given. Skills not tracked by the local manifest are\nnever touched.\n\nExamples:\n  promptconduit skills uninstall shipping-features\n  promptconduit skills uninstall --all\n  promptconduit skills uninstall shipping-features --force",
+      "flags": [
+        {
+          "name": "all",
+          "type": "bool",
+          "usage": "Uninstall every promptconduit-installed skill"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Remove even if the file has been hand-edited"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit status",
+      "usage": "promptconduit status [flags]",
+      "short": "Show PromptConduit installation status",
+      "long": "Display the current configuration and installation status of PromptConduit hooks.\n\nExits 1 when no AI tool has PromptConduit hooks installed (nothing is being\ncaptured), so scripts can use it as a health check. Local-only mode and a\nmissing API key are normal states, not failures.",
+      "example": "promptconduit status\npromptconduit status --json | jq '.tools[] | select(.installed)'\npromptconduit status >/dev/null || promptconduit install",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Print machine-readable JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit sync",
+      "usage": "promptconduit sync [tool] [flags]",
+      "short": "Sync AI assistant transcripts to PromptConduit",
+      "long": "Sync conversation transcripts from AI coding assistants to PromptConduit.\n\nThis command reads transcript files from your local machine and uploads them\nto PromptConduit for viewing and analysis. Already synced files are tracked\nto avoid duplicate uploads.\n\nSupported tools:\n  - claude-code: Claude Code transcripts from ~/.claude/projects/\n  - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/\n\nExamples:\n  promptconduit sync              # Sync all supported tools\n  promptconduit sync claude-code  # Sync only Claude Code\n  promptconduit sync cursor       # Sync only Cursor\n  promptconduit sync --dry-run    # Show what would be synced\n  promptconduit sync --force      # Re-sync already synced files\n  promptconduit sync --since 2025-01-01\n  promptconduit sync --limit 10   # Sync only 10 most recent\n\nThe sync state is tracked in ~/.config/promptconduit/sync_state.json",
+      "flags": [
+        {
+          "name": "delay",
+          "type": "int",
+          "usage": "Delay in seconds before syncing (for auto-sync to wait for file flush)"
+        },
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "Show what would be synced without uploading"
+        },
+        {
+          "name": "file",
+          "type": "string",
+          "usage": "Sync a specific transcript file (for auto-sync)"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Re-sync already synced files"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "usage": "Maximum number of transcripts to sync (0 = unlimited)"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "Only sync transcripts modified after this date (YYYY-MM-DD)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team",
+      "usage": "promptconduit team",
+      "short": "Team AI spend, savings, budgets and client tags",
+      "long": "See and manage your team's AI coding spend from the terminal, or let your\nagent do it. Every subcommand takes --json for machine-readable output.\n\nThe team is picked automatically when you belong to exactly one; otherwise\npass --org (id, slug or name) or set PROMPTCONDUIT_ORG.\n\nExamples:\n  promptconduit team                              # teams you belong to\n  promptconduit team create \"Acme Eng\"            # start a team (you're the owner)\n  promptconduit team invite dev@example.com       # prints an invite link to share\n  promptconduit team join <invite-link>           # accept an invite\n  promptconduit team spend --period 7d            # totals + top members, repos, models\n  promptconduit team spend --by client --json     # spend per client for an agent\n  promptconduit team savings                      # where the team could save\n  promptconduit team budgets                      # budgets with month-to-date spend\n  promptconduit team budgets set --repo acme/api --monthly 500\n  promptconduit team tag acme/api \"Acme Corp\"     # attribute a repo's spend to a client\n  promptconduit team export --by member -o spend.csv",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "alerts",
+        "billing",
+        "budgets",
+        "create",
+        "export",
+        "invite",
+        "join",
+        "list",
+        "members",
+        "savings",
+        "spend",
+        "tag"
+      ]
+    },
+    {
+      "path": "promptconduit team alerts",
+      "usage": "promptconduit team alerts",
+      "short": "Budget alert channels (email always; Slack optional)",
+      "long": "Show where budget alerts go. Alerts fire at 80% and 100% of a monthly\nbudget, by email to owners and admins and, when connected, to a Slack channel.\n\nExamples:\n  promptconduit team alerts\n  promptconduit team alerts slack https://hooks.slack.com/services/T000/B000/XXXX\n  promptconduit team alerts slack --disconnect --yes",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "slack"
+      ]
+    },
+    {
+      "path": "promptconduit team alerts slack",
+      "usage": "promptconduit team alerts slack [incoming-webhook-url] [flags]",
+      "short": "Send budget alerts to a Slack channel, or stop with --disconnect (owners and admins)",
+      "long": "Connect a Slack incoming webhook (https://hooks.slack.com/services/…) for\nbudget alerts. A test message is posted first, so a bad URL fails now rather\nthan on the day a budget runs over. Pass - to read the URL from stdin and keep\nit out of your shell history. --disconnect --yes stops Slack alerts.",
+      "flags": [
+        {
+          "name": "disconnect",
+          "type": "bool",
+          "usage": "Stop sending budget alerts to Slack"
+        },
+        {
+          "name": "yes",
+          "type": "bool",
+          "usage": "Confirm --disconnect"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team billing",
+      "usage": "promptconduit team billing",
+      "short": "Team plan, seats and subscription status",
+      "long": "Show the team's plan, seats and subscription status. Owners and admins can\nstart a subscription or open the billing portal; both print a secure Stripe\npage to open in a browser (the CLI never handles card details).\n\nExamples:\n  promptconduit team billing\n  promptconduit team billing checkout --tier team --open\n  promptconduit team billing portal --open",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "checkout",
+        "portal"
+      ]
+    },
+    {
+      "path": "promptconduit team billing checkout",
+      "usage": "promptconduit team billing checkout [flags]",
+      "short": "Start a Team or Growth subscription (owners and admins)",
+      "long": "Create a Stripe Checkout page for a paid plan and print its URL. Nothing is\ncharged until you finish checkout in the browser. Teams that already have a\nsubscription change plans in the billing portal instead.",
+      "flags": [
+        {
+          "name": "open",
+          "type": "bool",
+          "usage": "Also open the page in your browser"
+        },
+        {
+          "name": "tier",
+          "type": "string",
+          "usage": "Plan: team or growth"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team billing portal",
+      "usage": "promptconduit team billing portal [flags]",
+      "short": "Open the billing portal: change plan, update card, cancel (owners and admins)",
+      "flags": [
+        {
+          "name": "open",
+          "type": "bool",
+          "usage": "Also open the page in your browser"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team budgets",
+      "usage": "promptconduit team budgets",
+      "short": "List monthly budgets with month-to-date and projected spend",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "rm",
+        "set"
+      ]
+    },
+    {
+      "path": "promptconduit team budgets rm",
+      "usage": "promptconduit team budgets rm <budget-id>",
+      "short": "Remove a budget (owners and admins)",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team budgets set",
+      "usage": "promptconduit team budgets set [flags]",
+      "short": "Create or change a monthly budget (owners and admins)",
+      "long": "Create or change the monthly budget for the whole team, one repo, or one\nmember. Setting a budget for a scope that already has one changes its amount.\nMembers are matched by email. Alerts fire at 80% and 100%.\n\nExamples:\n  promptconduit team budgets set --org-wide --monthly 2000\n  promptconduit team budgets set --repo acme/api --monthly 500\n  promptconduit team budgets set --member dev@example.com --monthly 150",
+      "flags": [
+        {
+          "name": "member",
+          "type": "string",
+          "usage": "Budget for one member (email)"
+        },
+        {
+          "name": "monthly",
+          "type": "float64",
+          "usage": "Monthly budget in USD"
+        },
+        {
+          "name": "org-wide",
+          "type": "bool",
+          "usage": "Budget for the whole team"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "Budget for one repo"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team create",
+      "usage": "promptconduit team create <name> [flags]",
+      "short": "Create a team with you as owner",
+      "long": "Create a team with you as owner. Your last 30 days of usage is added to\nthe team unless you pass --no-history. Free for teams of up to 3.",
+      "example": "promptconduit team create \"Acme Engineering\"\npromptconduit team create Acme --slug acme --no-history",
+      "flags": [
+        {
+          "name": "no-history",
+          "type": "bool",
+          "usage": "Don't add your last 30 days of usage to the team"
+        },
+        {
+          "name": "slug",
+          "type": "string",
+          "usage": "URL slug (default: derived from the name)"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team export",
+      "usage": "promptconduit team export [flags]",
+      "short": "Export team spend as CSV",
+      "long": "Export team spend as CSV grouped by client, repo, member, pr or day. Writes to stdout unless -o is given.",
+      "example": "promptconduit team export --by client --period 90d -o spend.csv\npromptconduit team export --by pr > spend.csv",
+      "flags": [
+        {
+          "name": "by",
+          "type": "string",
+          "default": "repo",
+          "usage": "Group by: client, repo, member, pr, day"
+        },
+        {
+          "name": "output",
+          "shorthand": "o",
+          "type": "string",
+          "usage": "Write CSV to this file instead of stdout"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "30d",
+          "usage": "Time period (7d, 30d, 90d)"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team invite",
+      "usage": "promptconduit team invite <email> [flags]",
+      "short": "Invite someone to the team (owners and admins)",
+      "long": "Invite someone to the team and print the invite link to send them. They\naccept it with 'promptconduit team join <link>' (or by opening the link).",
+      "example": "promptconduit team invite dev@example.com\npromptconduit team invite lead@example.com --role admin",
+      "flags": [
+        {
+          "name": "role",
+          "type": "string",
+          "default": "member",
+          "usage": "Role: member, admin, viewer"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team join",
+      "usage": "promptconduit team join <invite-link|token> [flags]",
+      "short": "Accept a team invite",
+      "long": "Accept a team invite sent to your account's email. Your earlier usage stays\nprivate unless you pass --share-history (adds your last 30 days to the team).",
+      "example": "promptconduit team join https://app.promptconduit.dev/invite/abc123\npromptconduit team join abc123 --share-history",
+      "flags": [
+        {
+          "name": "share-history",
+          "type": "bool",
+          "usage": "Add your last 30 days of usage to the team"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team list",
+      "usage": "promptconduit team list",
+      "short": "List the teams you belong to",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team members",
+      "usage": "promptconduit team members",
+      "short": "List team members and their roles",
+      "long": "List team members with their roles. Owners and admins can change roles and\nremove members. Members are matched by email (or user/member id).\n\nExamples:\n  promptconduit team members\n  promptconduit team members role dev@example.com admin\n  promptconduit team members rm dev@example.com --yes",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "rm",
+        "role"
+      ]
+    },
+    {
+      "path": "promptconduit team members rm",
+      "usage": "promptconduit team members rm <email> [flags]",
+      "short": "Remove a member from the team (owners and admins; needs --yes)",
+      "long": "Remove a member from the team. They lose access to the team's data at once;\ntheir own usage history stays theirs. Pass --yes to confirm.",
+      "flags": [
+        {
+          "name": "yes",
+          "type": "bool",
+          "usage": "Confirm removing the member"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team members role",
+      "usage": "promptconduit team members role <email> <owner|admin|member|viewer>",
+      "short": "Change a member's role (owners and admins; only owners grant admin or owner)",
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team savings",
+      "usage": "promptconduit team savings [flags]",
+      "short": "Team savings report: cache savings, model mix, runaway sessions",
+      "example": "promptconduit team savings --period 90d",
+      "flags": [
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "30d",
+          "usage": "Time period (7d, 30d, 90d)"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team spend",
+      "usage": "promptconduit team spend [flags]",
+      "short": "Team spend totals and breakdowns",
+      "long": "Team spend for a period with breakdowns by member, repo, client, model,\nbranch, pull request and day. Without --by, shows the top members, repos and\nmodels; with --by, shows that one breakdown.",
+      "example": "promptconduit team spend\npromptconduit team spend --by member --period 7d\npromptconduit team spend --by client --limit 0 --json",
+      "flags": [
+        {
+          "name": "by",
+          "type": "string",
+          "usage": "Single breakdown: member, repo, client, model, branch, pr, day"
+        },
+        {
+          "name": "limit",
+          "shorthand": "l",
+          "type": "int",
+          "default": "5",
+          "usage": "Rows per breakdown (0 = all)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "30d",
+          "usage": "Time period (7d, 30d, 90d)"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team tag",
+      "usage": "promptconduit team tag <repo> [client] [flags]",
+      "short": "Tag a repo with a client so its spend rolls up per client (owners and admins)",
+      "long": "Tag a repo with a client so its spend shows up per client in 'team spend\n--by client' and the CSV export. Use --clear to remove the tag.\n\nExamples:\n  promptconduit team tag acme/api \"Acme Corp\"\n  promptconduit team tag acme/api --clear",
+      "flags": [
+        {
+          "name": "clear",
+          "type": "bool",
+          "usage": "Remove the repo's client tag"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit test",
+      "usage": "promptconduit test",
+      "short": "Test API connectivity",
+      "long": "Send a test event to the PromptConduit API to verify connectivity and authentication.\n\nPrerequisites:\n  - An API key: run promptconduit login (or set $PROMPTCONDUIT_API_KEY)",
+      "example": "promptconduit test\npromptconduit test --debug"
+    },
+    {
+      "path": "promptconduit uninstall",
+      "usage": "promptconduit uninstall <tool>",
+      "short": "Uninstall PromptConduit hooks from an AI tool",
+      "long": "Remove PromptConduit hooks from the specified AI coding assistant.\n\nSupported tools:\n  - claude-code: Claude Code CLI\n  - cursor:      Cursor IDE\n\nExperimental tools (no --experimental needed to remove them):\n  - gemini-cli:  Gemini CLI (also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI\n  - copilot:     GitHub Copilot CLI\n  - grok:        Grok Build (xAI) (also accepts \"grok-build\")",
+      "example": "promptconduit uninstall cursor\npromptconduit uninstall claude-code"
+    },
+    {
+      "path": "promptconduit upgrade",
+      "usage": "promptconduit upgrade [flags]",
+      "short": "Upgrade promptconduit to the latest release",
+      "long": "Check GitHub for a newer release and upgrade in place.\n\nExamples:\n  promptconduit upgrade           # upgrade to the latest release (if newer)\n  promptconduit upgrade --check   # only check; do not download or replace\n  promptconduit upgrade --force   # download and replace even if up to date\n\nUpgrades atomically replace the running binary in place.",
+      "flags": [
+        {
+          "name": "check",
+          "type": "bool",
+          "usage": "only check for a newer release; do not download"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "reinstall even when already on the latest version"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit version",
+      "usage": "promptconduit version",
+      "short": "Print the version number",
+      "example": "promptconduit version\npromptconduit --version"
+    },
+    {
+      "path": "promptconduit watch",
+      "usage": "promptconduit watch [flags]",
+      "short": "Tail outbound HTTP traffic from the CLI in real time",
+      "long": "Stream every HTTP request the CLI makes to the platform — hook\nenvelope sends, transcript syncs, insights queries, skills traffic, the\nwhole lot — to your terminal as it happens.\n\nEach request appears as a one-line summary by default:\n\n  15:30:42  POST  /v1/events/raw  3.2KB  → 200 (87ms)\n\nUse --verbose to also print the request body (and response body, when\nthe server returned one) pretty-printed beneath the summary. Useful for\nchecking what your hook is actually sending when synced events don't\nshow up in 'promptconduit insights' or on the platform.\n\nThe underlying file lives at ~/.config/promptconduit/outbound.ndjson\n(mode 0600). Authorization, Cookie, and similar credential headers are\nredacted before write; request bodies are capped at 64KB per row and\nthe file rotates to outbound.ndjson.1 at 50MB.\n\nExamples:\n  promptconduit watch                 # tail live traffic\n  promptconduit watch --verbose       # include full bodies\n  promptconduit watch --lines 20      # backfill the last 20 entries",
+      "flags": [
+        {
+          "name": "lines",
+          "type": "int",
+          "usage": "backfill the last N entries before going live"
+        },
+        {
+          "name": "verbose",
+          "shorthand": "v",
+          "type": "bool",
+          "usage": "include full request/response bodies under each summary line"
+        }
+      ]
+    }
+  ]
+}

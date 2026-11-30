@@ -22,5 +22,11 @@ jobs:
       - name: Test
         run: make test
 
+      # promptconduit.dev/docs renders docs/reference/*.json. A command, flag,
+      # MCP tool, env var or config key that changed without `make docs`
+      # fails here, so the docs can't fall behind a release.
+      - name: Docs reference is up to date
+        run: make docs-check
+
       - name: Build
         run: make build

@@ -22,6 +22,11 @@ jobs:
         with:
           go-version: '1.21'
 
+      # A release must not ship commands, flags, tools or env vars the docs
+      # reference doesn't have. Same check as PR CI, in case a tag skips it.
+      - name: Docs reference is up to date
+        run: make docs-check
+
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v7
         with:
