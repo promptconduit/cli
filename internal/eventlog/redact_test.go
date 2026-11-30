@@ -26,6 +26,11 @@ var redactCases = []struct {
 	{"bearer", `{"h":"Authorization: Bearer abcdefghijklmnop123"}`},
 	{"bearer mixed case + tabs", "{\"h\":\"bEaReR\t\tabcdefghijklmnop.-_x\"}"},
 	{"openai key", `{"k":"sk-abcdefghijklmnopqrstuvwx"}`},
+	{"openai short legacy key", `{"k":"sk-abcdefghijklmnop"}`},
+	{"openai project key", `{"k":"sk-proj-Ab3dEf_hIjKlMnOp-QrStUvWx"}`},
+	{"anthropic key", `export ANTHROPIC_API_KEY=sk-ant-api03-AbCdEf012345_ghijKLMNop-qrstuv`},
+	{"promptconduit key", `config set --api-key=sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef`},
+	{"promptconduit key upper hex", `{"k":"sk_0123456789ABCDEF0123456789ABCDEF"}`},
 	{"pc key", `{"k":"pc_abcdefghijklmnopqrst"}`},
 	{"pck key", `{"k":"pck_abcdefghijklmnopqrst"}`},
 	{"pcs key", `{"k":"pcs_abcdefghijklmnopqrst"}`},
@@ -50,6 +55,12 @@ var redactCases = []struct {
 	{"short bearer", `{"h":"Bearer short"}`},
 	{"sk too short", `{"k":"sk-abc"}`},
 	{"sk inside word", `{"k":"task-abcdefghijklmnopqrstu"}`},
+	{"sk- hyphenated but short", `{"k":"sk-ant-api03-short"}`},
+	{"sk_ too short", `{"k":"sk_0123456789abcdef"}`},
+	// Split so secret scanners don't read the literal as a real key.
+	{"sk_ not hex", `{"k":"sk_` + `live_abcdefghijklmnopqrstuvwxyz0123456789"}`},
+	{"sk_ inside word", `{"k":"disk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`},
+	{"sk- inside word", `{"k":"risk-assessment-for-the-new-release-plan"}`},
 	{"pc inside word", `{"k":"npc_abcdefghijklmnopqrst"}`},
 	{"akia lowercase", `{"k":"akiaABCDEFGHIJKLMNOP"}`},
 	{"gh wrong letter", `{"k":"ghx_abcdefghijklmnopqrstuvwxyz"}`},
@@ -75,9 +86,26 @@ func TestRedactBodyMatchesReference(t *testing.T) {
 }
 
 func TestRedactBodyPositiveCasesActuallyRedact(t *testing.T) {
-	for _, tc := range redactCases[:17] {
+	positives := 0
+	for positives < len(redactCases) && redactCases[positives].name != "plain" {
+		positives++
+	}
+	for _, tc := range redactCases[:positives] {
 		if got := RedactBody([]byte(tc.in)); !bytes.Contains(got, []byte(RedactionMask)) {
 			t.Errorf("%s: expected a redaction, got %q", tc.name, got)
+		}
+	}
+}
+
+func TestRedactBodyNegativeCasesUnchanged(t *testing.T) {
+	seen := false
+	for _, tc := range redactCases {
+		seen = seen || tc.name == "plain"
+		if !seen {
+			continue
+		}
+		if got := RedactBody([]byte(tc.in)); string(got) != tc.in {
+			t.Errorf("%s: expected no change, got %q", tc.name, got)
 		}
 	}
 }
@@ -97,7 +125,7 @@ func TestRedactBodyRandomizedMatchesReference(t *testing.T) {
 	frags := []string{
 		`"`, `:`, ` `, "\t", "\n", `_`, `-`, `\`, `{`, `}`, `,`, `0`, `9`,
 		`api`, `API`, `key`, `KEY`, `Key`, `secret`, `SeCrEt`, `token`, `TOKENS`, `password`,
-		`bearer `, `Bearer	`, `sk-`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`,
+		`bearer `, `Bearer	`, `sk-`, `sk_`, `sk-ant-`, `sk-proj-`, `api03-`, `0123456789abcdef`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`,
 		`abcdefghij`, `ABCDEFGHIJ`, `0123456789`, `KLMNOPQRST`, "\u212a", "\u017f", `é`, `"value"`,
 	}
 	r := rand.New(rand.NewSource(176))
