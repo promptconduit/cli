@@ -37,11 +37,17 @@ var redactRules = []redactRule{
 		regexp.MustCompile(`(?i)(bearer\s+)[A-Za-z0-9._\-]{12,}`), []byte(`${1}` + RedactionMask),
 		func(b []byte) bool { return containsFoldASCII(b, []byte("bearer")) },
 	},
-	// OpenAI-style and PromptConduit-style keys: sk-..., pc_..., pck_...
+	// sk- provider keys and sk_ PromptConduit keys, in one rule so the hot
+	// path scans for "sk" once:
+	//   - OpenAI (sk-..., sk-proj-...), Anthropic (sk-ant-api03-...) and
+	//     similar. Long keys may carry - and _ in the body; short legacy ones
+	//     are 16+ alphanumerics.
+	//   - PromptConduit API keys: sk_ followed by hex (64 chars today).
 	{
-		regexp.MustCompile(`\bsk-[A-Za-z0-9]{16,}\b`), []byte(RedactionMask),
-		containsAny("sk-"),
+		regexp.MustCompile(`\bsk(?:-(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{16,}\b)|_[0-9a-fA-F]{32,})`), []byte(RedactionMask),
+		skKeyMayMatch,
 	},
+	// Older PromptConduit-style keys: pc_..., pck_..., pcs_...
 	{
 		regexp.MustCompile(`\bpc[ks]?_[A-Za-z0-9]{16,}\b`), []byte(RedactionMask),
 		containsAny("pc_", "pck_", "pcs_"),
@@ -97,6 +103,20 @@ func containsAny(lits ...string) func([]byte) bool {
 			}
 		}
 		return false
+	}
+}
+
+// skKeyMayMatch is true when b contains "sk-" or "sk_" (one pass over b).
+func skKeyMayMatch(b []byte) bool {
+	for {
+		i := bytes.Index(b, []byte("sk"))
+		if i < 0 || i+2 >= len(b) {
+			return false
+		}
+		if c := b[i+2]; c == '-' || c == '_' {
+			return true
+		}
+		b = b[i+1:]
 	}
 }
 

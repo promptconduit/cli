@@ -98,6 +98,9 @@ func TestRedactBodyMasksSecrets(t *testing.T) {
 		bad  string
 	}{
 		{"openai key", `{"prompt":"my key is sk-ABCDEF0123456789abcd"}`, "sk-ABCDEF0123456789abcd"},
+		{"anthropic key in a bash command", `{"command":"export ANTHROPIC_API_KEY=sk-ant-api03-AbCdEf012345_ghijKLMNop-qrstuv"}`, "AbCdEf012345_ghijKLMNop"},
+		{"openai project key in a prompt", `{"prompt":"use sk-proj-Ab3dEf_hIjKlMnOp-QrStUvWx please"}`, "Ab3dEf_hIjKlMnOp"},
+		{"promptconduit key in a flag", `{"command":"promptconduit config set --api-key=sk_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}`, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"},
 		{"bearer", `Authorization: Bearer abcdefghijklmnop1234`, "abcdefghijklmnop1234"},
 		{"json token pair", `{"api_key":"supersecretvalue12345"}`, "supersecretvalue12345"},
 	}
