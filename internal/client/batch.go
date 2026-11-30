@@ -378,7 +378,7 @@ func (c *Client) postBatch(parent context.Context, batch [][]byte) (status int, 
 		if i > 0 {
 			buf.WriteByte(',')
 		}
-		buf.Write(env)
+		buf.Write(redactForSend(env))
 	}
 	buf.WriteString(`]}`)
 

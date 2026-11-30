@@ -107,7 +107,7 @@ func (c *Client) SendEnvelopeWithAttachments(env *envelope.RawEventEnvelope, att
 		}
 	}
 
-	if err := writer.WriteField("envelope", string(envJSON)); err != nil {
+	if err := writer.WriteField("envelope", string(redactForSend(envJSON))); err != nil {
 		return &APIResponse{
 			Success: false,
 			Error:   fmt.Sprintf("failed to write envelope field: %v", err),
@@ -555,6 +555,23 @@ func parseRetryAfter(v string) time.Duration {
 
 // attemptEventSend makes one POST of the envelope. status is 0 when no HTTP
 // response was received; retryAfter is the server's Retry-After, if any.
+// redactForSend masks secret-looking values in an envelope before it leaves
+// the machine, with the same rules that scrub ~/.promptconduit/events.jsonl
+// (eventlog.RedactBody). Every upload path goes through it: single sends,
+// batches (including spool lines written before this existed) and the
+// multipart attachments upload, so what is sent never holds more than what
+// was written locally. The rules mask inside JSON string values, so the
+// result stays valid JSON; if it somehow doesn't, the event is sent as it
+// was rather than dropped, and the CLI log says so.
+func redactForSend(envJSON []byte) []byte {
+	out := eventlog.RedactBody(envJSON)
+	if !json.Valid(out) {
+		logger.Error("redaction produced invalid JSON; sending the envelope unmasked")
+		return envJSON
+	}
+	return out
+}
+
 func (c *Client) attemptEventSend(envJSON []byte) (status int, retryAfter time.Duration, err error) {
 	return c.attemptEventSendCtx(context.Background(), envJSON)
 }
@@ -565,7 +582,7 @@ func (c *Client) attemptEventSendCtx(parent context.Context, envJSON []byte) (st
 	ctx, cancel := context.WithTimeout(parent, time.Duration(c.config.TimeoutSeconds)*time.Second)
 	defer cancel()
 
-	req, err := http.NewRequestWithContext(ctx, "POST", c.config.APIURL+eventsEndpoint, bytes.NewReader(envJSON))
+	req, err := http.NewRequestWithContext(ctx, "POST", c.config.APIURL+eventsEndpoint, bytes.NewReader(redactForSend(envJSON)))
 	if err != nil {
 		return 0, 0, err
 	}
