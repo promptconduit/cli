@@ -63,7 +63,7 @@ var docEnvVars = []docEnvVar{
 
 	// ---- updates and telemetry ----
 	{Name: "PROMPTCONDUIT_AUTO_UPDATE", Scope: "cli", Default: "on", ConfigKey: "disable_auto_update",
-		Description: "`0`, `false` or `no` turns off the background update check and self-upgrade."},
+		Description: "`0`, `false` or `no` turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade."},
 	{Name: "PROMPTCONDUIT_TELEMETRY", Scope: "cli", Default: "on", ConfigKey: "disable_telemetry",
 		Description: "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping."},
 	{Name: "DO_NOT_TRACK", Scope: "cli",
@@ -127,7 +127,7 @@ var docConfigKeys = []docConfigKey{
 	{Key: "timeout_seconds", Type: "int", Default: "30", Env: "PROMPTCONDUIT_TIMEOUT",
 		Description: "HTTP timeout in seconds."},
 	{Key: "disable_auto_update", Type: "bool", Default: "false", SetFlag: "--disable-auto-update", Env: "PROMPTCONDUIT_AUTO_UPDATE",
-		Description: "Turns off the background update check and self-upgrade."},
+		Description: "Turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade."},
 	{Key: "disable_telemetry", Type: "bool", Default: "false", SetFlag: "--disable-telemetry", Env: "PROMPTCONDUIT_TELEMETRY",
 		Description: "Turns off the anonymous daily usage ping."},
 	{Key: "disable_event_log", Type: "bool", Default: "false", SetFlag: "--disable-event-log", Env: "PROMPTCONDUIT_EVENT_LOG",
