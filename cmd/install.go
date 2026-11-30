@@ -427,6 +427,16 @@ func installClaudeCode(exePath string) error {
 // PostToolBatch, etc.) are silently ignored per the spec, so we use
 // `makeHook` for those rather than `makeMatcherHook` to keep the
 // settings.json output tidy.
+// claudeHookTimeoutSec bounds each PromptConduit hook run in Claude Code.
+// Claude Code reads a hook's "timeout" in SECONDS. Older CLI versions
+// wrote 5000 (meant as milliseconds), so a hung hook could block a session
+// for about 83 minutes; reconcileClaudeHookTimeouts rewrites those. 30s
+// leaves room for the Stop hook's local cost pass on long transcripts.
+const claudeHookTimeoutSec = 30
+
+// legacyClaudeHookTimeout is the value older CLIs wrote.
+const legacyClaudeHookTimeout = 5000
+
 func buildClaudeCodeHooks(hookCmd string) map[string]interface{} {
 	makeHook := func(timeout int) []map[string]interface{} {
 		return []map[string]interface{}{
@@ -448,7 +458,7 @@ func buildClaudeCodeHooks(hookCmd string) map[string]interface{} {
 	}
 
 	plainEvent := func() []map[string]interface{} {
-		return []map[string]interface{}{{"hooks": makeHook(5000)}}
+		return []map[string]interface{}{{"hooks": makeHook(claudeHookTimeoutSec)}}
 	}
 
 	return map[string]interface{}{
@@ -462,15 +472,15 @@ func buildClaudeCodeHooks(hookCmd string) map[string]interface{} {
 		"Stop":                plainEvent(), // Agent completes response
 		"StopFailure":         plainEvent(), // Turn ends due to API error
 		// Tool execution events (matchers filter on tool name)
-		"PreToolUse":         makeMatcherHook(5000),
-		"PostToolUse":        makeMatcherHook(5000),
-		"PostToolUseFailure": makeMatcherHook(5000),
+		"PreToolUse":         makeMatcherHook(claudeHookTimeoutSec),
+		"PostToolUse":        makeMatcherHook(claudeHookTimeoutSec),
+		"PostToolUseFailure": makeMatcherHook(claudeHookTimeoutSec),
 		"PostToolBatch":      plainEvent(), // no matcher support — fires once per batch
-		"PermissionRequest":  makeMatcherHook(5000),
-		"PermissionDenied":   makeMatcherHook(5000), // Auto mode denies a tool call
+		"PermissionRequest":  makeMatcherHook(claudeHookTimeoutSec),
+		"PermissionDenied":   makeMatcherHook(claudeHookTimeoutSec), // Auto mode denies a tool call
 		// Agent and task events
-		"SubagentStart": makeMatcherHook(5000), // matcher filters on agent type
-		"SubagentStop":  makeMatcherHook(5000),
+		"SubagentStart": makeMatcherHook(claudeHookTimeoutSec), // matcher filters on agent type
+		"SubagentStop":  makeMatcherHook(claudeHookTimeoutSec),
 		"TaskCreated":   plainEvent(), // no matcher support
 		"TaskCompleted": plainEvent(), // no matcher support
 		"TeammateIdle":  plainEvent(), // no matcher support
@@ -485,10 +495,10 @@ func buildClaudeCodeHooks(hookCmd string) map[string]interface{} {
 		// Worktree (only Remove — see Create note in function comment)
 		"WorktreeRemove": plainEvent(),
 		// MCP events (matcher filters on MCP server name)
-		"Elicitation":       makeMatcherHook(5000),
-		"ElicitationResult": makeMatcherHook(5000),
+		"Elicitation":       makeMatcherHook(claudeHookTimeoutSec),
+		"ElicitationResult": makeMatcherHook(claudeHookTimeoutSec),
 		// Notifications
-		"Notification": makeMatcherHook(5000),
+		"Notification": makeMatcherHook(claudeHookTimeoutSec),
 	}
 }
 

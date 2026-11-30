@@ -142,7 +142,9 @@ func maybeBackgroundUpdateCheck(cmd *cobra.Command) {
 		// unless the user opted out of auto-update.
 		if !cfg.DisableAutoUpdate {
 			reconcileCostExtension(cmd)
-			reconcileMCP(func(format string, a ...interface{}) { _, _ = fmt.Fprintf(cmd.ErrOrStderr(), format, a...) })
+			notice := func(format string, a ...interface{}) { _, _ = fmt.Fprintf(cmd.ErrOrStderr(), format, a...) }
+			reconcileMCP(notice)
+			reconcileClaudeHookTimeoutsForUser(notice)
 		}
 	}
 

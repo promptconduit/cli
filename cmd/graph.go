@@ -31,8 +31,7 @@ place as your agent works, reading straight from the local event log.
 
 100% local. Nothing is sent anywhere — the page reads
 ~/.promptconduit/events.jsonl on your machine. Works on the Free tier and
-needs no editor: the same graph the Cursor/VS Code extension shows, in any
-browser.
+needs no editor: it runs in any browser.
 
 Examples:
   promptconduit graph                        # open the live graph in your browser
