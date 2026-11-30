@@ -1,0 +1,94 @@
+{
+  "schema": 1,
+  "path": "~/.config/promptconduit/config.json",
+  "keys": [
+    {
+      "key": "api_key",
+      "type": "string",
+      "description": "API key used to send events and call team endpoints. Written by `promptconduit login` and `init`.",
+      "set_flag": "--api-key / --api-key-stdin",
+      "env": "PROMPTCONDUIT_API_KEY"
+    },
+    {
+      "key": "api_url",
+      "type": "string",
+      "default": "https://api.promptconduit.dev",
+      "description": "API base URL.",
+      "set_flag": "--api-url",
+      "env": "PROMPTCONDUIT_API_URL"
+    },
+    {
+      "key": "debug",
+      "type": "bool",
+      "default": "false",
+      "description": "Hooks write debug lines to the CLI log (`promptconduit logs`).",
+      "set_flag": "--debug-mode",
+      "env": "PROMPTCONDUIT_DEBUG"
+    },
+    {
+      "key": "timeout_seconds",
+      "type": "int",
+      "default": "30",
+      "description": "HTTP timeout in seconds.",
+      "env": "PROMPTCONDUIT_TIMEOUT"
+    },
+    {
+      "key": "disable_auto_update",
+      "type": "bool",
+      "default": "false",
+      "description": "Turns off the background update check and self-upgrade.",
+      "set_flag": "--disable-auto-update",
+      "env": "PROMPTCONDUIT_AUTO_UPDATE"
+    },
+    {
+      "key": "disable_telemetry",
+      "type": "bool",
+      "default": "false",
+      "description": "Turns off the anonymous daily usage ping.",
+      "set_flag": "--disable-telemetry",
+      "env": "PROMPTCONDUIT_TELEMETRY"
+    },
+    {
+      "key": "disable_event_log",
+      "type": "bool",
+      "default": "false",
+      "description": "Stops writing the local event log in `~/.promptconduit/`.",
+      "set_flag": "--disable-event-log",
+      "env": "PROMPTCONDUIT_EVENT_LOG"
+    },
+    {
+      "key": "local_only",
+      "type": "bool",
+      "default": "false",
+      "description": "Local-only mode: capture events locally and never send them, even with an API key.",
+      "set_flag": "--local-only",
+      "env": "PROMPTCONDUIT_LOCAL_ONLY"
+    },
+    {
+      "key": "event_log_retention_days",
+      "type": "int",
+      "default": "30",
+      "description": "Days of local hook history to keep. `-1` keeps it forever.",
+      "set_flag": "--event-log-retention-days",
+      "env": "PROMPTCONDUIT_EVENT_LOG_RETENTION_DAYS"
+    },
+    {
+      "key": "batch_upload",
+      "type": "bool",
+      "default": "true",
+      "description": "Upload events in batches from a background process. `false` sends one request per event.",
+      "set_flag": "--batch-upload",
+      "env": "PROMPTCONDUIT_BATCH_UPLOAD"
+    },
+    {
+      "key": "current_env",
+      "type": "string",
+      "description": "Name of the active environment in `environments`. When unset, the top-level keys apply. Switch it with `promptconduit config env use <name>`."
+    },
+    {
+      "key": "environments",
+      "type": "object",
+      "description": "Named environments (for example `local`, `dev`, `prod`), each holding the keys above. Manage them with `promptconduit config env`."
+    }
+  ]
+}

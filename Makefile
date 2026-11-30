@@ -1,4 +1,4 @@
-.PHONY: build test clean install release snapshot lint refresh-extension refresh-graph
+.PHONY: build test clean install release snapshot lint refresh-extension refresh-graph docs docs-check
 
 # Build configuration
 BINARY_NAME := promptconduit
@@ -23,6 +23,15 @@ build-all:
 	GOOS=linux GOARCH=amd64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o dist/$(BINARY_NAME)_linux_amd64 .
 	GOOS=linux GOARCH=arm64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o dist/$(BINARY_NAME)_linux_arm64 .
 	GOOS=windows GOARCH=amd64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o dist/$(BINARY_NAME)_windows_amd64.exe .
+
+# Regenerate the docs reference (docs/reference/*.json) that
+# promptconduit.dev/docs renders: commands, flags, MCP tools, env vars and
+# config keys. Commit the result. CI fails when it is stale (docs-check).
+docs:
+	$(GOCMD) run . gen-docs
+
+docs-check:
+	$(GOCMD) run . gen-docs --check
 
 # Run tests
 test:

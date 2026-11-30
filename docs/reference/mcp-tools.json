@@ -1,0 +1,1055 @@
+{
+  "schema": 1,
+  "server": "promptconduit mcp",
+  "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
+  "tools": [
+    {
+      "name": "cost_history",
+      "title": "Daily AI cost",
+      "description": "Daily AI coding cost on this machine over recent days (USD, requests, tokens), from the local event log, subagent spend included. Requests on models missing from the rate table are counted in unpriced_models. No account needed.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "days": {
+            "description": "Number of days including today (default 7).",
+            "maximum": 90,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "my_insights",
+      "title": "Your usage insights",
+      "description": "Your synced usage summary: sessions, activity streaks, top tools and success rates, and error patterns. Requires `promptconduit login`.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "description": "Time window (default 7d).",
+            "enum": [
+              "24h",
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          },
+          "repo": {
+            "description": "Only this repo (e.g. acme/api).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "my_spend",
+      "title": "Your synced AI spend",
+      "description": "Your own AI coding spend across every machine synced to your account: total, change vs the previous period, cache savings, and breakdowns by model, day and branch; the ci block is GitHub Actions spend matched to you. Requires `promptconduit login`; for this machine only use cost_history.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "description": "Time window (default 7d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "my_trends",
+      "title": "Your agent coaching trends",
+      "description": "How you work with AI agents over time (plan mode, subagents, interruptions, tool success, cache hit rate) and coaching suggestions, each with a guide URL. Requires `promptconduit login`.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "recent_sessions",
+      "title": "Recent sessions",
+      "description": "Recent AI coding sessions on this machine, newest first, with their directory, branch, last prompt and session id (resume one with `claude --resume <id>` from its directory). No account needed.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "Only sessions under this directory.",
+            "type": "string"
+          },
+          "include_running": {
+            "description": "Include sessions that still have a live process (default true).",
+            "type": "boolean"
+          },
+          "within_hours": {
+            "description": "Only sessions active in this many hours (default 24).",
+            "maximum": 720,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "session_cost",
+      "title": "Current session cost",
+      "description": "What the newest AI coding session in a workspace has cost so far: total USD, tokens, and a per-model breakdown, priced locally from Claude Code transcripts (subagents included) and Cursor hook data. Models missing from the rate table are listed in unpriced_models. token_usd is the session's token cost; when signed in, ci_usd is the GitHub Actions cost of the session's commits (after `promptconduit ci sync`). No account needed for token cost.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "Absolute workspace directory. Default: the directory the agent runs in, falling back to the newest session on the machine.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "setup_status",
+      "title": "PromptConduit setup status",
+      "description": "Which AI tools have PromptConduit hooks and the MCP server installed, whether you are signed in, whether events sync or stay local, and warnings about Claude Code sessions that save no transcript (so their cost is missing).",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_approve",
+      "title": "Approve a skill",
+      "description": "Mark a skill approved so it can be installed (skills_list filter \"ready\"). Reversible with skills_reject.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_delete",
+      "title": "Delete a skill",
+      "description": "Soft-delete a skill on the platform so it disappears from every list. Use it for duplicates or skills you will never want; skills_reject is enough to hide one. Needs confirm: true after the user has agreed. A deleted skill no longer resolves, so don't retry on a not-found error.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "Must be true. Confirms this destructive change, after the user has agreed to it.",
+            "type": "boolean"
+          },
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill",
+          "confirm"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_generate",
+      "title": "Detect skills",
+      "description": "Run skill detection on your synced transcripts and return the skills found (new ones appear in skills_list as \"new\"). Can take up to 30 seconds. Results are cached; set force to re-analyze. Needs synced transcripts (promptconduit sync) and promptconduit login.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "Directory used to detect the repo. Default: the directory the agent runs in.",
+            "type": "string"
+          },
+          "force": {
+            "description": "Re-analyze even if a cached result exists.",
+            "type": "boolean"
+          },
+          "repo": {
+            "description": "Repo to scope to (e.g. acme/api); empty string for global. Default: the repo of cwd.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_impact",
+      "title": "Skills impact",
+      "description": "Did your approved skills make sessions cheaper? For each repo, its sessions before vs after the first approved skill that applies (approval or first use, whichever is earlier): median turns, tokens and cost per session, tool-error rate, and an estimated saving per month (USD). A correlation, not proof: report the sample sizes and say \"not enough data yet\" when enough_data is false. Pass org for the team view (each member, summed). Needs promptconduit login.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name for the team view. Omit for your own report.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_install",
+      "title": "Install a skill",
+      "description": "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "all": {
+            "description": "Install every approved skill instead of one.",
+            "type": "boolean"
+          },
+          "cwd": {
+            "description": "Repo directory for project scope. Default: the directory the agent runs in.",
+            "type": "string"
+          },
+          "force": {
+            "description": "Overwrite a SKILL.md that was edited locally.",
+            "type": "boolean"
+          },
+          "org": {
+            "description": "Team id, slug or name: install that team's skill bundle for the repo instead of your own skills.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "With org: the repo whose team skills to install. Must match the checkout at cwd (default: its repo).",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Where to install.",
+            "enum": [
+              "project",
+              "global"
+            ],
+            "type": "string"
+          },
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_keep",
+      "title": "Keep a skill",
+      "description": "Keep a skill flagged \"may be outdated\": hides its health flags for 30 days (health.snoozed_until). Use it when the user says the skill is still right.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_list",
+      "title": "List skills",
+      "description": "Skills detected from your AI coding sessions, with name, description, type, confidence, repo scope, approval state and health. filter \"new\" (default) is what still needs a decision, \"ready\" is approved and installable, \"outdated\" is approved but flagged by the daily re-check, \"removed\" is rejected. health is null until checked. When health.status is \"outdated\", tell the user the skill may be outdated, quote each health.reasons[].detail (and its error if any), and ask whether to update it, retire it (skills_retire) or keep it (skills_keep). Needs promptconduit login.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "filter": {
+            "description": "Which skills (default new).",
+            "enum": [
+              "new",
+              "ready",
+              "outdated",
+              "removed",
+              "all"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Maximum skills to return (default 50).",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "repo": {
+            "description": "Only skills for this repo (e.g. acme/api). Omit for every scope; each skill's repo_name says which repo it belongs to, and an empty repo_name means global.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Only this skill type.",
+            "enum": [
+              "workflow",
+              "command",
+              "template",
+              "checklist"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_patterns",
+      "title": "Recurring prompt patterns",
+      "description": "The recurring themes in your prompts that skill detection is based on, grouped by theme with counts and examples. Each pattern carries evidence (verbatim, redacted excerpts: the failed command, its error and the one that worked, or the prompts asked) and lastVerifiedAt; quote the evidence when explaining a pattern. Scoped to the current repo unless repo is given. Needs promptconduit login.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "cwd": {
+            "description": "Directory used to detect the repo. Default: the directory the agent runs in.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo to scope to (e.g. acme/api); empty string for global patterns. Default: the repo of cwd.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_reject",
+      "title": "Reject a skill",
+      "description": "Mark a skill rejected so it leaves the new list (skills_list filter \"removed\"). Reversible with skills_approve; installed files are not touched.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "skills_retire",
+      "title": "Retire a skill",
+      "description": "Archive a skill so it leaves every skills_list filter. Use it when the user chooses to retire a skill flagged \"may be outdated\" (health.status \"outdated\"). Installed SKILL.md files are not touched. Only call it after the user has chosen to retire this skill.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "skill": {
+            "description": "Skill name or uuid. Names shared by several skills (common after re-running generation) error with each candidate's uuid.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "skill"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_billing",
+      "title": "Team billing status",
+      "description": "The team's plan, seats used and available, subscription status, trial end, and which paid plans can be checked out. Any member can read it.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_billing_checkout",
+      "title": "Start a team subscription",
+      "description": "Create a Stripe Checkout page for the Team or Growth plan and return its URL (owners and admins). Give the URL to the user to open; payment details are entered only on that page, and nothing is charged until they finish. Teams that already subscribe change plans with team_billing_portal.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "Plan to subscribe to.",
+            "enum": [
+              "team",
+              "growth"
+            ],
+            "type": "string"
+          },
+          "utm_campaign": {
+            "description": "Optional attribution slug (lowercase letters, digits, - _ .) from the link or message that led to this purchase; recorded with the payment so the sale can be tied to its campaign. Leave out when unknown.",
+            "type": "string"
+          },
+          "utm_content": {
+            "description": "Optional attribution slug (lowercase letters, digits, - _ .) from the link or message that led to this purchase; recorded with the payment so the sale can be tied to its campaign. Leave out when unknown.",
+            "type": "string"
+          },
+          "utm_medium": {
+            "description": "Optional attribution slug (lowercase letters, digits, - _ .) from the link or message that led to this purchase; recorded with the payment so the sale can be tied to its campaign. Leave out when unknown.",
+            "type": "string"
+          },
+          "utm_source": {
+            "description": "Optional attribution slug (lowercase letters, digits, - _ .) from the link or message that led to this purchase; recorded with the payment so the sale can be tied to its campaign. Leave out when unknown.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_billing_portal",
+      "title": "Billing portal link",
+      "description": "Return a Stripe billing portal URL where the user can change plan, update the card, see invoices or cancel (owners and admins). Give the URL to the user to open.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_budgets",
+      "title": "Team budgets",
+      "description": "Monthly AI budgets (whole team, per repo, per member) with month-to-date spend, percent used and projected month-end spend. Alerts fire at 80% and 100%.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_ci",
+      "title": "Team CI cost and waste",
+      "description": "GitHub Actions (CI) spend for a team over a period: total, CI waste (re-tests after merge, bursts of agent PRs, push storms, superseded runs, slow jobs) with the $ and fix for each, and the agent sessions that caused it with CI $ next to token $. An estimate from GitHub's rate card. For a repo you haven't synced, run `promptconduit ci audit` instead.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_connect_slack",
+      "title": "Send budget alerts to Slack",
+      "description": "Post budget alerts (80% and 100% of a monthly budget) to a Slack channel through an incoming webhook (owners and admins). A test message is posted first, so a bad URL fails right away. Replaces any webhook already connected.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "webhook_url": {
+            "description": "Slack incoming webhook URL (https://hooks.slack.com/services/…).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "webhook_url"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_create",
+      "title": "Create a team",
+      "description": "Create a PromptConduit team with you as owner (free for up to 3 people). By default your last 30 days of usage is added so the team view isn't empty.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Team name.",
+            "type": "string"
+          },
+          "share_history": {
+            "description": "Add your last 30 days of usage to the team (default true).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_disconnect_slack",
+      "title": "Stop Slack budget alerts",
+      "description": "Stop posting budget alerts to Slack; email alerts continue (owners and admins). Only call this after the user has explicitly agreed, and pass confirm: true.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "Must be true. Confirms this destructive change, after the user has agreed to it.",
+            "type": "boolean"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_export_csv",
+      "title": "Export team spend (CSV)",
+      "description": "Team spend as CSV text grouped by client, repo, member, pr or day, for invoices or spreadsheets.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "by": {
+            "description": "Grouping (default repo).",
+            "enum": [
+              "client",
+              "repo",
+              "member",
+              "pr",
+              "day"
+            ],
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_invite",
+      "title": "Invite a teammate",
+      "description": "Invite someone by email and get the invite link to send them. Owners and admins.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "email": {
+            "description": "Their email address.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "role": {
+            "description": "Role (default member).",
+            "enum": [
+              "member",
+              "admin",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_join",
+      "title": "Join a team",
+      "description": "Accept a team invite link sent to your account's email.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "invite": {
+            "description": "The invite link (…/invite/<token>) or token.",
+            "type": "string"
+          },
+          "share_history": {
+            "description": "Also add your last 30 days of usage to the team (default false).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "invite"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_list",
+      "title": "Your teams",
+      "description": "The PromptConduit teams you belong to, with your role and plan. Requires `promptconduit login`.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_members",
+      "title": "Team members",
+      "description": "Team members with email, name, role and member id.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_remove_budget",
+      "title": "Remove a team budget",
+      "description": "Delete a budget by id (from team_budgets). Owners and admins.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_id": {
+            "description": "Budget id from team_budgets.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "budget_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_remove_member",
+      "title": "Remove a team member",
+      "description": "Remove a member from the team; they lose access to team data at once (owners and admins). Only call this after the user has explicitly agreed, and pass confirm: true.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "Must be true. Confirms this destructive change, after the user has agreed to it.",
+            "type": "boolean"
+          },
+          "member": {
+            "description": "Member email (or user id / member id from team_members).",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "member",
+          "confirm"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_savings",
+      "title": "Team savings report",
+      "description": "Where the team could spend less: cache savings already earned, the monthly saving from running light premium-model turns on Sonnet, and runaway sessions that cost far more than typical.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_set_budget",
+      "title": "Set a team budget",
+      "description": "Create or change a monthly budget for the whole team, one repo, or one member (owners and admins). Setting a scope that already has a budget changes its amount.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "monthly_usd": {
+            "description": "Monthly budget in USD.",
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "What the budget covers.",
+            "enum": [
+              "org",
+              "repo",
+              "member"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "description": "Repo name (e.g. acme/api) for scope=repo, or member email for scope=member. Omit for scope=org.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "monthly_usd"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_set_member_role",
+      "title": "Change a member's role",
+      "description": "Change a member's role to owner, admin, member or viewer (owners and admins; only owners grant admin or owner). A team always keeps at least one owner. Ask the user before demoting anyone.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "member": {
+            "description": "Member email (or user id / member id from team_members).",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "role": {
+            "description": "New role.",
+            "enum": [
+              "owner",
+              "admin",
+              "member",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "member",
+          "role"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_spend",
+      "title": "Team AI spend",
+      "description": "Team AI coding spend for a period: totals, cache savings and breakdowns by member, repo, client, model, branch, pull request and day. usd is token spend; ciUsd is GitHub Actions (CI) spend on the same row. Pass breakdown to get just one list. Lists are sorted by spend (days newest first) and capped at limit.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "breakdown": {
+            "description": "Return only this breakdown.",
+            "enum": [
+              "member",
+              "repo",
+              "client",
+              "model",
+              "branch",
+              "pr",
+              "day"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max rows per breakdown (default 10).",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_tag_repo",
+      "title": "Tag a repo with a client",
+      "description": "Attribute a repo's spend to a client so it rolls up per client in team_spend and exports. An empty client removes the tag. Owners and admins.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "client": {
+            "description": "Client name; empty to clear.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "repo": {
+            "description": "Repo name as it appears in team_spend (e.g. acme/api).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repo",
+          "client"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "prompts": [
+    {
+      "name": "budget_check",
+      "title": "Check budgets",
+      "description": "Check every team budget against month-to-date and projected spend."
+    },
+    {
+      "name": "session_cost",
+      "title": "This session's cost",
+      "description": "What this coding session has cost so far."
+    },
+    {
+      "name": "skills_review",
+      "title": "Review new skills",
+      "description": "Go through skills detected from your usage: approve the useful ones and install them."
+    },
+    {
+      "name": "spend_review",
+      "title": "Review AI spend",
+      "description": "Summarize AI coding spend and the top ways to cut it.",
+      "arguments": [
+        {
+          "name": "period",
+          "description": "7d, 30d or 90d (default 7d)"
+        }
+      ]
+    }
+  ]
+}
