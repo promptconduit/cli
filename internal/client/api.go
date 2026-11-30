@@ -644,9 +644,29 @@ type RawTranscriptMessage struct {
 	Timestamp string `json:"timestamp,omitempty"`
 }
 
+// redactTranscriptMessages returns a copy of msgs with each raw JSONL line
+// passed through eventlog.RedactBody, the same rules the local event log and
+// event uploads use. A transcript is uploaded as Claude Code (or Cursor, ...)
+// saved it, so a key pasted into a prompt or printed by a command would
+// otherwise reach the platform in full. Each line is masked on its own,
+// before it is embedded as a JSON string in the request, because inside the
+// request its quotes are escaped and the "key": "value" rule could no longer
+// see them. The rules only rewrite inside string values, so each line stays
+// valid JSON. The caller's slice is left untouched.
+func redactTranscriptMessages(msgs []RawTranscriptMessage) []RawTranscriptMessage {
+	out := make([]RawTranscriptMessage, len(msgs))
+	for i, m := range msgs {
+		m.RawJSON = string(eventlog.RedactBody([]byte(m.RawJSON)))
+		out[i] = m
+	}
+	return out
+}
+
 // SyncTranscriptRaw sends a transcript with raw JSONL for server-side categorization
 func (c *Client) SyncTranscriptRaw(req *RawTranscriptSyncRequest) (*TranscriptSyncResponse, error) {
-	jsonData, err := json.Marshal(req)
+	masked := *req
+	masked.RawMessages = redactTranscriptMessages(req.RawMessages)
+	jsonData, err := json.Marshal(&masked)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -706,7 +726,9 @@ type PlanSyncResponse struct {
 
 // SyncPlan uploads a plan file to POST /v1/plans/sync.
 func (c *Client) SyncPlan(req *PlanSyncRequest) (*PlanSyncResponse, error) {
-	jsonData, err := json.Marshal(req)
+	masked := *req
+	masked.Content = string(eventlog.RedactBody([]byte(req.Content)))
+	jsonData, err := json.Marshal(&masked)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
@@ -821,7 +843,9 @@ func (c *Client) InitChunkedUpload(req *ChunkedInitRequest) (*ChunkedInitRespons
 
 // UploadChunk uploads a single chunk of messages
 func (c *Client) UploadChunk(req *ChunkedUploadRequest) (*ChunkedUploadResponse, error) {
-	jsonData, err := json.Marshal(req)
+	masked := *req
+	masked.RawMessages = redactTranscriptMessages(req.RawMessages)
+	jsonData, err := json.Marshal(&masked)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
