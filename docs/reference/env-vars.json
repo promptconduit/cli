@@ -98,7 +98,7 @@
       "name": "PROMPTCONDUIT_AUTO_UPDATE",
       "scope": "cli",
       "default": "on",
-      "description": "`0`, `false` or `no` turns off the background update check and self-upgrade.",
+      "description": "`0`, `false` or `no` turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade.",
       "config_key": "disable_auto_update"
     },
     {

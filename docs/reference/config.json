@@ -36,7 +36,7 @@
       "key": "disable_auto_update",
       "type": "bool",
       "default": "false",
-      "description": "Turns off the background update check and self-upgrade.",
+      "description": "Turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade.",
       "set_flag": "--disable-auto-update",
       "env": "PROMPTCONDUIT_AUTO_UPDATE"
     },
