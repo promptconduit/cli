@@ -1114,7 +1114,7 @@
       "path": "promptconduit skills impact",
       "usage": "promptconduit skills impact [flags]",
       "short": "Compare sessions before and after your approved skills",
-      "long": "For each repo, compare your sessions before and after the first approved\nskill that applies to it (approval or first use, whichever is earlier):\nmedian turns, tokens and cost per session, tool-error rate, and an\nestimated saving per month.\n\nIt is a correlation, not proof: sample sizes are shown, and a repo needs\nenough sessions on each side before it gets an estimate.",
+      "long": "For each repo, compare your sessions before and after the first approved\nskill that applies to it (approval or first use, whichever is earlier):\nmedian turns, tokens and cost per session, tool-error rate, how often\nthe skill was invoked since adoption, and an estimated saving per month.\n\nIt is a correlation, not proof: sample sizes are shown, a repo needs\nenough sessions on each side before it gets an estimate, and a skill\nnobody invoked gets no estimate at all.",
       "flags": [
         {
           "name": "format",

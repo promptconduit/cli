@@ -14,11 +14,12 @@ var skillsImpactCmd = &cobra.Command{
 	Short: "Compare sessions before and after your approved skills",
 	Long: `For each repo, compare your sessions before and after the first approved
 skill that applies to it (approval or first use, whichever is earlier):
-median turns, tokens and cost per session, tool-error rate, and an
-estimated saving per month.
+median turns, tokens and cost per session, tool-error rate, how often
+the skill was invoked since adoption, and an estimated saving per month.
 
-It is a correlation, not proof: sample sizes are shown, and a repo needs
-enough sessions on each side before it gets an estimate.`,
+It is a correlation, not proof: sample sizes are shown, a repo needs
+enough sessions on each side before it gets an estimate, and a skill
+nobody invoked gets no estimate at all.`,
 	RunE: runSkillsImpact,
 }
 
@@ -72,8 +73,9 @@ func formatSkillsImpact(data map[string]interface{}) string {
 		if len(adopted) > 10 {
 			adopted = adopted[:10]
 		}
-		fmt.Fprintf(&b, "%s (since %s, %v before / %v after sessions)\n", repo["repo_name"], adopted, impactInt(before["sessions"]), impactInt(after["sessions"]))
-		if enough, _ := repo["enough_data"].(bool); !enough {
+		fmt.Fprintf(&b, "%s (since %s, %v before / %v after sessions, %s)\n", repo["repo_name"], adopted, impactInt(before["sessions"]), impactInt(after["sessions"]), usesLabel(repo["invocations"]))
+		enough, _ := repo["enough_data"].(bool)
+		if never, _ := repo["never_invoked"].(bool); never || !enough {
 			fmt.Fprintf(&b, "  %v\n\n", repo["note"])
 			continue
 		}
@@ -83,10 +85,35 @@ func formatSkillsImpact(data map[string]interface{}) string {
 		fmt.Fprintf(&b, "  tool errors   %s -> %s\n", pctOrDash(before["tool_error_rate"]), pctOrDash(after["tool_error_rate"]))
 		fmt.Fprintf(&b, "  est./month    %s\n\n", usdOrDash(repo["estimated_monthly_savings_usd"]))
 	}
+	if skills, _ := data["skills"].([]interface{}); len(skills) > 0 {
+		b.WriteString("Uses since adoption\n")
+		for _, s := range skills {
+			skill, _ := s.(map[string]interface{})
+			line := fmt.Sprintf("  %v  %s", skill["name"], usesLabel(skill["invocations"]))
+			if never, _ := skill["never_invoked"].(bool); never {
+				line += " (never invoked: no savings estimate)"
+			}
+			b.WriteString(line + "\n")
+		}
+		b.WriteString("\n")
+	}
 	if caveat, ok := data["caveat"].(string); ok {
 		b.WriteString(caveat + "\n")
 	}
 	return b.String()
+}
+
+// usesLabel renders an invocation count; "uses ?" when the API predates the field.
+func usesLabel(v interface{}) string {
+	f, ok := v.(float64)
+	switch {
+	case !ok:
+		return "uses ?"
+	case f == 1:
+		return "1 use"
+	default:
+		return fmt.Sprintf("%d uses", int(f))
+	}
 }
 
 func impactInt(v interface{}) interface{} {
