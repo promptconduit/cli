@@ -56,8 +56,8 @@ func skillsMCPTools() []*mcp.Tool {
 			Name:  "skills_impact",
 			Title: "Skills impact",
 			Description: "Did your approved skills make sessions cheaper? For each repo, its sessions before vs after the first approved skill that applies " +
-				"(approval or first use, whichever is earlier): median turns, tokens and cost per session, tool-error rate, and an estimated saving per month (USD). " +
-				"A correlation, not proof: report the sample sizes and say \"not enough data yet\" when enough_data is false. Pass org for the team view (each member, summed). Needs promptconduit login.",
+				"(approval or first use, whichever is earlier): median turns, tokens and cost per session, tool-error rate, invocations (how often the skill was used since adoption), and an estimated saving per month (USD). " +
+				"A correlation, not proof: report the sample sizes and say \"not enough data yet\" when enough_data is false. When never_invoked is true there is no estimate: say the skill was approved but never used, and attribute no change to it. Pass org for the team view (each member, summed). Needs promptconduit login.",
 			InputSchema: objectSchema(schemaProps{
 				"org": strProp("Team id, slug or name for the team view. Omit for your own report."),
 			}),
