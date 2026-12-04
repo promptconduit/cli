@@ -13,7 +13,7 @@ to what's POSTed to `/v1/events/raw` and stored in the platform bucket.
   "schema": 2, "event_id": "…", "session_id": "…", "prompt_id": "…",
   "tool": "claude-code", "hook_event": "PostToolUse", "captured_at": "…",
   "cli_version": "…",
-  "raw_event": { /* native hook payload, untouched */ },
+  "raw_event": { /* native hook payload; base64 images replaced by type, size and hash */ },
   "enrichments": { "env": {…}, "trace": {…}, "vcs": {…}, "prompt": {…}, "cost": {…},
                    "tools": {…}, "diff": {…}, "subagent": {…}, "turn": {…}, "permission": {…} }
 }

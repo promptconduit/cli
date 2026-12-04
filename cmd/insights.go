@@ -258,25 +258,28 @@ func outputErrorPatterns(data map[string]interface{}) error {
 	fmt.Println(strings.Repeat("=", 50))
 	fmt.Println()
 
-	period := getStringValue(data, "period")
-	fmt.Printf("Period: %s\n\n", period)
+	tools, _ := data["by_tool"].([]interface{})
+	if len(tools) == 0 {
+		fmt.Println("No failed tool calls found.")
+		return nil
+	}
+	if summary, ok := data["summary"].(map[string]interface{}); ok {
+		fmt.Printf("Failed tool calls: %v\n\n", getValue(summary, "total_failures"))
+	}
 
-	if errors, ok := data["errors"].([]interface{}); ok {
-		if len(errors) == 0 {
-			fmt.Println("No error patterns found - great job!")
-			return nil
+	for _, t := range tools {
+		tool, ok := t.(map[string]interface{})
+		if !ok {
+			continue
 		}
-
-		for i, e := range errors {
-			if errPattern, ok := e.(map[string]interface{}); ok {
-				pattern := getStringValue(errPattern, "pattern")
-				count := getValue(errPattern, "count")
-				lastSeen := getStringValue(errPattern, "lastSeen")
-
-				fmt.Printf("%d. %s\n", i+1, pattern)
-				fmt.Printf("   Occurrences: %v | Last seen: %s\n\n", count, formatTimestamp(lastSeen))
+		fmt.Printf("%s: %v failed\n", getStringValue(tool, "tool"), getValue(tool, "failures"))
+		patterns, _ := tool["errors"].([]interface{})
+		for _, p := range patterns {
+			if pattern, ok := p.(map[string]interface{}); ok {
+				fmt.Printf("  %5v  %s\n", getValue(pattern, "count"), getStringValue(pattern, "pattern"))
 			}
 		}
+		fmt.Println()
 	}
 
 	return nil
