@@ -563,8 +563,11 @@ func parseRetryAfter(v string) time.Duration {
 // was written locally. The rules mask inside JSON string values, so the
 // result stays valid JSON; if it somehow doesn't, the event is sent as it
 // was rather than dropped, and the CLI log says so.
+//
+// Image data is left out too (eventlog.OmitImages). The hook already did that
+// at capture; this covers events an older CLI spooled.
 func redactForSend(envJSON []byte) []byte {
-	out := eventlog.RedactBody(envJSON)
+	out := eventlog.RedactBody(eventlog.OmitImages(envJSON))
 	if !json.Valid(out) {
 		logger.Error("redaction produced invalid JSON; sending the envelope unmasked")
 		return envJSON
@@ -669,11 +672,12 @@ type RawTranscriptMessage struct {
 // before it is embedded as a JSON string in the request, because inside the
 // request its quotes are escaped and the "key": "value" rule could no longer
 // see them. The rules only rewrite inside string values, so each line stays
-// valid JSON. The caller's slice is left untouched.
+// valid JSON. Screenshots in tool results are left out the same way
+// (eventlog.OmitImages). The caller's slice is left untouched.
 func redactTranscriptMessages(msgs []RawTranscriptMessage) []RawTranscriptMessage {
 	out := make([]RawTranscriptMessage, len(msgs))
 	for i, m := range msgs {
-		m.RawJSON = string(eventlog.RedactBody([]byte(m.RawJSON)))
+		m.RawJSON = string(eventlog.RedactBody(eventlog.OmitImages([]byte(m.RawJSON))))
 		out[i] = m
 	}
 	return out

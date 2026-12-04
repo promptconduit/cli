@@ -186,6 +186,11 @@ func processHookEvent() error {
 		TranscriptPath: transcriptPath,
 	})
 
+	// The envelope carries the payload with image data left out, so a
+	// screenshot is neither written to the local log nor uploaded. Everything
+	// above and the attachment extraction below read the original.
+	rawEvent := eventlog.OmitImages(rawInput)
+
 	// For UserPromptSubmit events, check if the user's message includes attachments
 	// We extract from the transcript which should have the message by now
 	if hookEvent == "UserPromptSubmit" {
@@ -221,7 +226,7 @@ func processHookEvent() error {
 				}
 
 				// Create envelope with attachment metadata
-				env := envelope.NewWithAttachments(Version, tool, hookEvent, sessionID, promptID, rawInput, enrichments, envAttachments)
+				env := envelope.NewWithAttachments(Version, tool, hookEvent, sessionID, promptID, rawEvent, enrichments, envAttachments)
 
 				// Always record the captured event locally, before any send.
 				captureEnvelope(env)
@@ -243,7 +248,7 @@ func processHookEvent() error {
 	}
 
 	// Create envelope with raw payload (no attachments case, or non-UserPromptSubmit events)
-	env := envelope.New(Version, tool, hookEvent, sessionID, promptID, rawInput, enrichments)
+	env := envelope.New(Version, tool, hookEvent, sessionID, promptID, rawEvent, enrichments)
 
 	logger.Debug("Created envelope: tool=%s, event=%s", tool, hookEvent)
 

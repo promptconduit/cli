@@ -71,7 +71,8 @@ var redactRules = []redactRule{
 }
 
 // RedactBody returns a copy of b with well-known secret patterns masked. The
-// input is left unmodified. Full fidelity otherwise: nothing is truncated.
+// input is left unmodified. Nothing else is changed or truncated; image data is
+// left out separately (OmitImages).
 func RedactBody(b []byte) []byte {
 	out := b
 	copied := false
