@@ -432,7 +432,8 @@ a file on your machine and **none of your event data is ever sent to the cloud**
 You register for free, and your prompts, sessions, and costs never leave your
 computer. The only network calls are the update check, the public rate-card
 refresh, and an anonymous daily usage ping you can turn off (see
-[Anonymous usage ping](#anonymous-usage-ping)).
+[Anonymous usage ping](#anonymous-usage-ping)). MCP usage events are off
+unless you turn them on (see [MCP usage events](#mcp-usage-events-opt-in)).
 
 Local-only mode is the default whenever no API key is configured — installing
 hooks and capturing events works with no account at all. You can also opt in
@@ -586,8 +587,8 @@ Environment variables override config file settings:
 | `PROMPTCONDUIT_TIMEOUT` | No | `30` | HTTP timeout in seconds |
 | `PROMPTCONDUIT_TOOL` | No | Auto-detect | Force specific adapter |
 | `PROMPTCONDUIT_BATCH_UPLOAD` | No | on | `0`/`false` sends one request per event instead of [batching](#how-events-are-uploaded) |
-| `PROMPTCONDUIT_TELEMETRY` | No | on | `0`/`false`/`off` disables the [anonymous usage ping](#anonymous-usage-ping) |
-| `DO_NOT_TRACK` | No | unset | `1` disables the [anonymous usage ping](#anonymous-usage-ping) |
+| `PROMPTCONDUIT_TELEMETRY` | No | on | `0`/`false`/`off` disables the [anonymous usage ping](#anonymous-usage-ping) and [MCP usage events](#mcp-usage-events-opt-in); `1` turns MCP usage events on |
+| `DO_NOT_TRACK` | No | unset | `1` disables the [anonymous usage ping](#anonymous-usage-ping) and [MCP usage events](#mcp-usage-events-opt-in) |
 | `PC_CAMPAIGN` | No | unset | `<source>/<campaign>` to credit `login` / checkout to (see [Privacy & Security](#privacy--security)) |
 | `PROMPTCONDUIT_NO_INPUT` | No | unset | `1` never prompts (same as `--no-input`) |
 | `PROMPTCONDUIT_QUIET` | No | unset | `1` hides update and telemetry notices and tips (same as `--quiet`) |
@@ -862,6 +863,7 @@ make snapshot
   `promptconduit config set --disable-auto-update=true` or
   `PROMPTCONDUIT_AUTO_UPDATE=0`.
 - **Anonymous usage ping**: see [below](#anonymous-usage-ping).
+- **MCP usage events**: off unless you turn them on; see [below](#mcp-usage-events-opt-in).
 - **Install campaign**: if you copied the install command from a
   promptconduit.dev visit that came from a campaign link, the command carries
   `PC_CAMPAIGN=<source>/<campaign>` and the installer saves it to
@@ -900,6 +902,47 @@ request is mirrored to `outbound.ndjson` like every other request, so
   tagged release builds send it (local `make` and snapshot builds never do).
   If `config.json` can't be parsed, the ping stays off rather than guessing.
   `promptconduit config show` reports the current state.
+
+### MCP usage events (opt-in)
+
+**Off by default.** If you turn them on, `promptconduit mcp` (the MCP server
+your agents start) tells us which agent app uses it and which tools it calls,
+so we know which tools are worth improving. Nothing is sent until you run:
+
+```bash
+promptconduit telemetry on       # or set PROMPTCONDUIT_TELEMETRY=1
+promptconduit telemetry status   # what's on, and where it goes
+promptconduit telemetry off      # turns off these events and the daily ping
+promptconduit telemetry reset    # new random install ids
+```
+
+The CLI never asks you to turn them on, and an agent's tool call can't turn
+them on. `promptconduit mcp --offline`, `PROMPTCONDUIT_TELEMETRY=0`,
+`DO_NOT_TRACK=1` and `CI` always turn them off, as does
+`promptconduit config set --disable-telemetry=true`.
+
+When on, batches go to `POST /v1/mcp-events` on the configured API URL. This
+is the complete payload:
+
+| Field | Example | What it is |
+|-------|---------|------------|
+| `v` | `1` | Payload version |
+| `install_id` | `9c1d…` (32 hex) | Random id made on your machine, separate from the daily ping's |
+| `version` | `0.40.0` | CLI version |
+| `os` | `macos` | `macos`, `linux`, `windows` or `other` |
+| `client`, `client_version` | `claude-code`, `2.1.0` | The agent app's name and version from MCP `initialize` (`[a-z0-9._+-]` only, else `other`) |
+| `events[].event` | `mcp_tool_called` | `mcp_session_start` or `mcp_tool_called` |
+| `events[].tool` | `team_spend` | Which tool was called |
+| `events[].error` | `true` | Present when the call failed |
+| `events[].latency` | `lt1s` | `lt1s`, `1-10s` or `10s+` |
+
+It never includes costs or token counts, prompts, session or transcript
+content, file paths, repository, branch or file names, model names, team or
+account names, or tool arguments and results. Events are sent in batches (20
+events, every 5 minutes, or when the session ends) in the background with a
+3-second timeout, so a tool call never waits on them, and failures are
+dropped. Each request is mirrored to `outbound.ndjson`, so
+`promptconduit watch` shows exactly what was sent.
 
 ## License
 

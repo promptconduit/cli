@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 )
 
 // LatestProtocolVersion is offered when the client asks for a version we don't know.
@@ -89,12 +90,22 @@ type Server struct {
 	Version      string
 	Instructions string
 	Logf         func(format string, args ...interface{})
+	// Observer, when set, is told about sessions and tool calls (opt-in
+	// usage events, see internal/mcpevents). It must not block.
+	Observer Observer
 
 	tools   map[string]*Tool
 	prompts map[string]*Prompt
 
 	writeMu sync.Mutex
 	out     io.Writer
+}
+
+// Observer receives the agent app's clientInfo on initialize and the outcome
+// of each call to a registered tool. It never sees arguments or results.
+type Observer interface {
+	OnInitialize(clientName, clientVersion string)
+	OnToolCall(tool string, failed bool, took time.Duration)
 }
 
 // NewServer returns an empty server.
@@ -298,6 +309,9 @@ func (s *Server) initialize(params json.RawMessage) map[string]interface{} {
 		version = p.ProtocolVersion
 	}
 	s.Logf("mcp: initialize from %s %s (protocol %s)", p.ClientInfo.Name, p.ClientInfo.Version, version)
+	if s.Observer != nil {
+		s.Observer.OnInitialize(p.ClientInfo.Name, p.ClientInfo.Version)
+	}
 
 	out := map[string]interface{}{
 		"protocolVersion": version,
@@ -330,10 +344,18 @@ func (s *Server) callTool(ctx context.Context, params json.RawMessage) (res resu
 		args = json.RawMessage("{}")
 	}
 
+	start := time.Now()
 	defer func() {
 		if r := recover(); r != nil {
 			s.Logf("mcp: tool %s panicked: %v", p.Name, r)
 			res = result{value: errorContent(fmt.Errorf("internal error in %s", p.Name))}
+		}
+		if s.Observer != nil {
+			failed := res.err != nil
+			if m, ok := res.value.(map[string]interface{}); ok && m["isError"] == true {
+				failed = true
+			}
+			s.Observer.OnToolCall(p.Name, failed, time.Since(start))
 		}
 	}()
 	out, err := tool.Handler(ctx, args)

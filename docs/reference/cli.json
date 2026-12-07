@@ -914,10 +914,17 @@
     },
     {
       "path": "promptconduit mcp",
-      "usage": "promptconduit mcp",
+      "usage": "promptconduit mcp [flags]",
       "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
-      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status) work on\nthe Free tier and read only files on this machine. team_* tools need\n'promptconduit login' and a team.",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status) work on\nthe Free tier and read only files on this machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
       "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
+      "flags": [
+        {
+          "name": "offline",
+          "type": "bool",
+          "usage": "Never send MCP usage events, even after 'promptconduit telemetry on'"
+        }
+      ],
       "subcommands": [
         "install",
         "status",
@@ -1875,6 +1882,38 @@
           "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
         }
       ]
+    },
+    {
+      "path": "promptconduit telemetry",
+      "usage": "promptconduit telemetry [status|on|off|reset]",
+      "short": "Show or change what the CLI sends about its own use",
+      "long": "Show or change the CLI's two kinds of anonymous telemetry:\n\n  Daily usage ping   on unless you opt out: one ping a day to count installs.\n  MCP usage events   OFF by default: which agent app (Claude Code, Cursor, ...)\n                     started 'promptconduit mcp' and which tool it called,\n                     whether it failed and how long it took (bucketed).\n\n  promptconduit telemetry          # same as status\n  promptconduit telemetry on       # turn on MCP usage events (and the daily ping)\n  promptconduit telemetry off      # turn both off\n  promptconduit telemetry reset    # new random install ids\n\nNeither ever sends costs, prompts, session or transcript content, paths,\nrepo, branch or file names, model names, team or account names, or tool\narguments and results. MCP usage events are only turned on by this command or\nPROMPTCONDUIT_TELEMETRY=1; an agent can't turn them on. 'promptconduit mcp\n--offline', PROMPTCONDUIT_TELEMETRY=0 and DO_NOT_TRACK=1 always turn them off.",
+      "subcommands": [
+        "off",
+        "on",
+        "reset",
+        "status"
+      ]
+    },
+    {
+      "path": "promptconduit telemetry off",
+      "usage": "promptconduit telemetry off",
+      "short": "Turn off MCP usage events and the daily usage ping"
+    },
+    {
+      "path": "promptconduit telemetry on",
+      "usage": "promptconduit telemetry on",
+      "short": "Turn on MCP usage events and the daily usage ping"
+    },
+    {
+      "path": "promptconduit telemetry reset",
+      "usage": "promptconduit telemetry reset",
+      "short": "Replace the random install ids with new ones"
+    },
+    {
+      "path": "promptconduit telemetry status",
+      "usage": "promptconduit telemetry status",
+      "short": "Show what is on and what would be sent"
     },
     {
       "path": "promptconduit test",

@@ -105,18 +105,18 @@
       "name": "PROMPTCONDUIT_TELEMETRY",
       "scope": "cli",
       "default": "on",
-      "description": "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping.",
+      "description": "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping and MCP usage events. `1` turns on MCP usage events (off by default; same as `promptconduit telemetry on`).",
       "config_key": "disable_telemetry"
     },
     {
       "name": "DO_NOT_TRACK",
       "scope": "cli",
-      "description": "Any value other than `0`, `false`, `off` or `no` turns off the anonymous daily usage ping."
+      "description": "Any value other than `0`, `false`, `off` or `no` turns off the anonymous daily usage ping and MCP usage events."
     },
     {
       "name": "CI",
       "scope": "cli",
-      "description": "When set to anything other than `0`, `false`, `off` or `no`, the anonymous daily usage ping is not sent."
+      "description": "When set to anything other than `0`, `false`, `off` or `no`, the anonymous daily usage ping and MCP usage events are not sent."
     },
     {
       "name": "ANTHROPIC_API_KEY",

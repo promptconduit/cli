@@ -61,6 +61,13 @@ type State struct {
 	NoticeShownAt time.Time `json:"notice_shown_at,omitempty"`
 	LastSentDay   string    `json:"last_sent_day,omitempty"` // UTC YYYY-MM-DD
 	LastAttemptAt time.Time `json:"last_attempt_at,omitempty"`
+
+	// MCPEvents is the opt-in for MCP usage events (internal/mcpevents).
+	// Only `promptconduit telemetry on` sets it; it is never prompted for.
+	MCPEvents bool `json:"mcp_events,omitempty"`
+	// MCPInstallID is the random id sent with MCP usage events, separate
+	// from InstallID so the two can't be joined. Reset clears both.
+	MCPInstallID string `json:"mcp_install_id,omitempty"`
 }
 
 // Payload is the JSON body of POST /v1/ping.
@@ -91,6 +98,35 @@ func Enabled(configDisabled bool, version string) bool {
 		return false
 	}
 	return true
+}
+
+// MCPEventsEnabled reports whether MCP usage events may be sent. They are off
+// by default: on only when the user opted in (optedIn, set by `promptconduit
+// telemetry on`) or set PROMPTCONDUIT_TELEMETRY=1. offline (`promptconduit
+// mcp --offline`), PROMPTCONDUIT_TELEMETRY=0, DO_NOT_TRACK=1, the config
+// opt-out, CI and non-release builds always win.
+func MCPEventsEnabled(optedIn, offline, configDisabled bool, version string) bool {
+	if offline || !Enabled(configDisabled, version) {
+		return false
+	}
+	return optedIn || isTruthy(os.Getenv(EnvTelemetry))
+}
+
+func isTruthy(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
+}
+
+// NewMCPInstallID returns a random 32-hex-character id.
+func NewMCPInstallID() (string, error) {
+	id, err := uuid.NewRandom()
+	if err != nil {
+		return "", err
+	}
+	return strings.ReplaceAll(id.String(), "-", ""), nil
 }
 
 func isFalsy(v string) bool {

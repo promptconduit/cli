@@ -44,7 +44,7 @@
       "key": "disable_telemetry",
       "type": "bool",
       "default": "false",
-      "description": "Turns off the anonymous daily usage ping.",
+      "description": "Turns off the anonymous daily usage ping and MCP usage events. `promptconduit telemetry off` sets it.",
       "set_flag": "--disable-telemetry",
       "env": "PROMPTCONDUIT_TELEMETRY"
     },
