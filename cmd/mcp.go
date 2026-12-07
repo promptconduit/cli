@@ -31,7 +31,10 @@ To manage the registration yourself:
 
 Local tools (session_cost, cost_history, recent_sessions, setup_status) work on
 the Free tier and read only files on this machine. team_* tools need
-'promptconduit login' and a team.`,
+'promptconduit login' and a team.
+
+Usage events (which agent app, which tool) are off unless you run
+'promptconduit telemetry on'; --offline keeps them off regardless.`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE:         runMCPServe,
@@ -69,7 +72,10 @@ var mcpToolsCmd = &cobra.Command{
 	},
 }
 
-var mcpStatusJSON bool
+var (
+	mcpStatusJSON bool
+	mcpOffline    bool
+)
 
 var mcpStatusCmd = &cobra.Command{
 	Use:          "status",
@@ -93,6 +99,7 @@ var mcpStatusCmd = &cobra.Command{
 
 func init() {
 	mcpStatusCmd.Flags().BoolVar(&mcpStatusJSON, "json", false, "Print machine-readable JSON")
+	mcpCmd.Flags().BoolVar(&mcpOffline, "offline", false, "Never send MCP usage events, even after 'promptconduit telemetry on'")
 	mcpCmd.AddCommand(mcpInstallCmd, mcpUninstallCmd, mcpToolsCmd, mcpStatusCmd)
 }
 
@@ -109,6 +116,12 @@ func runMCPServe(cmd *cobra.Command, args []string) error {
 		srv.Logf = func(format string, a ...interface{}) {
 			_, _ = fmt.Fprintf(os.Stderr, format+"\n", a...)
 		}
+	}
+	// Opt-in usage events (off by default): nil unless the user ran
+	// 'promptconduit telemetry on' and nothing overrides it.
+	if rec := newMCPEventRecorder(mcpOffline); rec != nil {
+		srv.Observer = rec
+		defer rec.Close()
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()

@@ -87,7 +87,7 @@ func runTelemetryPing() {
 // time telemetry is enabled on a terminal it prints the notice and sends
 // nothing; on later runs it spawns the sender when a ping is due.
 func maybeTelemetry(cmd *cobra.Command) {
-	if skipUpdateCheckFor(cmd) || commandPathRoot(cmd) == "config" {
+	if skipUpdateCheckFor(cmd) || commandPathRoot(cmd) == "config" || commandPathRoot(cmd) == "telemetry" {
 		return
 	}
 	cfg := client.LoadConfig()

@@ -65,11 +65,11 @@ var docEnvVars = []docEnvVar{
 	{Name: "PROMPTCONDUIT_AUTO_UPDATE", Scope: "cli", Default: "on", ConfigKey: "disable_auto_update",
 		Description: "`0`, `false` or `no` turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade."},
 	{Name: "PROMPTCONDUIT_TELEMETRY", Scope: "cli", Default: "on", ConfigKey: "disable_telemetry",
-		Description: "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping."},
+		Description: "`0`, `false`, `off` or `no` turns off the anonymous daily usage ping and MCP usage events. `1` turns on MCP usage events (off by default; same as `promptconduit telemetry on`)."},
 	{Name: "DO_NOT_TRACK", Scope: "cli",
-		Description: "Any value other than `0`, `false`, `off` or `no` turns off the anonymous daily usage ping."},
+		Description: "Any value other than `0`, `false`, `off` or `no` turns off the anonymous daily usage ping and MCP usage events."},
 	{Name: "CI", Scope: "cli",
-		Description: "When set to anything other than `0`, `false`, `off` or `no`, the anonymous daily usage ping is not sent."},
+		Description: "When set to anything other than `0`, `false`, `off` or `no`, the anonymous daily usage ping and MCP usage events are not sent."},
 
 	// ---- other tools' credentials the CLI uses ----
 	{Name: "ANTHROPIC_API_KEY", Scope: "cli",
@@ -129,7 +129,7 @@ var docConfigKeys = []docConfigKey{
 	{Key: "disable_auto_update", Type: "bool", Default: "false", SetFlag: "--disable-auto-update", Env: "PROMPTCONDUIT_AUTO_UPDATE",
 		Description: "Turns off the background update check and self-upgrade, the daily rate-card refresh, and the editor extension and MCP refresh after an upgrade."},
 	{Key: "disable_telemetry", Type: "bool", Default: "false", SetFlag: "--disable-telemetry", Env: "PROMPTCONDUIT_TELEMETRY",
-		Description: "Turns off the anonymous daily usage ping."},
+		Description: "Turns off the anonymous daily usage ping and MCP usage events. `promptconduit telemetry off` sets it."},
 	{Key: "disable_event_log", Type: "bool", Default: "false", SetFlag: "--disable-event-log", Env: "PROMPTCONDUIT_EVENT_LOG",
 		Description: "Stops writing the local event log in `~/.promptconduit/`."},
 	{Key: "local_only", Type: "bool", Default: "false", SetFlag: "--local-only", Env: "PROMPTCONDUIT_LOCAL_ONLY",
