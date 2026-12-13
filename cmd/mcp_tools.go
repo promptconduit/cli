@@ -172,6 +172,8 @@ func mcpTools() []*mcp.Tool {
 			Title: "Team AI spend",
 			Description: "Team AI coding spend for a period: totals, cache savings and breakdowns by member, repo, client, model, branch, pull request and day. " +
 				"usd is token spend; ciUsd is GitHub Actions (CI) spend on the same row. " +
+				"With the PromptConduit GitHub App installed, pull request rows also have state (open, merged, closed) and totalUsd (lifetime cost, final once closed), " +
+				"and prOutcomes gives cost per merged PR and spend on PRs closed without merging. " +
 				"Pass breakdown to get just one list. Lists are sorted by spend (days newest first) and capped at limit.",
 			InputSchema: objectSchema(schemaProps{
 				"org":       orgProp,

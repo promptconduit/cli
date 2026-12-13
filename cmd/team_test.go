@@ -184,8 +184,28 @@ func TestWriteTeamSpend(t *testing.T) {
 
 	buf.Reset()
 	_ = writeTeamSpend(&buf, testOrgs[0], data, "pr", 0)
-	if !strings.Contains(buf.String(), "acme/api#42") {
+	if !strings.Contains(buf.String(), "acme/api#42") || strings.Contains(buf.String(), "Cost per merged PR") {
 		t.Errorf("--by pr:\n%s", buf.String())
+	}
+
+	// With the GitHub App: each PR's state and lifetime cost, plus the outcome totals.
+	withApp := decode(t, `{
+		"period": "30d", "totals": {"usd": 30},
+		"byPR": [{"repoName": "acme/api", "prNumber": 42, "usd": 10, "sessions": 2, "state": "merged", "totalUsd": 12.5},
+		         {"repoName": "acme/api", "prNumber": 43, "usd": 5, "sessions": 1, "state": "closed", "totalUsd": 5},
+		         {"repoName": "acme/api", "prNumber": 44, "usd": 3, "sessions": 1, "state": "open", "totalUsd": 3}],
+		"prOutcomes": {"connected": true, "merged": {"count": 1, "usd": 12.5, "costPerMergedPr": 12.5},
+		               "unmerged": {"count": 1, "usd": 5}, "open": {"count": 1, "usd": 3}}
+	}`)
+	buf.Reset()
+	_ = writeTeamSpend(&buf, testOrgs[0], withApp, "pr", 0)
+	for _, want := range []string{
+		"merged · final $12.50", "unmerged · final $5.00", "open · $3.00 so far",
+		"Cost per merged PR  $12.50 (1 merged)", "Unmerged PRs        $5.00 (1 closed without merging)",
+	} {
+		if !strings.Contains(buf.String(), want) {
+			t.Errorf("missing %q in:\n%s", want, buf.String())
+		}
 	}
 }
 
