@@ -1,6 +1,8 @@
 # PromptConduit CLI
 
-Every great workflow you build in Claude Code disappears when the session ends. PromptConduit captures your AI coding sessions and turns repeated patterns into reusable slash commands — automatically, and without a platform account.
+PromptConduit is your coding agent's memory: it records every Claude Code and Cursor session on your machine, turns the work you repeat into skills, and shows what each session costs.
+
+Your agent forgets everything when the session ends. This open-source CLI writes each session to a local JSONL file (`~/.promptconduit/events.jsonl`) with git context and exact cost, and turns what you keep re-teaching it into Claude Code skills. No account needed: your sessions stay on your machine unless you sign in to sync.
 
 [![CI](https://github.com/promptconduit/cli/actions/workflows/test.yml/badge.svg)](https://github.com/promptconduit/cli/actions/workflows/test.yml)
 [![GitHub Stars](https://img.shields.io/github/stars/promptconduit/cli?style=social)](https://github.com/promptconduit/cli/stargazers)
@@ -27,7 +29,7 @@ Skills are written directly to `~/.claude/skills/` and show up in Claude Code's 
 
 ## Overview
 
-PromptConduit CLI captures prompts, tool executions, and session events from AI coding assistants and forwards them to the PromptConduit platform for analysis and insights.
+PromptConduit CLI captures prompts, tool executions, and session events from AI coding assistants into a local event log. Signing in to the PromptConduit platform is optional: it syncs those events so a team can share skills and see spend per member, repo, client and pull request.
 
 ### Supported Tools
 
