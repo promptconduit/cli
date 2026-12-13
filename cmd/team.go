@@ -544,8 +544,46 @@ func writeTeamSpend(out io.Writer, org teamOrgInfo, data map[string]interface{},
 		if err := w.Flush(); err != nil {
 			return err
 		}
+		if s == "pr" {
+			writePROutcomes(out, data)
+		}
 	}
 	return nil
+}
+
+// prOutcome adds a PR's state and lifetime cost (present once the team has the
+// GitHub App installed) to its session count.
+func prOutcome(m map[string]interface{}, sessions string) string {
+	state := jsonStr(m["state"])
+	if state == "" {
+		return sessions
+	}
+	total := fmtUSD(jsonNum(m["totalUsd"]))
+	switch state {
+	case "merged":
+		return sessions + " · merged · final " + total
+	case "closed":
+		return sessions + " · unmerged · final " + total
+	default:
+		return sessions + " · open · " + total + " so far"
+	}
+}
+
+// writePROutcomes prints cost per merged PR and unmerged PR spend for --by pr.
+func writePROutcomes(out io.Writer, data map[string]interface{}) {
+	o, _ := data["prOutcomes"].(map[string]interface{})
+	if connected, _ := o["connected"].(bool); !connected {
+		return
+	}
+	merged, _ := o["merged"].(map[string]interface{})
+	unmerged, _ := o["unmerged"].(map[string]interface{})
+	perMerged := "n/a"
+	if v, ok := merged["costPerMergedPr"].(float64); ok {
+		perMerged = fmtUSD(v)
+	}
+	_, _ = fmt.Fprintf(out, "\n  Cost per merged PR  %s (%s merged)\n", perMerged, fmtCount(jsonNum(merged["count"])))
+	_, _ = fmt.Fprintf(out, "  Unmerged PRs        %s (%s closed without merging)\n",
+		fmtUSD(jsonNum(unmerged["usd"])), fmtCount(jsonNum(unmerged["count"])))
 }
 
 // spendRowLabel names a breakdown row and summarizes its counts.
@@ -573,7 +611,7 @@ func spendRowLabel(by string, m map[string]interface{}) (string, string) {
 	case "branch":
 		return jsonStr(m["repoName"]) + "@" + jsonStr(m["branch"]), sessions
 	case "pr":
-		return fmt.Sprintf("%s#%s", jsonStr(m["repoName"]), jsonStr(m["prNumber"])), sessions
+		return fmt.Sprintf("%s#%s", jsonStr(m["repoName"]), jsonStr(m["prNumber"])), prOutcome(m, sessions)
 	default: // day
 		return jsonStr(m["day"]), ""
 	}
