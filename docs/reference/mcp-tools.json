@@ -121,7 +121,7 @@
     {
       "name": "memory_search",
       "title": "Search memory",
-      "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",
+      "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Hybrid ranking, best match first: keywords (BM25) merged with meaning from a local embedding model, so a question finds entries that word it differently; ranking in the result says \"hybrid\" or \"keyword\" (keyword until the model has downloaded in the background, or when the user turned embeddings off). Entries replaced by a newer one are hidden unless include_superseded is true. Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",
       "read_only": true,
       "destructive": false,
       "idempotent": true,
@@ -131,6 +131,10 @@
         "properties": {
           "include_superseded": {
             "description": "Also return entries that a newer entry replaced (default false).",
+            "type": "boolean"
+          },
+          "keyword": {
+            "description": "Rank by keywords only (BM25), without the embedding model (default false).",
             "type": "boolean"
           },
           "kind": {
@@ -149,7 +153,7 @@
             "type": "integer"
           },
           "query": {
-            "description": "Keywords to look for. Empty lists the newest entries.",
+            "description": "What to look for: keywords or a question. Empty lists the newest entries.",
             "type": "string"
           },
           "scope": {

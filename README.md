@@ -326,8 +326,13 @@ For Claude Code by hand: `claude mcp add --scope user promptconduit -- "$(which 
 A local store of short decisions, facts and lessons, so an agent can look up
 what you already settled instead of asking again. It is local-first: entries
 are Markdown files in `~/.promptconduit/memory/`, one per entry, and nothing
-is sent over the network unless you turn on sync (below). Search is keyword
-ranking (BM25), no embeddings.
+is sent over the network unless you turn on sync (below). Search is hybrid:
+keyword ranking (BM25) merged with meaning from a small local embedding model,
+so "who merges PRs" also finds entries that say it in other words. The model
+(potion-base-8M, about 30 MB) downloads once on the first search into
+`~/.promptconduit/models/`; after that search works offline. Without it,
+search ranks by keywords. `memory embeddings off` keeps it keyword-only for
+good; `--keyword` does it for one search.
 
 ```bash
 promptconduit memory write --kind decision --scope acme-api "Merge your own PRs once CI is green."
@@ -335,6 +340,8 @@ promptconduit memory search "who merges PRs"          # best match first; add --
 promptconduit memory list --scope acme-api            # that project's entries plus portfolio-wide ones
 promptconduit memory supersede <id> "Merges need a second reviewer."   # old entry drops out of search
 promptconduit memory search --all "merge"             # include superseded entries
+promptconduit memory search --keyword "merge"         # keywords only, no embedding model
+promptconduit memory embeddings pull                  # download the search model now (status, on, off)
 promptconduit memory show <id>
 promptconduit memory delete <id>                      # erase the text, keep a tombstone
 ```

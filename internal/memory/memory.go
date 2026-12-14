@@ -60,6 +60,10 @@ type Entry struct {
 type Store struct {
 	Dir string
 	Now func() time.Time
+
+	// Embedder, when set, makes Search hybrid (keyword plus semantic) and
+	// lets Write cache the new entry's vector. Nil means keyword only.
+	Embedder Embedder
 }
 
 // New returns a store rooted at dir.
@@ -134,6 +138,7 @@ func (s *Store) Write(e Entry) (Entry, error) {
 	if err := s.save(e); err != nil {
 		return Entry{}, err
 	}
+	s.cacheVector(e)
 	return e, nil
 }
 
@@ -217,6 +222,8 @@ type Filter struct {
 	Kind  string // "" = every kind
 	All   bool   // include superseded entries
 	Limit int    // 0 = no limit
+
+	Keyword bool // Search: keyword ranking (BM25) only, even with an Embedder
 }
 
 func (f Filter) match(e Entry) bool {
@@ -256,35 +263,72 @@ func (s *Store) List(f Filter) ([]Entry, error) {
 	return out, nil
 }
 
-// Hit is a search result.
+// Hit is a search result. Score is the BM25 score in keyword ranking and
+// the fused rank score in hybrid ranking; Keyword and Similarity show what
+// each half contributed (hybrid only).
 type Hit struct {
 	Entry
-	Score float64 `json:"score"`
+	Score      float64 `json:"score"`
+	Keyword    float64 `json:"keyword_score,omitempty"`
+	Similarity float64 `json:"similarity,omitempty"`
 }
 
-// Search ranks the matching entries against query with BM25 and returns
-// those that share at least one term, best first. An empty query lists.
+// Search ranks the matching entries against query and returns the matches,
+// best first. An empty query lists. See SearchRanked.
 func (s *Store) Search(query string, f Filter) ([]Hit, error) {
+	hits, _, err := s.SearchRanked(query, f)
+	return hits, err
+}
+
+// SearchRanked is Search that also says how it ranked: RankingHybrid when
+// the store has an Embedder and f.Keyword is false (BM25 and cosine
+// similarity, merged by reciprocal rank fusion), else RankingKeyword (BM25:
+// entries sharing at least one term). If embedding fails, it falls back to
+// keyword ranking rather than failing the search.
+func (s *Store) SearchRanked(query string, f Filter) ([]Hit, string, error) {
 	q := tokenize(query)
-	if len(q) == 0 {
+	if len(q) == 0 && strings.TrimSpace(query) == "" {
 		es, err := s.List(f)
 		hits := make([]Hit, len(es))
 		for i, e := range es {
 			hits[i] = Hit{Entry: e}
 		}
-		return hits, err
+		return hits, RankingKeyword, err
 	}
 	limit := f.Limit
 	f.Limit = 0
 	docs, err := s.List(f)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	hits := bm25(q, docs)
+	ranking := RankingKeyword
+	if s.Embedder != nil && !f.Keyword && len(docs) > 0 {
+		if fused, ok := s.hybrid(query, hits, docs); ok {
+			hits, ranking = fused, RankingHybrid
+		}
+	}
 	if limit > 0 && len(hits) > limit {
 		hits = hits[:limit]
 	}
-	return hits, nil
+	return hits, ranking, nil
+}
+
+// hybrid fuses the keyword hits with a semantic ranking of docs. ok is false
+// when the query or the entries can't be embedded.
+func (s *Store) hybrid(query string, keyword []Hit, docs []Entry) ([]Hit, bool) {
+	qv, err := s.Embedder.Embed(query)
+	if err != nil {
+		return nil, false
+	}
+	if qv == nil { // no known token: nothing semantic to add
+		return fuse(keyword, nil), true
+	}
+	vecs, err := s.vectorsFor(docs)
+	if err != nil {
+		return nil, false
+	}
+	return fuse(keyword, semantic(qv, docs, vecs)), true
 }
 
 // ---- deny list ----

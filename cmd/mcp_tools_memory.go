@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"strings"
 
 	"github.com/promptconduit/cli/internal/mcp"
@@ -18,10 +19,13 @@ func memoryMCPTools() []*mcp.Tool {
 			Name:  "memory_search",
 			Title: "Search memory",
 			Description: "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. " +
-				"Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. " +
+				"Hybrid ranking, best match first: keywords (BM25) merged with meaning from a local embedding model, so a question finds entries that word it differently; " +
+				"ranking in the result says \"hybrid\" or \"keyword\" (keyword until the model has downloaded in the background, or when the user turned embeddings off). " +
+				"Entries replaced by a newer one are hidden unless include_superseded is true. " +
 				"Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",
 			InputSchema: objectSchema(schemaProps{
-				"query":              strProp("Keywords to look for. Empty lists the newest entries."),
+				"query":              strProp("What to look for: keywords or a question. Empty lists the newest entries."),
+				"keyword":            boolProp("Rank by keywords only (BM25), without the embedding model (default false)."),
 				"scope":              strProp("A project name: returns that project's entries plus portfolio-wide ones. Omit for every scope."),
 				"kind":               strProp("Only this kind.", memory.KindDecision, memory.KindFact, memory.KindLesson),
 				"include_superseded": boolProp("Also return entries that a newer entry replaced (default false)."),
@@ -95,6 +99,7 @@ func toolMemorySearch(_ context.Context, raw json.RawMessage) (interface{}, erro
 		Kind              string `json:"kind"`
 		IncludeSuperseded bool   `json:"include_superseded"`
 		Limit             int    `json:"limit"`
+		Keyword           bool   `json:"keyword"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
@@ -102,7 +107,12 @@ func toolMemorySearch(_ context.Context, raw json.RawMessage) (interface{}, erro
 	if a.Limit == 0 {
 		a.Limit = 10
 	}
-	hits, err := memoryStore().Search(a.Query, memory.Filter{Scope: a.Scope, Kind: a.Kind, All: a.IncludeSuperseded, Limit: a.Limit})
+	if !a.Keyword {
+		startBackgroundModelFetch()
+	}
+	st, done := searchStore(context.Background(), false, io.Discard)
+	defer done()
+	hits, ranking, err := st.SearchRanked(a.Query, memory.Filter{Scope: a.Scope, Kind: a.Kind, All: a.IncludeSuperseded, Limit: a.Limit, Keyword: a.Keyword})
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +124,7 @@ func toolMemorySearch(_ context.Context, raw json.RawMessage) (interface{}, erro
 			return map[string]interface{}{"query": a.Query, "results": cloud, "origin": "cloud"}, nil
 		}
 	}
-	return map[string]interface{}{"query": a.Query, "results": nonNilHits(hits)}, nil
+	return map[string]interface{}{"query": a.Query, "ranking": ranking, "results": nonNilHits(hits)}, nil
 }
 
 func toolMemoryWrite(_ context.Context, raw json.RawMessage) (interface{}, error) {
@@ -130,7 +140,9 @@ func toolMemoryWrite(_ context.Context, raw json.RawMessage) (interface{}, error
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	return memoryStore().Write(memory.Entry{
+	st, done := writeStore()
+	defer done()
+	return st.Write(memory.Entry{
 		Body: a.Text, Kind: a.Kind, Scope: a.Scope, Source: a.Source, Date: a.Date,
 		Supersedes: a.Supersedes, Private: a.Private,
 	})
@@ -181,7 +193,9 @@ func toolMemoryApprove(_ context.Context, raw json.RawMessage) (interface{}, err
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
 	}
-	e, p, err := memoryStore().ApproveProposal(a.ID, memory.ApproveOptions{Body: a.Text, Scope: a.Scope, Kind: a.Kind, AsNew: a.AsNew, Private: a.Private})
+	st, done := writeStore()
+	defer done()
+	e, p, err := st.ApproveProposal(a.ID, memory.ApproveOptions{Body: a.Text, Scope: a.Scope, Kind: a.Kind, AsNew: a.AsNew, Private: a.Private})
 	if err != nil {
 		return nil, err
 	}

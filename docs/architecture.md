@@ -200,7 +200,18 @@ the same data plus local cost/sessions as MCP tools and prompts over stdio.
 
 `promptconduit memory` (`cmd/memory.go`, store in `internal/memory/`) is a
 local memory of decisions, facts and lessons: one Markdown file per entry in
-`~/.promptconduit/memory/`, BM25 keyword search, no network. The MCP tools
+`~/.promptconduit/memory/`, no network. Search is hybrid: BM25 keyword
+ranking plus cosine similarity from a static embedding model
+(`internal/memory/embed`, pure Go, Model2Vec format: WordPiece tokens,
+mean-pooled vectors), merged by reciprocal rank fusion. The model
+(potion-base-8M, ~30 MB) is not embedded in the binary: it downloads once
+into `~/.promptconduit/models/` from a pinned revision with SHA-256 checks
+(lazily on the first CLI search, in the background of a running MCP server,
+or `memory embeddings pull`), and reads only the token rows a text needs.
+Entry vectors are cached in `memory/.vectors.json` keyed by id and
+`updated_at`; writes fill it, searches fill gaps. Without the model, or with
+`memory embeddings off`, search is BM25 only. The SessionStart hook never
+loads the model: it ranks by keyword relevance to the repo's name and README. The MCP tools
 `memory_search` / `memory_write` call the same store functions. Entries are
 shaped for a later sync without migration: ULID ids, `updated_at` on every
 change, `supersedes` lists instead of edits, and tombstones (`deleted: true`)

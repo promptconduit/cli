@@ -1,0 +1,343 @@
+{
+  "about": "Memory search eval: fictional but realistic entries (acme-api, acme-ext and portfolio-wide) and the questions an agent asks before it would otherwise ask the user. Each query names the one entry that answers it. Queries are written the way an agent phrases a question, not copied from the entry, so word overlap varies on purpose.",
+  "entries": [
+    {
+      "key": "merge-own",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Merge your own PRs once CI is green; no second reviewer is needed for routine changes."
+    },
+    {
+      "key": "deploy-after-merge",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Deploy right after the merge, then check the live site; if the check fails, roll back yourself and post an alert."
+    },
+    {
+      "key": "db-migrations",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Database migrations need the owner's approval, except in the internal tools repos where agents apply them after a backup."
+    },
+    {
+      "key": "home-address",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Never put the owner's home address in anything outbound: emails, footers, legal pages, store listings or press kits."
+    },
+    {
+      "key": "terraform",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "If it can be Terraformed, it is Terraformed: infra and account settings on every provider, state in R2, applied by CI."
+    },
+    {
+      "key": "ports",
+      "scope": "portfolio",
+      "kind": "fact",
+      "body": "A second worktree of the same repo can't share its dev-server port; use the base port plus 100 times n."
+    },
+    {
+      "key": "press-kits",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Outreach and press kits lead with the iOS and Android apps, never the websites."
+    },
+    {
+      "key": "pricing-tiers",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Flat tiers: Free up to 3 people, Team up to 15, Growth up to 50. The per-seat plan is retired."
+    },
+    {
+      "key": "stripe-account",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "Billing runs on the company Stripe account: test-mode sandboxes for local and staging, live mode for production."
+    },
+    {
+      "key": "brew-dropped",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Homebrew distribution was dropped; install with the curl script and the binary updates itself in the background."
+    },
+    {
+      "key": "cli-public",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "The CLI repo is open source under MIT; never reference the private service's internals in its code, commits or PR text."
+    },
+    {
+      "key": "email-sending",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "Outgoing mail goes through the email provider's API; incoming mail is handled by DNS routing rules kept in Terraform."
+    },
+    {
+      "key": "docs-required",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "The docs checks are a required status check on the CLI's main branch only; the platform repo stays unprotected."
+    },
+    {
+      "key": "webhook-401",
+      "scope": "acme-api",
+      "kind": "lesson",
+      "body": "Stripe webhook calls failing with 401 in prod meant the signing secret was stale; roll the secret and redeploy."
+    },
+    {
+      "key": "rollup-reads",
+      "scope": "acme-api",
+      "kind": "lesson",
+      "body": "Spend reports read only from the daily rollup table; scanning raw events timed out for big teams."
+    },
+    {
+      "key": "supported-tools",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Only Claude Code and Cursor are supported; Gemini, Codex, Copilot and Grok stay behind the experimental flag until verified end to end."
+    },
+    {
+      "key": "marketing-memory",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Market the product as a second brain for coding agents, showing the value their memories produce, not only telemetry."
+    },
+    {
+      "key": "restart-vs-reload",
+      "scope": "acme-ext",
+      "kind": "lesson",
+      "body": "Restarting the editor kills terminal Claude sessions while Reload Window keeps them, so updates prompt for a reload."
+    },
+    {
+      "key": "marketplace-rejected",
+      "scope": "acme-ext",
+      "kind": "fact",
+      "body": "The VS Code Marketplace keeps rejecting the extension as suspicious content; Open VSX publishing works, support was emailed."
+    },
+    {
+      "key": "webview-click",
+      "scope": "acme-ext",
+      "kind": "lesson",
+      "body": "In e2e tests a login overlay intercepts clicks on webview buttons; dispatch the event directly instead of clicking."
+    },
+    {
+      "key": "brand-mark",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "The brand mark is a teal to cyan waveform on a dark rounded square."
+    },
+    {
+      "key": "actions-budget",
+      "scope": "portfolio",
+      "kind": "fact",
+      "body": "The GitHub org has a small monthly Actions spending limit; jobs that never start usually hit that limit."
+    },
+    {
+      "key": "remote-config",
+      "scope": "portfolio",
+      "kind": "lesson",
+      "body": "Firebase Remote Config writes are blocked by the auto-mode classifier; ask the owner to switch modes rather than working around it."
+    },
+    {
+      "key": "gsc-write",
+      "scope": "portfolio",
+      "kind": "fact",
+      "body": "The Search Console MCP server is read-only; resubmit sitemaps with a separate script that has write access."
+    },
+    {
+      "key": "full-links",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Always write full URLs for pull requests, issues and deploys in summaries, never bare numbers."
+    },
+    {
+      "key": "store-releases",
+      "scope": "portfolio",
+      "kind": "decision",
+      "body": "Uploads to Play internal testing and the TestFlight internal group are fine to do; anything past internal testing needs the owner."
+    },
+    {
+      "key": "retention",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "The local event log keeps 30 days by default; set event_log_retention_days to change it, -1 keeps everything."
+    },
+    {
+      "key": "usage-ping",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "The CLI sends one anonymous daily ping for active-user counts; users can opt out and it was announced before it shipped."
+    },
+    {
+      "key": "trial-extend",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Extend a team's trial by 14 days when its teammates join during the trial."
+    },
+    {
+      "key": "worktree-hook",
+      "scope": "acme-api",
+      "kind": "lesson",
+      "body": "The worktree hook silently failed for two weeks because it parsed the wrong payload shape; test it with the hook's own test script after edits."
+    },
+    {
+      "key": "rate-card",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "Model prices come from an embedded rate card in the CLI; refresh it when a provider changes prices so costs stay right."
+    },
+    {
+      "key": "memory-local",
+      "scope": "acme-api",
+      "kind": "decision",
+      "body": "Agent memory is local-first; cloud sync is on for the owner and opt-in for everyone else."
+    },
+    {
+      "key": "no-admin-merge",
+      "scope": "acme-api",
+      "kind": "lesson",
+      "body": "Merge with plain gh pr merge, never --admin, so branch protection is respected."
+    },
+    {
+      "key": "seo-routine",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "A weekly cloud routine drafts blog content PRs from Search Console data; a daily worker opens snippet fixes."
+    },
+    {
+      "key": "app-archived",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "The macOS menu bar app was deprecated and archived; its job is covered by the CLI, the editor extension and the web app."
+    },
+    {
+      "key": "funnel-nudges",
+      "scope": "acme-api",
+      "kind": "fact",
+      "body": "Lifecycle nudge emails run in dry-run mode in production until someone flips them on."
+    }
+  ],
+  "queries": [
+    {
+      "q": "who merges pull requests",
+      "want": "merge-own"
+    },
+    {
+      "q": "do I need someone to review my PR before merging",
+      "want": "merge-own"
+    },
+    {
+      "q": "when should I ship to production",
+      "want": "deploy-after-merge"
+    },
+    {
+      "q": "can I run a schema change on the database myself",
+      "want": "db-migrations"
+    },
+    {
+      "q": "what mailing address goes in the footer",
+      "want": "home-address"
+    },
+    {
+      "q": "should I click this setting in the cloud console",
+      "want": "terraform"
+    },
+    {
+      "q": "which port for a second dev server",
+      "want": "ports"
+    },
+    {
+      "q": "what to link in a pitch to journalists",
+      "want": "press-kits"
+    },
+    {
+      "q": "how much does the team plan cost",
+      "want": "pricing-tiers"
+    },
+    {
+      "q": "which payment account handles subscriptions",
+      "want": "stripe-account"
+    },
+    {
+      "q": "how do users install the command line tool",
+      "want": "brew-dropped"
+    },
+    {
+      "q": "is the CLI source code public",
+      "want": "cli-public"
+    },
+    {
+      "q": "how are transactional emails delivered",
+      "want": "email-sending"
+    },
+    {
+      "q": "is branch protection on",
+      "want": "docs-required"
+    },
+    {
+      "q": "payment events are unauthorized in production",
+      "want": "webhook-401"
+    },
+    {
+      "q": "spend query is too slow",
+      "want": "rollup-reads"
+    },
+    {
+      "q": "can I add support for Gemini",
+      "want": "supported-tools"
+    },
+    {
+      "q": "how should we position the product",
+      "want": "marketing-memory"
+    },
+    {
+      "q": "my agent sessions vanished after updating the extension",
+      "want": "restart-vs-reload"
+    },
+    {
+      "q": "why isn't the extension on the Microsoft store",
+      "want": "marketplace-rejected"
+    },
+    {
+      "q": "button press doesn't register in the end-to-end test",
+      "want": "webview-click"
+    },
+    {
+      "q": "what does the logo look like",
+      "want": "brand-mark"
+    },
+    {
+      "q": "CI job stuck and never starts",
+      "want": "actions-budget"
+    },
+    {
+      "q": "feature flag update was refused",
+      "want": "remote-config"
+    },
+    {
+      "q": "how to resubmit a sitemap",
+      "want": "gsc-write"
+    },
+    {
+      "q": "can I upload a build to the App Store beta testers",
+      "want": "store-releases"
+    },
+    {
+      "q": "how long are hook events kept on disk",
+      "want": "retention"
+    },
+    {
+      "q": "does the tool collect telemetry about users",
+      "want": "usage-ping"
+    },
+    {
+      "q": "costs look wrong for a new model",
+      "want": "rate-card"
+    },
+    {
+      "q": "do memories get uploaded to the cloud",
+      "want": "memory-local"
+    }
+  ]
+}
