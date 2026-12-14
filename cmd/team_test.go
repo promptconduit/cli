@@ -202,10 +202,44 @@ func TestWriteTeamSpend(t *testing.T) {
 	for _, want := range []string{
 		"merged · final $12.50", "unmerged · final $5.00", "open · $3.00 so far",
 		"Cost per merged PR  $12.50 (1 merged)", "Unmerged PRs        $5.00 (1 closed without merging)",
+		"Open PRs            $3.00 (1 still open)",
 	} {
 		if !strings.Contains(buf.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, buf.String())
 		}
+	}
+
+	// The current API's shape: an explicit final flag, a closed PR whose cost
+	// isn't frozen yet, a PR the App hasn't seen (null fields), and
+	// prOutcomes without the open block.
+	withFinal := decode(t, `{
+		"period": "30d", "totals": {"usd": 30},
+		"byPR": [{"repoName": "acme/api", "prNumber": 42, "usd": 10, "sessions": 2, "state": "merged", "totalUsd": 12.5, "final": true},
+		         {"repoName": "acme/api", "prNumber": 43, "usd": 5, "sessions": 1, "state": "closed", "totalUsd": 6, "final": false},
+		         {"repoName": "acme/api", "prNumber": 45, "usd": 2, "sessions": 1, "state": null, "totalUsd": null, "final": false}],
+		"prOutcomes": {"connected": true, "merged": {"count": 1, "usd": 12.5, "costPerMergedPr": null},
+		               "unmerged": {"count": 1, "usd": 6}}
+	}`)
+	buf.Reset()
+	_ = writeTeamSpend(&buf, testOrgs[0], withFinal, "pr", 0)
+	got := buf.String()
+	for _, want := range []string{
+		"2 sessions · merged · final $12.50", "1 session · unmerged · $6.00", "Cost per merged PR  n/a",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "final $6.00") || strings.Contains(got, "Open PRs") {
+		t.Errorf("unexpected final or open line:\n%s", got)
+	}
+	if !strings.Contains(got, "$2.00   1 session\n") {
+		t.Errorf("unknown-state PR should show only sessions:\n%s", got)
+	}
+
+	// A PR with state but no totalUsd shows its state only.
+	if got := prOutcome(map[string]interface{}{"state": "open"}, "1 session"); got != "1 session · open" {
+		t.Errorf("state without total: %q", got)
 	}
 }
 
