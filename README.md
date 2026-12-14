@@ -196,6 +196,9 @@ promptconduit watch --lines 20   # backfill the last 20 entries before going liv
 
 # Team AI spend, savings, budgets and client tags (add --json for agents)
 promptconduit team [subcommand]
+
+# Local memory of decisions, facts and lessons (no network)
+promptconduit memory write|search|list|show|supersede|delete
 ```
 
 Every command has examples under `promptconduit <command> --help`.
@@ -306,6 +309,7 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 | `cost_history` | no | Daily cost on this machine |
 | `recent_sessions` | no | Recent sessions with their resume ids |
 | `setup_status` | no | What's installed, signed in, local or syncing |
+| `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |
 | `team_spend`, `team_savings`, `team_budgets`, `team_export_csv`, `team_list` | yes | Team spend by member, repo, client, model, PR and day, savings levers, budgets, CSV |
 | `team_set_budget`, `team_remove_budget`, `team_tag_repo`, `team_invite`, `team_create`, `team_join` | yes | Change team settings (marked as writes, so your agent asks first) |
 
@@ -315,6 +319,34 @@ prompts that show up as slash commands in Claude Code: `spend_review`,
 
 To register it with another MCP client, point it at `promptconduit mcp` (stdio).
 For Claude Code by hand: `claude mcp add --scope user promptconduit -- "$(which promptconduit)" mcp`.
+
+### Memory: decisions your agents remember
+
+A local store of short decisions, facts and lessons, so an agent can look up
+what you already settled instead of asking again. It is local-first: entries
+are Markdown files in `~/.promptconduit/memory/`, one per entry, and nothing
+is sent over the network. Search is keyword ranking (BM25), no embeddings.
+
+```bash
+promptconduit memory write --kind decision --scope acme-api "Merge your own PRs once CI is green."
+promptconduit memory search "who merges PRs"          # best match first; add --json for scripts
+promptconduit memory list --scope acme-api            # that project's entries plus portfolio-wide ones
+promptconduit memory supersede <id> "Merges need a second reviewer."   # old entry drops out of search
+promptconduit memory search --all "merge"             # include superseded entries
+promptconduit memory show <id>
+promptconduit memory delete <id>                      # erase the text, keep a tombstone
+```
+
+Each entry has an `id` (ULID), a `scope` (`portfolio` or a project name), a
+`kind` (`decision`, `fact` or `lesson`), a `date`, an `updated_at`, an optional
+`source` (URL or id), the ids it `supersedes`, and a `private` flag. Agents
+reach the same store through the MCP tools `memory_search` and
+`memory_write`, which return the same results as the CLI.
+
+To keep something out of memory for good (an address, a key prefix), list it
+in `~/.promptconduit/memory/.deny`, one pattern per line: plain text matches
+case-insensitively, a line starting with `re:` is a regular expression, and
+`#` starts a comment. `memory write` refuses any entry that matches.
 
 ### Tail outbound traffic
 

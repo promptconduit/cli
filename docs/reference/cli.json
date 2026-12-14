@@ -916,7 +916,7 @@
       "path": "promptconduit mcp",
       "usage": "promptconduit mcp [flags]",
       "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
-      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status) work on\nthe Free tier and read only files on this machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
       "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
       "flags": [
         {
@@ -958,6 +958,190 @@
       "path": "promptconduit mcp uninstall",
       "usage": "promptconduit mcp uninstall [tool...]",
       "short": "Remove the MCP server registration and don't re-add it after upgrades"
+    },
+    {
+      "path": "promptconduit memory",
+      "usage": "promptconduit memory",
+      "short": "Remember decisions, facts and lessons for your agents (local, no network)",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine. Search is keyword ranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp').",
+      "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...",
+      "subcommands": [
+        "delete",
+        "list",
+        "search",
+        "show",
+        "supersede",
+        "write"
+      ]
+    },
+    {
+      "path": "promptconduit memory delete",
+      "usage": "promptconduit memory delete <id> [flags]",
+      "short": "Forget an entry (its text is erased; a tombstone keeps the id)",
+      "long": "Erase an entry's text. A small tombstone file keeps the id so the deletion\ncan be carried to other copies of the store later. Prefer 'supersede' when a\ndecision changed; use 'delete' for entries that were wrong or should not\nhave been written.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory list",
+      "usage": "promptconduit memory list [flags]",
+      "short": "List entries, newest first",
+      "flags": [
+        {
+          "name": "all",
+          "type": "bool",
+          "usage": "Include superseded entries"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "usage": "Only this kind: decision, fact or lesson"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "usage": "Max entries (default 10 for search, all for list)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "Only this project's entries plus portfolio-wide ones"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory search",
+      "usage": "promptconduit memory search <query...> [flags]",
+      "short": "Find entries by keywords, best match first",
+      "flags": [
+        {
+          "name": "all",
+          "type": "bool",
+          "usage": "Include superseded entries"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "usage": "Only this kind: decision, fact or lesson"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "usage": "Max entries (default 10 for search, all for list)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "Only this project's entries plus portfolio-wide ones"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory show",
+      "usage": "promptconduit memory show <id> [flags]",
+      "short": "Show one entry in full",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory supersede",
+      "usage": "promptconduit memory supersede <old-id> <text...|-> [flags]",
+      "short": "Replace an entry with a new one; the old one drops out of search",
+      "long": "Write a new entry that replaces <old-id>. The new entry keeps the old one's\nscope and kind unless you pass --scope or --kind. The old entry stays on disk\n(search --all shows it) so the history of a decision is never lost.",
+      "flags": [
+        {
+          "name": "date",
+          "type": "string",
+          "usage": "When it was decided or learned, YYYY-MM-DD (default today)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "usage": "decision, fact (default) or lesson"
+        },
+        {
+          "name": "private",
+          "type": "bool",
+          "usage": "Mark the entry private (never synced or shared)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "\"portfolio\" (default) or a project name"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "usage": "Where it came from: a URL or an id"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory write",
+      "usage": "promptconduit memory write <text...|-> [flags]",
+      "short": "Remember one decision, fact or lesson ('-' reads the text from stdin)",
+      "flags": [
+        {
+          "name": "date",
+          "type": "string",
+          "usage": "When it was decided or learned, YYYY-MM-DD (default today)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "usage": "decision, fact (default) or lesson"
+        },
+        {
+          "name": "private",
+          "type": "bool",
+          "usage": "Mark the entry private (never synced or shared)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "\"portfolio\" (default) or a project name"
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "usage": "Where it came from: a URL or an id"
+        },
+        {
+          "name": "supersedes",
+          "type": "stringSlice",
+          "usage": "Ids of entries this one replaces"
+        }
+      ]
     },
     {
       "path": "promptconduit prune",

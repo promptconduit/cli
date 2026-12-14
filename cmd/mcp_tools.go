@@ -296,7 +296,7 @@ func mcpTools() []*mcp.Tool {
 			Annotations: teamWrite("Join a team", false, false),
 			Handler:     toolTeamJoin,
 		},
-	}, append(adminMCPTools(), skillsMCPTools()...)...)
+	}, append(append(adminMCPTools(), skillsMCPTools()...), memoryMCPTools()...)...)
 }
 
 // ---- local handlers ----

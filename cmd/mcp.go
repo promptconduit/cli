@@ -29,8 +29,9 @@ To manage the registration yourself:
   promptconduit mcp tools                 # list the tools agents see
   promptconduit mcp status [--json]       # where it is registered
 
-Local tools (session_cost, cost_history, recent_sessions, setup_status) work on
-the Free tier and read only files on this machine. team_* tools need
+Local tools (session_cost, cost_history, recent_sessions, setup_status,
+memory_search, memory_write) work on the Free tier and touch only files on
+this machine. team_* tools need
 'promptconduit login' and a team.
 
 Usage events (which agent app, which tool) are off unless you run
@@ -240,6 +241,7 @@ func buildMCPServer() *mcp.Server {
 const mcpInstructions = `PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.
 
 - Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).
+- memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).
 - team_* tools cover the paid team product. If one fails with "not signed in", tell the user to run ` + "`promptconduit login`" + `. If they aren't on a team, team_create starts one (free for up to 3 people).
 - If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.
 - All amounts are USD. Periods are 7d, 30d or 90d.

@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "server": "promptconduit mcp",
-  "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
+  "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
   "tools": [
     {
       "name": "cost_history",
@@ -21,6 +21,102 @@
             "type": "integer"
           }
         },
+        "type": "object"
+      }
+    },
+    {
+      "name": "memory_search",
+      "title": "Search memory",
+      "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. Local only, no account needed.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "include_superseded": {
+            "description": "Also return entries that a newer entry replaced (default false).",
+            "type": "boolean"
+          },
+          "kind": {
+            "description": "Only this kind.",
+            "enum": [
+              "decision",
+              "fact",
+              "lesson"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "description": "Max results (default 10).",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Keywords to look for. Empty lists the newest entries.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "A project name: returns that project's entries plus portfolio-wide ones. Omit for every scope.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "memory_write",
+      "title": "Remember something",
+      "description": "Save one decision, fact or lesson (one short paragraph) to the local memory so later sessions can find it with memory_search. When it replaces an older entry, pass that entry's id in supersedes so the old one stops showing up. Entries matching the user's deny list are refused. Local only, nothing is sent anywhere.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "date": {
+            "description": "When it was decided or learned, YYYY-MM-DD (default today).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is (default fact).",
+            "enum": [
+              "decision",
+              "fact",
+              "lesson"
+            ],
+            "type": "string"
+          },
+          "private": {
+            "description": "Mark the entry private (default false).",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "\"portfolio\" (default) for things that apply everywhere, or a project name.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it came from: a URL or an id.",
+            "type": "string"
+          },
+          "supersedes": {
+            "description": "Ids of entries this one replaces.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "The entry: one short, self-contained paragraph.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
         "type": "object"
       }
     },

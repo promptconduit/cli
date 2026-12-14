@@ -94,6 +94,7 @@ func init() {
 	rootCmd.AddCommand(graphCmd)
 	rootCmd.AddCommand(feedbackCmd)
 	rootCmd.AddCommand(pruneCmd)
+	rootCmd.AddCommand(memoryCmd)
 }
 
 var versionCmd = &cobra.Command{

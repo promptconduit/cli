@@ -46,6 +46,12 @@ func runCLI(t *testing.T, args ...string) (string, string, error) {
 // through cobra's package-level command tree.
 func resetFlags(c *cobra.Command) {
 	reset := func(f *pflag.Flag) {
+		// Set("[]") on a slice flag would store the literal "[]".
+		if sv, ok := f.Value.(pflag.SliceValue); ok && f.DefValue == "[]" {
+			_ = sv.Replace(nil)
+			f.Changed = false
+			return
+		}
 		_ = f.Value.Set(f.DefValue)
 		f.Changed = false
 	}
