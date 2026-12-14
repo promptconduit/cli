@@ -198,6 +198,14 @@ The product is meant to be usable without the dashboard. `promptconduit team`
 CSV, create/invite/join) with `--json` everywhere. `promptconduit mcp` serves
 the same data plus local cost/sessions as MCP tools and prompts over stdio.
 
+`promptconduit memory` (`cmd/memory.go`, store in `internal/memory/`) is a
+local memory of decisions, facts and lessons: one Markdown file per entry in
+`~/.promptconduit/memory/`, BM25 keyword search, no network. The MCP tools
+`memory_search` / `memory_write` call the same store functions. Entries are
+shaped for a later sync without migration: ULID ids, `updated_at` on every
+change, `supersedes` lists instead of edits, and tombstones (`deleted: true`)
+for deletes. `.deny` in that folder lists patterns `write` refuses.
+
 - `internal/mcp/` is a hand-rolled MCP server (JSON-RPC 2.0, newline-delimited;
   protocol 2025-06-18 with 2025-03-26 / 2024-11-05 fallback). The official Go
   SDK needs a newer Go than this module's 1.21.
