@@ -405,7 +405,7 @@ func toolCostHistory(_ context.Context, raw json.RawMessage) (interface{}, error
 	if a.Days < 1 || a.Days > 90 {
 		return nil, fmt.Errorf("days must be between 1 and 90")
 	}
-	days, err := loadCostHistory(a.Days)
+	days, err := loadCostHistory(a.Days, dayBucket)
 	if err != nil {
 		return nil, err
 	}

@@ -33,12 +33,41 @@ type costDay struct {
 	Unpriced       int            `json:"unpriced"`
 	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
 	Currency       string         `json:"currency"`
+	// Tool is set only by the --by tool breakdown (one row per day and tool).
+	Tool string `json:"tool,omitempty"`
+}
+
+// maxCostDays caps --days: the local log is trimmed to its retention window, so
+// a longer look-back is never complete anyway.
+const maxCostDays = 365
+
+// bucketFunc maps a request time and capture tool to its aggregation bucket: a
+// unique key plus the row template (Day/Tool) for a new bucket.
+type bucketFunc func(t time.Time, tool string) (string, costDay)
+
+func dayBucket(t time.Time, _ string) (string, costDay) {
+	day := t.Format("2006-01-02")
+	return day, costDay{Day: day}
+}
+
+func dayToolBucket(t time.Time, tool string) (string, costDay) {
+	if tool == "" {
+		tool = "unknown"
+	}
+	day := t.Format("2006-01-02")
+	return day + "\x00" + tool, costDay{Day: day, Tool: tool}
+}
+
+func hourBucket(t time.Time, _ string) (string, costDay) {
+	h := fmt.Sprintf("%02d", t.Hour())
+	return h, costDay{Day: h}
 }
 
 // historyEnvelope is the slice of a v2 envelope that cost history reads: the
 // `cost` enrichment's requests, the `subagent` enrichment's priced totals, plus
 // captured_at as a timestamp fallback.
 type historyEnvelope struct {
+	Tool        string `json:"tool"`
 	CapturedAt  string `json:"captured_at"`
 	Enrichments struct {
 		Cost *struct {
@@ -101,6 +130,12 @@ func requestTime(ts, capturedAt string) (time.Time, bool) {
 // length cap (raw tool payloads can be very large). Days are bucketed in loc.
 // days must be >= 1.
 func aggregateCostHistory(r io.Reader, now time.Time, days int, loc *time.Location) ([]costDay, error) {
+	return aggregateCostHistoryBy(r, now, days, loc, dayBucket)
+}
+
+// aggregateCostHistoryBy is aggregateCostHistory with a caller-chosen bucket.
+// Rows come back sorted by Day descending, then Tool ascending.
+func aggregateCostHistoryBy(r io.Reader, now time.Time, days int, loc *time.Location, bucket bucketFunc) ([]costDay, error) {
 	if days < 1 {
 		return nil, fmt.Errorf("days must be at least 1, got %d", days)
 	}
@@ -113,7 +148,7 @@ func aggregateCostHistory(r io.Reader, now time.Time, days int, loc *time.Locati
 	for {
 		line, readErr := br.ReadBytes('\n')
 		if len(line) > 0 && (bytes.Contains(line, costEnrichmentKey) || bytes.Contains(line, subagentEnrichmentKey)) {
-			aggregateLine(line, start, nowLocal, loc, seen, byDay)
+			aggregateLineBy(line, start, nowLocal, loc, seen, byDay, bucket)
 		}
 		if readErr == io.EOF {
 			break
@@ -127,33 +162,49 @@ func aggregateCostHistory(r io.Reader, now time.Time, days int, loc *time.Locati
 	for _, d := range byDay {
 		out = append(out, *d)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Day > out[j].Day })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Day != out[j].Day {
+			return out[i].Day > out[j].Day
+		}
+		return out[i].Tool < out[j].Tool
+	})
 	return out, nil
 }
 
 // aggregateLine adds one envelope's in-window, not-yet-seen requests (and its
 // subagent total, if any) to byDay.
 func aggregateLine(line []byte, start, nowLocal time.Time, loc *time.Location, seen map[string]bool, byDay map[string]*costDay) {
+	aggregateLineBy(line, start, nowLocal, loc, seen, byDay, dayBucket)
+}
+
+func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location, seen map[string]bool, byDay map[string]*costDay, bucket bucketFunc) {
 	var env historyEnvelope
 	if err := json.Unmarshal(line, &env); err != nil {
 		return
 	}
-	inWindow := func(ts string) (string, bool) {
+	type bkt struct {
+		key string
+		row costDay
+	}
+	inWindow := func(ts string) (bkt, bool) {
 		t, ok := requestTime(ts, env.CapturedAt)
 		if !ok {
-			return "", false
+			return bkt{}, false
 		}
 		t = t.In(loc)
 		if t.Before(start) || t.After(nowLocal) {
-			return "", false
+			return bkt{}, false
 		}
-		return t.Format("2006-01-02"), true
+		k, row := bucket(t, env.Tool)
+		return bkt{k, row}, true
 	}
-	dayFor := func(key string) *costDay {
-		d := byDay[key]
+	dayFor := func(b bkt) *costDay {
+		d := byDay[b.key]
 		if d == nil {
-			d = &costDay{Day: key, Currency: cost.Currency}
-			byDay[key] = d
+			row := b.row
+			row.Currency = cost.Currency
+			d = &row
+			byDay[b.key] = d
 		}
 		return d
 	}
@@ -278,7 +329,7 @@ func formatModelCounts(m map[string]int) string {
 
 // loadCostHistory aggregates the last n days of priced requests from the
 // local event log. A missing log is an empty history, not an error.
-func loadCostHistory(n int) ([]costDay, error) {
+func loadCostHistory(n int, bucket bucketFunc) ([]costDay, error) {
 	f, err := os.Open(eventlog.EventsJSONLPath())
 	if os.IsNotExist(err) {
 		return nil, nil
@@ -287,11 +338,42 @@ func loadCostHistory(n int) ([]costDay, error) {
 		return nil, fmt.Errorf("read event log: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	days, err := aggregateCostHistory(f, time.Now(), n, time.Local)
+	days, err := aggregateCostHistoryBy(f, time.Now(), n, time.Local, bucket)
 	if err != nil {
 		return nil, fmt.Errorf("read event log: %w", err)
 	}
 	return days, nil
+}
+
+// costHour is one local hour of day (0-23), summed over the whole window.
+type costHour struct {
+	Hour         int     `json:"hour"`
+	CostTotal    float64 `json:"cost_total"`
+	SubagentCost float64 `json:"subagent_cost"`
+	Requests     int     `json:"requests"`
+	Tokens       int64   `json:"tokens"`
+	Unpriced     int     `json:"unpriced"`
+	Currency     string  `json:"currency"`
+}
+
+// hourlyBuckets expands aggregated hour rows into all 24 hours, zero-filled.
+func hourlyBuckets(rows []costDay) []costHour {
+	out := make([]costHour, 24)
+	for h := range out {
+		out[h] = costHour{Hour: h, Currency: cost.Currency}
+	}
+	for _, r := range rows {
+		var h int
+		if _, err := fmt.Sscanf(r.Day, "%d", &h); err != nil || h < 0 || h > 23 {
+			continue
+		}
+		out[h].CostTotal = r.CostTotal
+		out[h].SubagentCost = r.SubagentCost
+		out[h].Requests = r.Requests
+		out[h].Tokens = r.Input + r.Output + r.CacheRead + r.CacheWrite
+		out[h].Unpriced = r.Unpriced
+	}
+	return out
 }
 
 func runCostHistory(cmd *cobra.Command, args []string) error {
@@ -299,10 +381,30 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if costDays < 1 {
 		return fmt.Errorf("--days must be at least 1, got %d", costDays)
 	}
+	if costDays > maxCostDays {
+		return fmt.Errorf("--days must be at most %d, got %d", maxCostDays, costDays)
+	}
+	if costBy != "" && costBy != "tool" {
+		return fmt.Errorf("--by must be \"tool\", got %q", costBy)
+	}
+	if costHourly && costBy != "" {
+		return fmt.Errorf("--hourly and --by cannot be combined")
+	}
 
-	days, err := loadCostHistory(costDays)
+	bucket := bucketFunc(dayBucket)
+	switch {
+	case costHourly:
+		bucket = hourBucket
+	case costBy == "tool":
+		bucket = dayToolBucket
+	}
+	days, err := loadCostHistory(costDays, bucket)
 	if err != nil {
 		return err
+	}
+
+	if costHourly {
+		return printHourly(cmd, hourlyBuckets(days))
 	}
 
 	if costJSON {
@@ -332,11 +434,22 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	_, _ = fmt.Fprintf(out, "%-12s %12s %10s %12s %12s %14s\n", "DAY", "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ")
+	byTool := costBy == "tool"
+	toolCol := func(d costDay) string {
+		if byTool {
+			return fmt.Sprintf(" %-12s", d.Tool)
+		}
+		return ""
+	}
+	hdrTool := ""
+	if byTool {
+		hdrTool = fmt.Sprintf(" %-12s", "TOOL")
+	}
+	_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ")
 	var total, subagent float64
 	unpriced := 0
 	for _, d := range days {
-		_, _ = fmt.Fprintf(out, "%-12s %12.4f %10d %12d %12d %14d\n", d.Day, d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead)
+		_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead)
 		total += d.CostTotal
 		subagent += d.SubagentCost
 		unpriced += d.Unpriced
@@ -350,5 +463,26 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 			unpriced, formatModelCounts(mergeModelCounts(days)))
 	}
 	maybeTeamNudge(out)
+	return nil
+}
+
+// printHourly renders the 24 local-hour buckets as JSON or a table.
+func printHourly(cmd *cobra.Command, hours []costHour) error {
+	out := cmd.OutOrStdout()
+	if costJSON {
+		data, err := json.Marshal(hours)
+		if err != nil {
+			return err
+		}
+		_, _ = fmt.Fprintln(out, string(data))
+		return nil
+	}
+	_, _ = fmt.Fprintf(out, "%-6s %12s %10s %14s\n", "HOUR", "COST (USD)", "REQUESTS", "TOKENS")
+	var total float64
+	for _, h := range hours {
+		_, _ = fmt.Fprintf(out, "%02d:00  %12.4f %10d %14d\n", h.Hour, h.CostTotal, h.Requests, h.Tokens)
+		total += h.CostTotal
+	}
+	_, _ = fmt.Fprintf(out, "%-6s %12.4f\n", "TOTAL", total)
 	return nil
 }
