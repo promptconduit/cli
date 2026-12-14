@@ -47,6 +47,10 @@ func intProp(desc string, min, max int) map[string]interface{} {
 	return map[string]interface{}{"type": "integer", "description": desc, "minimum": min, "maximum": max}
 }
 
+func numProp(desc string) map[string]interface{} {
+	return map[string]interface{}{"type": "number", "description": desc, "minimum": 0}
+}
+
 func boolProp(desc string) map[string]interface{} {
 	return map[string]interface{}{"type": "boolean", "description": desc}
 }
@@ -135,6 +139,21 @@ func mcpTools() []*mcp.Tool {
 			}),
 			Annotations: readOnly("Daily AI cost"),
 			Handler:     toolCostHistory,
+		},
+		{
+			Name:  "cost_blocks",
+			Title: "Plan limit forecast",
+			Description: "Subscription plan usage on this machine: the current 5-hour block and the week, with API-equivalent USD used, burn rate per hour, " +
+				"percent of the plan's limit and when it runs out at the current rate. Limits are estimates (vendors don't publish caps) and come from the saved plan " +
+				"(`promptconduit cost plan`) unless plan or block_usd/week_usd are passed. No account needed.",
+			InputSchema: objectSchema(schemaProps{
+				"plan":      strProp("Plan to forecast against (default: the saved plan).", "pro", "max5", "max20", "custom"),
+				"block_usd": numProp("5-hour limit in API-equivalent USD (overrides the plan)."),
+				"week_usd":  numProp("Weekly limit in API-equivalent USD (overrides the plan)."),
+				"tool":      strProp("Capture tool to count (default claude-code), or \"all\"."),
+			}),
+			Annotations: readOnly("Plan limit forecast"),
+			Handler:     toolCostBlocks,
 		},
 		{
 			Name:  "recent_sessions",
@@ -392,6 +411,38 @@ func withUnpriced(out map[string]interface{}, s cost.SessionSummary) map[string]
 		out["unpriced_note"] = "These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound."
 	}
 	return out
+}
+
+func toolCostBlocks(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	var a struct {
+		Plan     string  `json:"plan"`
+		BlockUSD float64 `json:"block_usd"`
+		WeekUSD  float64 `json:"week_usd"`
+		Tool     string  `json:"tool"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	if a.BlockUSD < 0 || a.WeekUSD < 0 {
+		return nil, fmt.Errorf("limits can't be negative")
+	}
+	cfg := readPlanConfig(planPath())
+	if a.Plan != "" {
+		if err := validatePlanName(a.Plan); err != nil {
+			return nil, err
+		}
+		cfg.Plan, cfg.BlockUSD, cfg.WeekUSD = a.Plan, 0, 0
+	}
+	if a.BlockUSD > 0 {
+		cfg.BlockUSD = a.BlockUSD
+	}
+	if a.WeekUSD > 0 {
+		cfg.WeekUSD = a.WeekUSD
+	}
+	if a.Tool == "" {
+		a.Tool = defaultBlocksTool
+	}
+	return loadBlocksReport(time.Now(), a.Tool, cfg)
 }
 
 func toolCostHistory(_ context.Context, raw json.RawMessage) (interface{}, error) {

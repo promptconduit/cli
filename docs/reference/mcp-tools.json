@@ -4,6 +4,45 @@
   "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
   "tools": [
     {
+      "name": "cost_blocks",
+      "title": "Plan limit forecast",
+      "description": "Subscription plan usage on this machine: the current 5-hour block and the week, with API-equivalent USD used, burn rate per hour, percent of the plan's limit and when it runs out at the current rate. Limits are estimates (vendors don't publish caps) and come from the saved plan (`promptconduit cost plan`) unless plan or block_usd/week_usd are passed. No account needed.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "block_usd": {
+            "description": "5-hour limit in API-equivalent USD (overrides the plan).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "plan": {
+            "description": "Plan to forecast against (default: the saved plan).",
+            "enum": [
+              "pro",
+              "max5",
+              "max20",
+              "custom"
+            ],
+            "type": "string"
+          },
+          "tool": {
+            "description": "Capture tool to count (default claude-code), or \"all\".",
+            "type": "string"
+          },
+          "week_usd": {
+            "description": "Weekly limit in API-equivalent USD (overrides the plan).",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "cost_history",
       "title": "Daily AI cost",
       "description": "Daily AI coding cost on this machine over recent days (USD, requests, tokens), from the local event log, subagent spend included. Requests on models missing from the rate table are counted in unpriced_models. No account needed.",

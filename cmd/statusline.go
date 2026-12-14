@@ -42,14 +42,16 @@ var statuslineCmd = &cobra.Command{
 	Short: "One-line AI cost for Claude Code's status bar: session, today, budget left",
 	Long: `Print one line for Claude Code's status bar:
 
-  $1.24 session · $18.90 today · $412 left of $2,000 team budget
+  $1.24 session · $18.90 today · $412 left of $2,000 team budget · block 62% · runs out ~16:40
 
 Claude Code runs it with a JSON payload on stdin (its statusLine command).
 The session figure is Claude Code's own session cost. Today's figure is every
 priced request on this machine since local midnight, from the local event log,
 across all sessions and tools. Budget left is the team's org-wide monthly
 budget, shown when you are signed in and the team has one; it is cached and
-refreshed in the background every 10 minutes.
+refreshed in the background every 10 minutes. The 5-hour block forecast
+appears once you save a plan with 'promptconduit cost plan' (see
+'promptconduit cost blocks'); its limits are estimates.
 
 Set it up once with 'promptconduit statusline install', which points
 "statusLine" in ~/.claude/settings.json at this command. It won't replace a
@@ -137,6 +139,10 @@ type statuslineFigures struct {
 	BudgetLeftUSD *float64 `json:"budget_left_usd,omitempty"`
 	BudgetUSD     *float64 `json:"budget_usd,omitempty"`
 	BudgetTeam    string   `json:"budget_team,omitempty"`
+	// Block is the 5-hour plan forecast ("block 62% · runs out ~16:40"),
+	// shown once a plan is saved with 'promptconduit cost plan'.
+	Block       string       `json:"block,omitempty"`
+	BlockWindow *usageWindow `json:"block_window,omitempty"`
 }
 
 func runStatusline(cmd *cobra.Command, args []string) error {
@@ -155,6 +161,12 @@ func runStatusline(cmd *cobra.Command, args []string) error {
 		fig.SessionUSD = &v
 	}
 	fig.TodayUSD, _ = todayCost(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), statuslineTodayFile), now, time.Local)
+
+	if pc := readPlanConfig(planPath()); pc.limits().BlockUSD > 0 {
+		if rep, err := loadBlocksReport(now, defaultBlocksTool, pc); err == nil && rep.Current != nil {
+			fig.Block, fig.BlockWindow = statuslineBlock(rep, now), rep.Current
+		}
+	}
 
 	cfg := client.LoadConfig()
 	if cfg.ShouldSend() {
@@ -190,6 +202,9 @@ func formatStatusline(f statuslineFigures) string {
 		} else {
 			parts = append(parts, fmt.Sprintf("%s left of %s budget", fmtUSD(*f.BudgetLeftUSD), fmtUSD(*f.BudgetUSD)))
 		}
+	}
+	if f.Block != "" {
+		parts = append(parts, f.Block)
 	}
 	return strings.Join(parts, " · ")
 }
