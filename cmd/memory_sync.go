@@ -53,14 +53,6 @@ func memorySyncClient() (*client.Client, *client.Config, error) {
 	return client.NewClient(cfg, Version), cfg, nil
 }
 
-func runMemorySync(st *memory.Store) (memory.SyncReport, error) {
-	c, cfg, err := memorySyncClient()
-	if err != nil {
-		return memory.SyncReport{}, err
-	}
-	return st.Sync(apiMemoryRemote{c}, cfg.APIURL)
-}
-
 var memorySyncCmd = &cobra.Command{
 	Use:   "sync [on|off|status]",
 	Short: "Copy memory to and from your PromptConduit account (off until you turn it on)",
@@ -77,7 +69,11 @@ Sync is off by default: nothing leaves this machine until you run
   promptconduit memory sync off      stop syncing (the cloud copy stays)
 
 When it is on, 'promptconduit sync' (and the automatic sync after a session)
-syncs memory too. The newest change to an entry wins. Entries marked private,
+syncs memory too.
+
+Team memory: if you are on a PromptConduit team, 'memory sync' (and the
+automatic sync) also pulls your team's approved entries, whether or not your
+own memory sync is on. That only downloads; nothing of yours is uploaded. The newest change to an entry wins. Entries marked private,
 entries matching ~/.promptconduit/memory/.deny, and anything that looks like
 a street address are never uploaded; the API refuses them as well.`,
 	Args:         cobra.MaximumNArgs(1),
@@ -106,25 +102,62 @@ a street address are never uploaded; the API refuses them as well.`,
 				return memorySyncStatus(w, st, "Memory sync is on, but it can't run yet: "+err.Error())
 			}
 		case "":
-			if !st.SyncEnabled() {
-				return errors.New("memory sync is off. Turn it on with: promptconduit memory sync on")
-			}
 		default:
 			return fmt.Errorf("unknown argument %q: use on, off or status", action)
 		}
-		rep, err := runMemorySync(st)
+		c, cfg, err := memorySyncClient()
 		if err != nil {
+			if !st.SyncEnabled() {
+				return errors.New("memory sync is off. Turn it on with: promptconduit memory sync on")
+			}
 			return err
 		}
+		personal := st.SyncEnabled()
+		var rep memory.SyncReport
+		if personal {
+			if rep, err = st.Sync(apiMemoryRemote{c}, cfg.APIURL); err != nil {
+				return err
+			}
+		}
+		// Team entries are pulled for every team you are on, whether or not
+		// your own memory syncs: nothing of yours is uploaded by this.
+		teams, terr := syncTeamMemory(st, c, cfg)
+		if terr != nil {
+			logger.Debug("team memory pull failed: %v", terr)
+		}
 		if memFlags.json {
-			return printMemoryJSON(w, rep)
+			out := map[string]interface{}{"personal_sync": personal, "teams": teams}
+			if personal {
+				out["pushed"], out["pulled"], out["refused"], out["cursor"], out["synced_at"] = rep.Pushed, rep.Pulled, rep.Refused, rep.Cursor, rep.SyncedAt
+			}
+			if terr != nil {
+				out["team_error"] = terr.Error()
+			}
+			return printMemoryJSON(w, out)
 		}
 		if action == "on" {
 			_, _ = fmt.Fprintln(w, "Memory sync is on.")
 		}
-		_, _ = fmt.Fprintf(w, "Pushed %d, pulled %d.\n", rep.Pushed, rep.Pulled)
-		for _, s := range rep.Refused {
-			_, _ = fmt.Fprintf(w, "Kept local: %s (%s)\n", s.ID, s.Reason)
+		if personal {
+			_, _ = fmt.Fprintf(w, "Pushed %d, pulled %d.\n", rep.Pushed, rep.Pulled)
+			for _, s := range rep.Refused {
+				_, _ = fmt.Fprintf(w, "Kept local: %s (%s)\n", s.ID, s.Reason)
+			}
+		} else {
+			_, _ = fmt.Fprintln(w, "Your own memory stays on this machine (turn on copying with: promptconduit memory sync on).")
+		}
+		for _, t := range teams {
+			if t.Removed > 0 {
+				_, _ = fmt.Fprintf(w, "Removed %d entries of teams you are no longer on.\n", t.Removed)
+				continue
+			}
+			_, _ = fmt.Fprintf(w, "Team %s: pulled %d.\n", t.Team, t.Pulled)
+			for _, s := range t.Refused {
+				_, _ = fmt.Fprintf(w, "  Skipped %s (%s)\n", s.ID, s.Reason)
+			}
+		}
+		if terr != nil {
+			_, _ = fmt.Fprintf(w, "Team memory wasn't pulled: %v\n", terr)
 		}
 		return nil
 	},
@@ -173,9 +206,6 @@ const memoryAutoSyncEvery = 5 * time.Minute
 // never fails the transcript sync; problems go to the debug log.
 func autoMemorySync(force bool) {
 	st := memoryStore()
-	if !st.SyncEnabled() {
-		return
-	}
 	c, cfg, err := memorySyncClient()
 	if err != nil {
 		logger.Debug("memory sync skipped: %v", err)
@@ -183,19 +213,31 @@ func autoMemorySync(force bool) {
 	}
 	if !force {
 		if s, err := st.LoadSyncState(); err == nil {
-			if rs := s.Remotes[cfg.APIURL]; rs != nil {
-				if t, err := time.Parse(time.RFC3339, rs.LastSync); err == nil && time.Since(t) < memoryAutoSyncEvery {
-					return
+			last := s.TeamsLastSync
+			if s.Enabled {
+				last = ""
+				if rs := s.Remotes[cfg.APIURL]; rs != nil {
+					last = rs.LastSync
 				}
+			}
+			if t, err := time.Parse(time.RFC3339, last); err == nil && time.Since(t) < memoryAutoSyncEvery {
+				return
 			}
 		}
 	}
-	rep, err := st.Sync(apiMemoryRemote{c}, cfg.APIURL)
-	if err != nil {
-		logger.Debug("memory sync failed: %v", err)
-		return
+	if st.SyncEnabled() {
+		rep, err := st.Sync(apiMemoryRemote{c}, cfg.APIURL)
+		if err != nil {
+			logger.Debug("memory sync failed: %v", err)
+		} else {
+			logger.Debug("memory sync: pushed %d, pulled %d, kept local %d", rep.Pushed, rep.Pulled, len(rep.Refused))
+		}
 	}
-	logger.Debug("memory sync: pushed %d, pulled %d, kept local %d", rep.Pushed, rep.Pulled, len(rep.Refused))
+	if teams, err := syncTeamMemory(st, c, cfg); err != nil {
+		logger.Debug("team memory pull failed: %v", err)
+	} else {
+		logger.Debug("team memory pull: %d teams changed", len(teams))
+	}
 }
 
 // cloudMemorySearch asks the cloud copy when sync is on. ok is false when

@@ -57,8 +57,12 @@ func TestMemorySyncOffByDefault(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Memory sync is off") {
 		t.Fatalf("status = %q, %v", out, err)
 	}
-	if _, err := memCLI(t, "memory", "sync"); err == nil || !strings.Contains(err.Error(), "memory sync on") {
-		t.Fatalf("sync while off: %v", err)
+	// With sync off, `memory sync` only pulls team memory: nothing is uploaded.
+	if out, err := memCLI(t, "memory", "sync"); err != nil || !strings.Contains(out, "stays on this machine") {
+		t.Fatalf("sync while off = %q, %v", out, err)
+	}
+	if len(*rows) != 0 {
+		t.Fatalf("uploaded while off: %v", *rows)
 	}
 	// The ride-along after `promptconduit sync` does nothing while off.
 	autoMemorySync(true)

@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -42,6 +43,13 @@ expression, and # starts a comment. 'write' refuses entries that match.
 'memory propose' drafts entries from your recent Claude Code sessions with
 your own AI; they wait in 'memory proposals' until you approve or reject them.
 
+Team memory is shared by everyone on a PromptConduit team. 'memory write
+--team' and 'memory promote <id>' propose an entry to the team; owners and
+admins review with 'memory proposals --team' and 'memory approve|reject
+<id> --team'. Approved entries arrive in your store on 'memory sync' (even
+with your own memory sync off), show up in search and in new sessions marked
+as team, and change only through the team. Private entries never go to a team.
+
 Agents reach the same store through the MCP tools memory_search,
 memory_write, memory_proposals, memory_approve and memory_reject
 ('promptconduit mcp'). New Claude Code sessions also start with
@@ -52,7 +60,9 @@ this project's top entries in their context ('memory context' shows them,
   promptconduit memory list --scope acme-api --json
   promptconduit memory supersede 01JF3Q... "Merges need a second reviewer from 2027-01-01."
   promptconduit memory show 01JF3Q...
-  promptconduit memory propose && promptconduit memory proposals`,
+  promptconduit memory propose && promptconduit memory proposals
+  promptconduit memory promote 01JF3Q...          # propose one of yours to your team
+  promptconduit memory proposals --team           # owners/admins: review team proposals`,
 }
 
 type memoryFlagSet struct {
@@ -95,6 +105,12 @@ var memoryWriteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		if teamMemFlags.team {
+			return writeTeamEntry(cmd, memory.Entry{
+				Scope: memFlags.scope, Kind: memFlags.kind, Source: memFlags.source, Date: memFlags.date,
+				Supersedes: memFlags.supersedes, Private: memFlags.private, Body: text,
+			})
+		}
 		st, done := writeStore()
 		defer done()
 		e, err := st.Write(memory.Entry{
@@ -136,6 +152,19 @@ scope and kind unless you pass --scope or --kind. The old entry stays on disk
 		}
 		if kind == "" {
 			kind = old.Kind
+		}
+		if teamMemFlags.team && !old.IsTeam() {
+			return fmt.Errorf("%s is your own entry; share the new text with: promptconduit memory write --team \"<text>\"", old.ID)
+		}
+		if old.IsTeam() {
+			// A team entry is replaced through the team: propose the new one.
+			if teamMemFlags.org == "" {
+				teamMemFlags.org = old.Team
+			}
+			return writeTeamEntry(cmd, memory.Entry{
+				Scope: scope, Kind: kind, Source: memFlags.source, Date: memFlags.date,
+				Supersedes: []string{old.ID}, Private: memFlags.private, Body: text,
+			})
 		}
 		e, err := st.Write(memory.Entry{
 			Scope: scope, Kind: kind, Source: memFlags.source, Date: memFlags.date,
@@ -238,7 +267,14 @@ have been written.`,
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if teamMemFlags.team {
+			return runTeamDelete(cmd, args[0], "")
+		}
 		e, err := memoryStore().Delete(args[0])
+		if errors.Is(err, memory.ErrTeamEntry) {
+			local, _ := memoryStore().Get(args[0])
+			return runTeamDelete(cmd, args[0], local.Team)
+		}
 		if err != nil {
 			return err
 		}
@@ -298,6 +334,9 @@ func printMemoryEntry(w io.Writer, e memory.Entry, verb string) error {
 	if e.Private {
 		_, _ = fmt.Fprintln(w, "private:     true")
 	}
+	if e.Team != "" {
+		_, _ = fmt.Fprintf(w, "team:        %s (approved by the team; changes go through the team)\n", e.Team)
+	}
 	if e.Deleted {
 		_, _ = fmt.Fprintln(w, "deleted:     true")
 		return nil
@@ -317,7 +356,11 @@ func printMemoryTable(w io.Writer, es []memory.Entry) error {
 		if e.SupersededBy != "" {
 			text = "(superseded) " + text
 		}
-		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", e.ID, e.Date, e.Scope, e.Kind, text)
+		kind := e.Kind
+		if e.IsTeam() {
+			kind = "team " + kind
+		}
+		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n", e.ID, e.Date, e.Scope, kind, text)
 	}
 	return tw.Flush()
 }
@@ -328,6 +371,10 @@ func init() {
 	addMemoryFilterFlags(memorySearchCmd)
 	memorySearchCmd.Flags().BoolVar(&memFlags.keyword, "keyword", false, "Rank by keywords only (BM25), without the embedding model")
 	addMemoryFilterFlags(memoryListCmd)
+	addTeamTargetFlags(memoryWriteCmd, true)
+	addTeamTargetFlags(memorySupersedeCmd, true)
+	memoryDeleteCmd.Flags().BoolVar(&teamMemFlags.team, "team", false, "Delete a team entry, or withdraw your own pending team proposal (a team entry in your store is deleted through the team without it)")
+	memoryDeleteCmd.Flags().StringVar(&teamMemFlags.org, "org", "", "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)")
 	memoryShowCmd.Flags().BoolVar(&memFlags.json, "json", false, "Output JSON")
 	memoryDeleteCmd.Flags().BoolVar(&memFlags.json, "json", false, "Output JSON")
 	memoryCmd.AddCommand(memoryWriteCmd, memorySearchCmd, memoryListCmd, memoryShowCmd, memorySupersedeCmd, memoryDeleteCmd)
