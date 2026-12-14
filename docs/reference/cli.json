@@ -39,6 +39,90 @@
   ],
   "commands": [
     {
+      "path": "promptconduit budget",
+      "usage": "promptconduit budget [flags]",
+      "short": "Spend caps that warn or stop the agent: per session, per day, and enforced team budgets",
+      "long": "Show this machine's spend caps and what they're at now.\n\nCaps are checked by the Claude Code hook before every prompt and tool call,\nfrom local figures only (no network):\n\n  - a soft cap warns the agent (and you) once spend reaches it;\n  - a hard cap (--hard) warns at 80% and blocks prompts and tool calls at\n    100%, with the reason and the override command.\n\nTeam budgets an owner marked \"enforce\" (promptconduit team budgets set\n--enforce) block the same way for everyone they cover. They're read from a\ncache refreshed in the background (at session start, and every 10 minutes\nwhile any are enforced); a cache over an hour old\nnever blocks, so an unreachable service can't strand you.\n\nBlocked mid-task? 'promptconduit budget allow' lets everything through for\nan hour (--for to change it).",
+      "example": "promptconduit budget\npromptconduit budget set --session 5 --day 40 --hard\npromptconduit budget allow --for 1h\npromptconduit budget clear",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output as JSON"
+        }
+      ],
+      "subcommands": [
+        "allow",
+        "clear",
+        "set"
+      ]
+    },
+    {
+      "path": "promptconduit budget allow",
+      "usage": "promptconduit budget allow [flags]",
+      "short": "Let prompts and tool calls through past any cap for a while (default 1h)",
+      "long": "Stop budget caps from blocking for a while (default one hour). Warnings\nstill show. --off ends the override now.",
+      "example": "promptconduit budget allow\npromptconduit budget allow --for 30m\npromptconduit budget allow --off",
+      "flags": [
+        {
+          "name": "for",
+          "type": "duration",
+          "default": "1h0m0s",
+          "usage": "How long to let everything through"
+        },
+        {
+          "name": "off",
+          "type": "bool",
+          "usage": "End the override now"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit budget clear",
+      "usage": "promptconduit budget clear [flags]",
+      "short": "Remove the local caps (--session or --day for just one)",
+      "flags": [
+        {
+          "name": "day",
+          "type": "bool",
+          "usage": "Remove only the daily cap"
+        },
+        {
+          "name": "session",
+          "type": "bool",
+          "usage": "Remove only the session cap"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit budget set",
+      "usage": "promptconduit budget set [flags]",
+      "short": "Set a per-session and/or per-day cap (USD); --hard blocks at the cap",
+      "example": "promptconduit budget set --day 40\npromptconduit budget set --session 5 --day 40 --hard\npromptconduit budget set --soft",
+      "flags": [
+        {
+          "name": "day",
+          "type": "float64",
+          "usage": "Cap per day on this machine in USD, since local midnight (0 removes it)"
+        },
+        {
+          "name": "hard",
+          "type": "bool",
+          "usage": "Block prompts and tool calls at the cap (warn at 80%)"
+        },
+        {
+          "name": "session",
+          "type": "float64",
+          "usage": "Cap per Claude Code session in USD (0 removes it)"
+        },
+        {
+          "name": "soft",
+          "type": "bool",
+          "usage": "Only warn at the cap (the default)"
+        }
+      ]
+    },
+    {
       "path": "promptconduit ci",
       "usage": "promptconduit ci",
       "short": "What your GitHub Actions minutes cost, and which agent sessions caused them",
@@ -2151,8 +2235,13 @@
       "path": "promptconduit team budgets set",
       "usage": "promptconduit team budgets set [flags]",
       "short": "Create or change a monthly budget (owners and admins)",
-      "long": "Create or change the monthly budget for the whole team, one repo, or one\nmember. Setting a budget for a scope that already has one changes its amount.\nMembers are matched by email. Alerts fire at 80% and 100%.\n\nExamples:\n  promptconduit team budgets set --org-wide --monthly 2000\n  promptconduit team budgets set --repo acme/api --monthly 500\n  promptconduit team budgets set --member dev@example.com --monthly 150",
+      "long": "Create or change the monthly budget for the whole team, one repo, or one\nmember. Setting a budget for a scope that already has one changes its amount.\n\nWith --enforce, the budget also stops agents: the Claude Code hook warns the\nagent at 80% and blocks prompts and tool calls at 100% for everyone it covers\n(the whole team, anyone working in the repo, or the member). The CLI checks a\ncached copy of the budget, refreshed in the background (at session start,\nand every 10 minutes while the team has enforced budgets), and\nnever blocks when the cache is over an hour old (platform unreachable). Anyone\nblocked can run 'promptconduit budget allow' to carry on for an hour.\n\nMembers are matched by email. Alerts fire at 80% and 100%.\n\nExamples:\n  promptconduit team budgets set --org-wide --monthly 2000\n  promptconduit team budgets set --repo acme/api --monthly 500\n  promptconduit team budgets set --member dev@example.com --monthly 150\n  promptconduit team budgets set --org-wide --monthly 2000 --enforce",
       "flags": [
+        {
+          "name": "enforce",
+          "type": "bool",
+          "usage": "Block agents at the cap (warn at 80%); --enforce=false turns it off. Omit to keep the current setting"
+        },
         {
           "name": "member",
           "type": "string",

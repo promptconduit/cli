@@ -29,6 +29,7 @@ var (
 	budgetRepo    string
 	budgetMember  string
 	budgetMonthly float64
+	budgetEnforce bool
 
 	tagClear bool
 
@@ -135,12 +136,22 @@ var teamBudgetsSetCmd = &cobra.Command{
 	Short: "Create or change a monthly budget (owners and admins)",
 	Long: `Create or change the monthly budget for the whole team, one repo, or one
 member. Setting a budget for a scope that already has one changes its amount.
+
+With --enforce, the budget also stops agents: the Claude Code hook warns the
+agent at 80% and blocks prompts and tool calls at 100% for everyone it covers
+(the whole team, anyone working in the repo, or the member). The CLI checks a
+cached copy of the budget, refreshed in the background (at session start,
+and every 10 minutes while the team has enforced budgets), and
+never blocks when the cache is over an hour old (platform unreachable). Anyone
+blocked can run 'promptconduit budget allow' to carry on for an hour.
+
 Members are matched by email. Alerts fire at 80% and 100%.
 
 Examples:
   promptconduit team budgets set --org-wide --monthly 2000
   promptconduit team budgets set --repo acme/api --monthly 500
-  promptconduit team budgets set --member dev@example.com --monthly 150`,
+  promptconduit team budgets set --member dev@example.com --monthly 150
+  promptconduit team budgets set --org-wide --monthly 2000 --enforce`,
 	Args: cobra.NoArgs,
 	RunE: runTeamBudgetsSet,
 }
@@ -181,6 +192,7 @@ func init() {
 	teamBudgetsSetCmd.Flags().StringVar(&budgetRepo, "repo", "", "Budget for one repo")
 	teamBudgetsSetCmd.Flags().StringVar(&budgetMember, "member", "", "Budget for one member (email)")
 	teamBudgetsSetCmd.Flags().Float64Var(&budgetMonthly, "monthly", 0, "Monthly budget in USD")
+	teamBudgetsSetCmd.Flags().BoolVar(&budgetEnforce, "enforce", false, "Block agents at the cap (warn at 80%); --enforce=false turns it off. Omit to keep the current setting")
 	_ = teamBudgetsSetCmd.MarkFlagRequired("monthly")
 
 	teamTagCmd.Flags().BoolVar(&tagClear, "clear", false, "Remove the repo's client tag")
@@ -760,13 +772,17 @@ func writeBudgets(out io.Writer, org teamOrgInfo, data map[string]interface{}) e
 		return nil
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	_, _ = fmt.Fprintln(w, "  SCOPE\tTARGET\tSPENT\tBUDGET\tUSED\tPROJECTED\tID")
+	_, _ = fmt.Fprintln(w, "  SCOPE\tTARGET\tSPENT\tBUDGET\tUSED\tPROJECTED\tAT CAP\tID")
 	for _, b := range budgets {
 		m, _ := b.(map[string]interface{})
-		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%.0f%%\t%s\t%s\n",
+		atCap := "alerts"
+		if enforce, _ := m["enforce"].(bool); enforce {
+			atCap = "blocks"
+		}
+		_, _ = fmt.Fprintf(w, "  %s\t%s\t%s\t%s\t%.0f%%\t%s\t%s\t%s\n",
 			jsonStr(m["scope"]), orUnknown(jsonStr(m["label"]), jsonStr(m["scopeValue"])),
 			fmtUSD(jsonNum(m["spendUsd"])), fmtUSD(jsonNum(m["monthlyUsd"])), jsonNum(m["pct"]),
-			fmtUSD(jsonNum(m["projectedUsd"])), jsonStr(m["id"]))
+			fmtUSD(jsonNum(m["projectedUsd"])), atCap, jsonStr(m["id"]))
 	}
 	return w.Flush()
 }
@@ -792,7 +808,11 @@ func runTeamBudgetsSet(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	}
-	resp := c.SetBudget(org.ID, scope, value, budgetMonthly)
+	var enforce *bool
+	if cmd.Flags().Changed("enforce") {
+		enforce = &budgetEnforce
+	}
+	resp := c.SetBudget(org.ID, scope, value, budgetMonthly, enforce)
 	if !resp.Success {
 		return teamAPIError("failed to set budget", resp)
 	}

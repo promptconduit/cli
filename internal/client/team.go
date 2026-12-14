@@ -75,13 +75,19 @@ func (c *Client) ListBudgets(orgID string) *APIResponse {
 }
 
 // SetBudget creates or updates the monthly budget for a scope (org, repo, member).
-// scopeValue is the repo name or member user id; empty for org.
-func (c *Client) SetBudget(orgID, scope, scopeValue string, monthlyUSD float64) *APIResponse {
-	return c.jsonRequest("POST", orgPath(orgID, "/budgets"), map[string]interface{}{
+// scopeValue is the repo name or member user id; empty for org. enforce,
+// when not nil, turns blocking on or off (the hook stops agents at the cap);
+// nil keeps the budget's current setting.
+func (c *Client) SetBudget(orgID, scope, scopeValue string, monthlyUSD float64, enforce *bool) *APIResponse {
+	body := map[string]interface{}{
 		"scope":      scope,
 		"scopeValue": scopeValue,
 		"monthlyUsd": monthlyUSD,
-	})
+	}
+	if enforce != nil {
+		body["enforce"] = *enforce
+	}
+	return c.jsonRequest("POST", orgPath(orgID, "/budgets"), body)
 }
 
 // DeleteBudget removes a budget by id.

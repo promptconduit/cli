@@ -231,12 +231,13 @@ func mcpTools() []*mcp.Tool {
 			Name:  "team_set_budget",
 			Title: "Set a team budget",
 			Description: "Create or change a monthly budget for the whole team, one repo, or one member (owners and admins). " +
-				"Setting a scope that already has a budget changes its amount.",
+				"Setting a scope that already has a budget changes its amount. With enforce=true the budget also blocks agents at the cap.",
 			InputSchema: objectSchema(schemaProps{
 				"org":         orgProp,
 				"scope":       strProp("What the budget covers.", "org", "repo", "member"),
 				"target":      strProp("Repo name (e.g. acme/api) for scope=repo, or member email for scope=member. Omit for scope=org."),
 				"monthly_usd": map[string]interface{}{"type": "number", "description": "Monthly budget in USD.", "exclusiveMinimum": 0},
+				"enforce": map[string]interface{}{"type": "boolean", "description": "Block agents at the cap (the hook warns at 80% and blocks prompts and tool calls at 100%; anyone can override for an hour with `promptconduit budget allow`). Omit to keep the current setting."},
 			}, "scope", "monthly_usd"),
 			Annotations: teamWrite("Set a team budget", false, true),
 			Handler:     toolTeamSetBudget,
@@ -681,6 +682,7 @@ func toolTeamSetBudget(_ context.Context, raw json.RawMessage) (interface{}, err
 		Scope      string  `json:"scope"`
 		Target     string  `json:"target"`
 		MonthlyUSD float64 `json:"monthly_usd"`
+		Enforce    *bool   `json:"enforce"`
 	}
 	if err := decodeArgs(raw, &a); err != nil {
 		return nil, err
@@ -698,7 +700,7 @@ func toolTeamSetBudget(_ context.Context, raw json.RawMessage) (interface{}, err
 				return nil, err
 			}
 		}
-		return teamData("failed to set budget", c.SetBudget(o.ID, scope, value, a.MonthlyUSD), o)
+		return teamData("failed to set budget", c.SetBudget(o.ID, scope, value, a.MonthlyUSD, a.Enforce), o)
 	})
 }
 

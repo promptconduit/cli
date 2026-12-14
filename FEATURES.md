@@ -52,8 +52,9 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 
 ## Budgets
 
-- **`promptconduit team budgets`** — monthly budgets with month-to-date, percent used and projected month-end spend.
-- **`promptconduit team budgets set`** — create or change a monthly budget for the whole team (`--org-wide`), one repo (`--repo`) or one member (`--member`); `--monthly` USD (owners and admins).
+- **`promptconduit budget`** — blocking spend caps for Claude Code on this machine: `budget set --session 5 --day 40 [--hard]`. The hook checks them before every prompt and tool call from local figures only (no network): a soft cap warns the agent and you; a hard cap warns at 80% and blocks the prompt or tool call at 100% with the reason and the override. Session caps hold across midnight; daily caps reset at local midnight. `budget allow [--for 1h]` lets everything through for a while (`--off` ends it); `budget clear` removes caps; `--json`.
+- **`promptconduit team budgets`** — monthly budgets with month-to-date, percent used, projected month-end spend and whether each blocks at the cap.
+- **`promptconduit team budgets set`** — create or change a monthly budget for the whole team (`--org-wide`), one repo (`--repo`) or one member (`--member`); `--monthly` USD; `--enforce` makes the hook block everyone it covers at the cap (warn at 80%), from a cached copy that never blocks when over an hour old (owners and admins).
 - **`promptconduit team budgets rm <budget-id>`** — removes a budget (owners and admins).
 - **`promptconduit team alerts`** — shows budget alert channels (email always; Slack optional).
 
@@ -137,7 +138,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`team_savings`** — where the team could spend less.
 - **`team_budgets`** — budgets with month-to-date and projected spend.
 - **`team_export_csv`** — team spend as CSV text.
-- **`team_set_budget`** — creates or changes a monthly budget.
+- **`team_set_budget`** — creates or changes a monthly budget; `enforce` makes it block agents at the cap.
 - **`team_remove_budget`** — deletes a budget.
 - **`team_tag_repo`** — attributes a repo's spend to a client.
 - **`team_invite`** — invites someone and returns the link.
