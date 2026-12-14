@@ -1,0 +1,193 @@
+# FEATURES
+
+Inventory of every user-facing capability of the `promptconduit` CLI, written from the code; a PR that adds or removes a user-facing capability updates this file.
+
+## Capture
+
+- **`promptconduit install claude-code`** — installs Claude Code hooks (`~/.claude/settings.json`) that capture prompts, tool calls, sessions, attachments and cost in real time.
+- **`promptconduit install cursor`** — installs Cursor hooks (`~/.cursor/hooks.json`) capturing prompts, shell, MCP, file edits, attachments and exact token usage.
+- **`promptconduit install gemini-cli`** — Gemini CLI hooks (`~/.gemini/settings.json`) (experimental: behind --experimental).
+- **`promptconduit install codex`** — OpenAI Codex CLI hooks (`~/.codex/hooks.json`) (experimental: behind --experimental).
+- **`promptconduit install copilot`** — GitHub Copilot CLI hooks (`~/.copilot/hooks/promptconduit.json`) (experimental: behind --experimental).
+- **`promptconduit install grok`** — Grok Build hooks (`~/.grok/hooks/promptconduit.json`) (experimental: behind --experimental).
+- **`promptconduit install [tool...] | all`** — interactive multi-select or several tools at once; `--no-mcp`, `--no-extension`, `--local-only`, `--experimental`.
+- **`promptconduit uninstall <tool>`** — removes PromptConduit hooks from a tool.
+- **Local event log** — every event is written as a v2 envelope to `~/.promptconduit/events.jsonl` before any send, with secret-looking values redacted.
+- **Enrichments** — each event carries slug-keyed context: `env`, `trace`, `vcs` (repo, branch, commit, PR), `prompt`, `cost`, `tools`, `turn`, `subagent`, `diff`, `permission`, `transcript`.
+- **Attachment capture** — extracts images, documents and text files referenced in prompts and uploads them with the event.
+- **Cloud forwarding** — with an API key, events are sent to `/v1/events/raw` in batches (spooled, flushed at turn/session end; `--batch-upload=false` sends one request per event).
+- **Auto-sync after a session** — on Claude Code / Cursor Stop or SessionEnd, the session transcript is uploaded in the background (debounced; cloud mode only).
+- **`promptconduit sync [claude-code|cursor]`** — manually uploads historical transcripts and Claude Code plan files (`~/.claude/plans/*.md`); `--dry-run`, `--force`, `--since`, `--limit`, `--file`.
+- **`promptconduit events`** — shows the local event log; `-n`, `--follow`, `--raw`, `--errors`, `--path`.
+- **`promptconduit events flush`** — sends waiting and failed events now; `--dry-run` only counts them.
+- **`promptconduit prune`** — trims local hook history older than the retention window (default 30 days; `--dry-run`); also runs automatically.
+- **`promptconduit collect`** — local OTLP/HTTP+JSON receiver (traces, logs), NDJSON store and read-only dashboard for agent traces (partial: OTLP JSON only, no protobuf).
+
+## Sessions
+
+- **`promptconduit sessions`** — lists recent resumable sessions from the local event log (worktree-aware directory, branch, session id); `--since`, `--all`, `--under`, `--json`.
+- **`promptconduit sessions resolve --pid <pid>`** — maps a terminal shell PID to its Claude Code session (JSON).
+- **`promptconduit resume [session-id]`** — reopens a Claude Code session in the directory it ran in (`claude --resume`); partial ids accepted; `--print`.
+- **`promptconduit debug trace <session_id>`** — prints the correlation trace tree (prompts, tools, subagents) for a session.
+
+## Cost
+
+- **`promptconduit cost`** / **`promptconduit cost session`** — current session's cost (total USD, tokens, per-model breakdown, cache savings), 100% local; `--cwd`, `--session`, `--from`, `--to`, `--json`.
+- **`promptconduit cost history`** — daily cost, requests and tokens over the last N days from the local log, subagent spend included; `--days`, `--json`.
+- **`promptconduit cost refresh-pricing`** — fetches the latest public model-price table and caches it locally (opt-in).
+- **`promptconduit cost refresh-card`** — downloads the PromptConduit rate card (also refreshed in the background daily).
+- **`promptconduit cost reprice`** — re-derives Cursor event cost that double-counted cached tokens, with a backup; `--dry-run`.
+- **Unpriced model flagging** — models missing from the rate table report exact tokens and are flagged unpriced instead of guessed.
+- **`promptconduit insights spend`** — your synced spend across all machines: total, change vs previous period, cache savings, models (needs login).
+
+## Insights
+
+- **`promptconduit insights`** — personal usage summary: sessions, activity trends, streaks; `--period`, `--repo`, `--format`/`--json` (needs login).
+- **`promptconduit insights tools`** — tool usage breakdown and success rates.
+- **`promptconduit insights errors`** — error patterns.
+- **`promptconduit insights sessions`** — recent sessions; `--limit`.
+- **`promptconduit insights trends`** — agent coaching trends (plan mode, subagents, interruptions, tool success, cache hit rate) and top suggestions.
+
+## Budgets
+
+- **`promptconduit team budgets`** — monthly budgets with month-to-date, percent used and projected month-end spend.
+- **`promptconduit team budgets set`** — create or change a monthly budget for the whole team (`--org-wide`), one repo (`--repo`) or one member (`--member`); `--monthly` USD (owners and admins).
+- **`promptconduit team budgets rm <budget-id>`** — removes a budget (owners and admins).
+- **`promptconduit team alerts`** — shows budget alert channels (email always; Slack optional).
+
+## Team
+
+- **`promptconduit team list`** — teams you belong to, with your role and plan.
+- **`promptconduit team create <name>`** — creates a team with you as owner; `--slug`, `--no-history` (by default adds your last 30 days of usage).
+- **`promptconduit team invite <email>`** — invites someone and returns the invite link; `--role member|admin|viewer` (owners and admins).
+- **`promptconduit team join <invite-link|token>`** — accepts an invite; `--share-history` adds your last 30 days.
+- **`promptconduit team spend`** — team spend totals and breakdowns by member, repo, client, model, branch, PR and day; `--by`, `--period`, `--limit`.
+- **`promptconduit team savings`** — cache savings earned, model-mix saving opportunity, runaway sessions.
+- **`promptconduit team export`** — team spend as CSV grouped by client, repo, member, pr or day; `--by`, `-o`.
+- **`promptconduit team tag <repo> [client]`** — attributes a repo's spend to a client; `--clear` (owners and admins).
+- **`promptconduit team members`** — lists members and roles.
+- **`promptconduit team members role <email> <owner|admin|member|viewer>`** — changes a member's role (owners and admins; only owners grant admin/owner).
+- **`promptconduit team members rm <email> --yes`** — removes a member (owners and admins).
+- **Team global flags** — every `team` command takes `--org` (id, slug or name; or `$PROMPTCONDUIT_ORG`) and `--json`.
+
+## Memory
+
+- **`promptconduit memory write <text...|->`** — saves a decision, fact or lesson locally; `--kind`, `--scope`, `--source`, `--date`, `--private`, `--supersedes`.
+- **`promptconduit memory search <query...>`** — keyword search, best match first; `--scope`, `--kind`, `--all`, `--limit`, `--json`.
+- **`promptconduit memory list`** — lists entries, newest first.
+- **`promptconduit memory show <id>`** — shows one entry in full.
+- **`promptconduit memory supersede <old-id> <text...|->`** — replaces an entry; the old one drops out of search.
+- **`promptconduit memory delete <id>`** — erases an entry's text, keeping a tombstone id.
+- **`promptconduit memory sync [on|off|status]`** — opt-in sync of memory to your account for other machines and cloud agents, with cloud semantic-search fallback; private entries, `.deny` matches and addresses are never uploaded.
+
+## Skills
+
+- **`promptconduit skills generate --local`** — detects skills from local Claude Code, Codex and Copilot transcripts using your own AI subscription, no account; `--tool`, `--repo`, `--force`, `--dry-run`.
+- **`promptconduit skills generate`** — runs skill detection on the platform over your synced transcripts.
+- **`promptconduit skills list`** — lists detected skills; `--filter new|ready|outdated|removed|all`, `--type`, `--approved`, `--repo`, `--limit`, `--format`.
+- **`promptconduit skills patterns`** — recurring prompt themes that skill detection is based on.
+- **`promptconduit skills approve|reject [name|uuid]`** — marks a skill approved (Ready) or rejected (Removed).
+- **`promptconduit skills install [name|uuid]`** — writes an approved skill to `.claude/skills/<name>/SKILL.md`; `--all`, `--scope project|global`, `--force`.
+- **`promptconduit skills install --org <team>`** — installs the team's merged skill bundle for this repo (`.claude/skills/INDEX.md` + per-skill files); `--repo`.
+- **`promptconduit skills uninstall [name]`** — removes installed skills; `--all`, `--force`.
+- **`promptconduit skills sync`** — installs approved skills to `~/.claude/commands/`; `--org` pulls the team bundle instead; `--dir`.
+- **`promptconduit skills retire|keep [name|uuid]`** — archives an outdated skill, or keeps it and hides its "may be outdated" flag for 30 days.
+- **`promptconduit skills delete [name|uuid]`** — soft-deletes a skill on the platform; `--yes`.
+- **`promptconduit skills impact`** — compares per-repo session cost before vs after the first approved skill.
+
+## Graph
+
+- **`promptconduit graph`** — serves a live local Session Graph in the browser (sessions, turns with tool activity and cost, nested subagents, worktree badges) from the local event log; `--addr`, `--backfill`, `--no-open`.
+
+## MCP tools
+
+- **`promptconduit mcp`** — stdio MCP server exposing cost, team, skills and memory tools; `--offline` never sends MCP usage events.
+- **`promptconduit mcp install|uninstall [tool...]`** — registers or removes the server with Claude Code, Cursor or Gemini CLI (auto-registered by `install`; re-added after upgrades unless uninstalled).
+- **`promptconduit mcp tools`** — lists the exposed tools.
+- **`promptconduit mcp status`** — shows where the server is registered; `--json`.
+- **`session_cost`** — newest session's cost so far in a workspace (local).
+- **`cost_history`** — daily cost on this machine over recent days (local).
+- **`recent_sessions`** — resumable sessions on this machine with directory, branch, last prompt (local).
+- **`setup_status`** — which tools have hooks and MCP installed, sign-in and sync state, missing-transcript warnings (local).
+- **`memory_search`** — searches local memory (cloud semantic fallback when sync is on).
+- **`memory_write`** — saves a decision, fact or lesson, optionally superseding older entries.
+- **`my_spend`** — your synced spend across machines.
+- **`my_insights`** — your synced usage summary: sessions, streaks, top tools, error patterns.
+- **`my_trends`** — your agent coaching trends and suggestions.
+- **`team_list`** — your teams with role and plan.
+- **`team_spend`** — team spend totals, cache savings and breakdowns.
+- **`team_ci`** — team GitHub Actions spend and CI waste for a period.
+- **`team_savings`** — where the team could spend less.
+- **`team_budgets`** — budgets with month-to-date and projected spend.
+- **`team_export_csv`** — team spend as CSV text.
+- **`team_set_budget`** — creates or changes a monthly budget.
+- **`team_remove_budget`** — deletes a budget.
+- **`team_tag_repo`** — attributes a repo's spend to a client.
+- **`team_invite`** — invites someone and returns the link.
+- **`team_create`** — creates a team.
+- **`team_join`** — accepts an invite link.
+- **`team_members`** — members with email, name, role and id.
+- **`team_set_member_role`** — changes a member's role.
+- **`team_remove_member`** — removes a member.
+- **`team_connect_slack`** — posts budget alerts to Slack via an incoming webhook.
+- **`team_disconnect_slack`** — stops Slack budget alerts.
+- **`team_billing`** — plan, seats, subscription status, trial end.
+- **`team_billing_checkout`** — returns a checkout URL for the Team or Growth plan.
+- **`team_billing_portal`** — returns a billing portal URL.
+- **`skills_list`** — detected skills with state and health.
+- **`skills_patterns`** — recurring prompt themes.
+- **`skills_impact`** — before/after cost of approved skills.
+- **`skills_generate`** — runs skill detection on synced transcripts.
+- **`skills_approve`** / **`skills_reject`** — approves or rejects a skill.
+- **`skills_retire`** / **`skills_keep`** — archives or keeps an outdated skill.
+- **`skills_install`** — installs an approved skill to `.claude/skills/<name>/SKILL.md`.
+- **`skills_delete`** — soft-deletes a skill.
+- **MCP prompts `spend_review`, `budget_check`, `session_cost`, `skills_review`** — slash-command prompts for a spend review, budget check, session cost and skills triage.
+
+## Editor
+
+- **Cost status-bar extension sideload** — `promptconduit install cursor` installs the bundled cost extension (live request/session cost in the status bar) into Cursor; skip with `--no-extension`.
+- **Extension auto-update** — after a CLI upgrade, an already-installed extension in Cursor or VS Code is updated to the bundled version and a reload prompt marker is written.
+- **Session auto-restore engine** — `sessions --json` / `resume` back the extension's reopening of interrupted Claude Code sessions.
+
+## CI
+
+- **`promptconduit ci audit [owner/repo]`** — local GitHub Actions cost and waste report (re-tests after merge, agent PR bursts, push storms, superseded runs, slow jobs) matched to agent sessions; `--since`, `--until`, `--days`, `--top`, `--no-sessions`, `-o`, `--json`.
+- **`promptconduit ci sync [owner/repo]`** — uploads Actions job metadata so CI spend shows next to token spend for the team; `--since`, `--until`, `--days`, `--json`.
+
+## Slack
+
+- **`promptconduit team alerts slack [incoming-webhook-url]`** — sends budget alerts (80% and 100%) to a Slack channel; `--disconnect --yes` stops it (owners and admins).
+
+## Billing
+
+- **`promptconduit team billing`** — team plan, seats and subscription status.
+- **`promptconduit team billing checkout --tier team|growth`** — starts a subscription; `--open` (owners and admins).
+- **`promptconduit team billing portal`** — opens the billing portal to change plan, update card or cancel; `--open` (owners and admins).
+
+## Setup & config
+
+- **`promptconduit init`** — interactive setup wizard; `--yes`, `--tools`, `--local-only`, `--api-key-stdin`, `--experimental`.
+- **`promptconduit login`** — browser sign-in that stores an API key; `--no-browser`, `--api-url`.
+- **`promptconduit status`** — installation and config status, exits 1 when no tool is hooked; `--json`.
+- **`promptconduit test`** — tests API connectivity.
+- **`promptconduit config show|path`** — shows the configuration or its file path.
+- **`promptconduit config set`** — sets `--api-key-stdin`, `--api-url`, `--debug-mode`, `--disable-auto-update`, `--disable-telemetry`, `--disable-event-log`, `--local-only`, `--event-log-retention-days`, `--batch-upload`.
+- **`promptconduit config env list|add|use|remove`** / **`config set-env <name>`** — manage multiple environments (local, dev, prod).
+- **`promptconduit upgrade`** — upgrades the binary in place from GitHub Releases; `--check`, `--force`.
+- **Background auto-update** — once-per-day release check that upgrades in the background (opt out via `--disable-auto-update` or `PROMPTCONDUIT_AUTO_UPDATE=0`).
+- **`promptconduit logs`** — views the CLI log; `--tail`, `--follow`, `--path`, `--clear`.
+- **`promptconduit watch`** — tails every outbound HTTP request the CLI makes; `--verbose`, `--lines`.
+- **`promptconduit feedback [message]`** — sends feedback to the team (anonymous unless signed in); `--category`.
+- **`promptconduit version`** — prints the version.
+- **Global flags** — `--no-input`, `--no-color`, `-q/--quiet`, `--debug`, `-v/--version` on every command.
+- **Tips** — an occasional one-line team tip under `cost` output (at most weekly; off with `PROMPTCONDUIT_NO_TIPS=1` or `--quiet`).
+
+## Privacy
+
+- **Local-only mode** — `--local-only` (or no API key) captures events locally and never sends them to the cloud.
+- **`promptconduit config set --disable-event-log`** — turns off the local event log (also `PROMPTCONDUIT_EVENT_LOG=0`).
+- **Secret redaction** — secret-looking values in captured events and credential headers in the outbound mirror are redacted before write.
+- **`promptconduit telemetry status|on|off|reset`** — shows or changes the anonymous daily usage ping and opt-in MCP usage events; `reset` rotates install ids.
+- **Ping opt-out** — `--disable-telemetry`, `DO_NOT_TRACK=1`, `PROMPTCONDUIT_TELEMETRY=0` or `CI` disable telemetry; nothing is sent before a one-time notice.
+- **API key on stdin** — `--api-key-stdin` on `init`, `config set` and `config env add` keeps keys out of shell history.
