@@ -155,7 +155,9 @@ change the proposal as it is saved.`,
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		e, p, err := memoryStore().ApproveProposal(args[0], memory.ApproveOptions{
+		st, done := writeStore()
+		defer done()
+		e, p, err := st.ApproveProposal(args[0], memory.ApproveOptions{
 			Body: approveFlags.text, Scope: approveFlags.scope, Kind: approveFlags.kind,
 			Private: approveFlags.private, AsNew: approveFlags.asNew,
 		})

@@ -963,12 +963,13 @@
       "path": "promptconduit memory",
       "usage": "promptconduit memory",
       "short": "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
-      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\n'memory propose' drafts entries from your recent Claude Code sessions with\nyour own AI; they wait in 'memory proposals' until you approve or reject them.\n\nAgents reach the same store through the MCP tools memory_search,\nmemory_write, memory_proposals, memory_approve and memory_reject\n('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Search merges keyword\nranking (BM25) with meaning from a small local embedding model, downloaded\nonce on first search ('memory embeddings' turns it off or pulls it now).\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\n'memory propose' drafts entries from your recent Claude Code sessions with\nyour own AI; they wait in 'memory proposals' until you approve or reject them.\n\nAgents reach the same store through the MCP tools memory_search,\nmemory_write, memory_proposals, memory_approve and memory_reject\n('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
       "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...\npromptconduit memory propose && promptconduit memory proposals",
       "subcommands": [
         "approve",
         "context",
         "delete",
+        "embeddings",
         "inject",
         "list",
         "proposals",
@@ -1023,9 +1024,14 @@
       "path": "promptconduit memory context",
       "usage": "promptconduit memory context [flags]",
       "short": "Print the memory block a new agent session in this project starts with",
-      "long": "Print the memory that the Claude Code SessionStart hook adds to a new\nsession's context: this project's entries first, then portfolio-wide ones;\ndecisions, then lessons, then facts; newest first.\n\nThe project is matched by scope against the git remote (\"owner/name\"), the\nrepo name and the main checkout's folder name, so 'memory write --scope api'\nreaches every session in that repo and its worktrees.\n\nTurn the injection off with 'promptconduit memory inject off'.",
+      "long": "Print the memory that the Claude Code SessionStart hook adds to a new\nsession's context: this project's entries first, then portfolio-wide ones.\nInside each group, entries that share words with the project (its name and\nthe start of its README) come first, then decisions, lessons and facts,\nnewest first. This ranking is keyword-only (no embedding model), so the hook\nstays fast.\n\nThe project is matched by scope against the git remote (\"owner/name\"), the\nrepo name and the main checkout's folder name, so 'memory write --scope api'\nreaches every session in that repo and its worktrees.\n\nTurn the injection off with 'promptconduit memory inject off'.",
       "example": "promptconduit memory context\npromptconduit memory context --dir ~/code/acme-api --json",
       "flags": [
+        {
+          "name": "about",
+          "type": "string",
+          "usage": "Rank by relevance to this text instead of the project's name and README"
+        },
         {
           "name": "dir",
           "type": "string",
@@ -1055,6 +1061,20 @@
       "usage": "promptconduit memory delete <id> [flags]",
       "short": "Forget an entry (its text is erased; a tombstone keeps the id)",
       "long": "Erase an entry's text. A small tombstone file keeps the id so the deletion\ncan be carried to other copies of the store later. Prefer 'supersede' when a\ndecision changed; use 'delete' for entries that were wrong or should not\nhave been written.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory embeddings",
+      "usage": "promptconduit memory embeddings [on|off|status|pull] [flags]",
+      "short": "Semantic memory search: turn it on or off, or download its model now",
+      "long": "Memory search ranks entries two ways and merges them: by keywords (BM25)\nand by meaning, with a small local embedding model (potion-base-8M, about\n30 MB, MIT licensed). The model is downloaded once, on the first\n'memory search', into ~/.promptconduit/models/, and checked against a pinned\nSHA-256. After that, search works fully offline. Nothing about your entries\nis sent anywhere: only the model file is downloaded.\n\n  on      use semantic search (the default)\n  off     keyword search only; the model is never downloaded\n  status  show whether it is on and whether the model is downloaded\n  pull    download the model now\n\nWithout the model (offline, or off), search falls back to keyword ranking.\n'memory search --keyword' forces keyword ranking for one search.",
+      "example": "promptconduit memory embeddings pull\npromptconduit memory embeddings status --json\npromptconduit memory embeddings off",
       "flags": [
         {
           "name": "json",
@@ -1182,7 +1202,8 @@
     {
       "path": "promptconduit memory search",
       "usage": "promptconduit memory search <query...> [flags]",
-      "short": "Find entries by keywords, best match first",
+      "short": "Find entries by keywords and meaning, best match first",
+      "long": "Rank entries against the query two ways and merge the rankings\n(reciprocal rank fusion): by keywords (BM25) and by meaning, with a small\nlocal embedding model, so \"who merges PRs\" finds \"Merge your own PRs once CI\nis green\" and also entries that say it in other words.\n\nThe model (about 30 MB) downloads on the first search and is cached in\n~/.promptconduit/models/; after that search works offline. Without it\n(offline, or 'memory embeddings off'), search ranks by keywords only.\n--keyword forces keyword ranking. JSON output says which ranking ran.",
       "flags": [
         {
           "name": "all",
@@ -1193,6 +1214,11 @@
           "name": "json",
           "type": "bool",
           "usage": "Output JSON"
+        },
+        {
+          "name": "keyword",
+          "type": "bool",
+          "usage": "Rank by keywords only (BM25), without the embedding model"
         },
         {
           "name": "kind",

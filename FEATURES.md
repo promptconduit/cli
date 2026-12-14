@@ -77,7 +77,8 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 ## Memory
 
 - **`promptconduit memory write <text...|->`** — saves a decision, fact or lesson locally; `--kind`, `--scope`, `--source`, `--date`, `--private`, `--supersedes`.
-- **`promptconduit memory search <query...>`** — keyword search, best match first; `--scope`, `--kind`, `--all`, `--limit`, `--json`.
+- **`promptconduit memory search <query...>`** — hybrid search, best match first: keywords (BM25) merged by reciprocal rank fusion with meaning from a local embedding model (potion-base-8M, ~30 MB, downloaded once on first search, SHA-256 pinned, then fully offline), so a question finds entries worded differently; vectors cached per entry; falls back to keywords when the model is missing; `--keyword`, `--scope`, `--kind`, `--all`, `--limit`, `--json` (says which ranking ran).
+- **`promptconduit memory embeddings [on|off|status|pull]`** — turns semantic memory search on (default) or off, or downloads its model now.
 - **`promptconduit memory list`** — lists entries, newest first.
 - **`promptconduit memory show <id>`** — shows one entry in full.
 - **`promptconduit memory supersede <old-id> <text...|->`** — replaces an entry; the old one drops out of search.
@@ -86,8 +87,8 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit memory proposals`** — lists drafts waiting for approval (nothing is remembered until approved); `--status pending|approved|rejected|all`, `--json`.
 - **`promptconduit memory approve <id>`** — saves a proposal as an entry with its session as `source`, superseding the entries it restates; `--new`, `--text`, `--scope`, `--kind`, `--private`.
 - **`promptconduit memory reject <id>`** — drops a proposal; the same idea is not proposed again.
-- **Memory at session start** — the Claude Code SessionStart hook adds this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; decisions, lessons, facts; capped size) to each new session's context; local only.
-- **`promptconduit memory context`** — prints the block a new session in this project starts with; `--dir`, `--limit`, `--max-chars`, `--json`.
+- **Memory at session start** — the Claude Code SessionStart hook adds this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; entries relevant to the repo's name and README first, then decisions, lessons, facts; capped size; keyword relevance only, so the hook stays fast) to each new session's context; local only.
+- **`promptconduit memory context`** — prints the block a new session in this project starts with; `--dir`, `--about`, `--limit`, `--max-chars`, `--json`.
 - **`promptconduit memory inject [on|off|status]`** — turns session-start memory on (default) or off.
 - **`promptconduit memory sync [on|off|status]`** — opt-in sync of memory to your account for other machines and cloud agents, with cloud semantic-search fallback; private entries, `.deny` matches and addresses are never uploaded.
 
@@ -120,7 +121,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`cost_history`** — daily cost on this machine over recent days (local).
 - **`recent_sessions`** — resumable sessions on this machine with directory, branch, last prompt (local).
 - **`setup_status`** — which tools have hooks and MCP installed, sign-in and sync state, missing-transcript warnings (local).
-- **`memory_search`** — searches local memory (cloud semantic fallback when sync is on).
+- **`memory_search`** — hybrid (keyword + local embeddings) search of local memory, `keyword` for BM25 only; the model downloads in the background on first use; cloud semantic fallback when sync is on.
 - **`memory_write`** — saves a decision, fact or lesson, optionally superseding older entries.
 - **`memory_proposals` / `memory_approve` / `memory_reject`** — review memory entries drafted from sessions by `memory propose`; approve (optionally edited, superseding what it restates) or reject.
 - **`my_spend`** — your synced spend across machines.

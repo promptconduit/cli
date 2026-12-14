@@ -27,8 +27,9 @@ scoped to "portfolio" (applies everywhere) or to one project.
 
 Entries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing
 leaves this machine unless you turn on 'promptconduit memory sync', which keeps
-a copy in your PromptConduit account (off by default). Local search is keyword
-ranking (BM25), no embeddings.
+a copy in your PromptConduit account (off by default). Search merges keyword
+ranking (BM25) with meaning from a small local embedding model, downloaded
+once on first search ('memory embeddings' turns it off or pulls it now).
 
 When a decision changes, write the new one with 'supersede': the old entry
 drops out of search (see it again with --all).
@@ -58,6 +59,7 @@ type memoryFlagSet struct {
 	scope, kind, source, date string
 	supersedes                []string
 	private, all, json        bool
+	keyword                   bool
 	limit                     int
 }
 
@@ -93,7 +95,9 @@ var memoryWriteCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		e, err := memoryStore().Write(memory.Entry{
+		st, done := writeStore()
+		defer done()
+		e, err := st.Write(memory.Entry{
 			Scope: memFlags.scope, Kind: memFlags.kind, Source: memFlags.source, Date: memFlags.date,
 			Supersedes: memFlags.supersedes, Private: memFlags.private, Body: text,
 		})
@@ -113,7 +117,8 @@ scope and kind unless you pass --scope or --kind. The old entry stays on disk
 	Args:         cobra.MinimumNArgs(2),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		st := memoryStore()
+		st, done := writeStore()
+		defer done()
 		old, err := st.Get(args[0])
 		if err != nil {
 			return err
@@ -144,8 +149,17 @@ scope and kind unless you pass --scope or --kind. The old entry stays on disk
 }
 
 var memorySearchCmd = &cobra.Command{
-	Use:          "search <query...>",
-	Short:        "Find entries by keywords, best match first",
+	Use:   "search <query...>",
+	Short: "Find entries by keywords and meaning, best match first",
+	Long: `Rank entries against the query two ways and merge the rankings
+(reciprocal rank fusion): by keywords (BM25) and by meaning, with a small
+local embedding model, so "who merges PRs" finds "Merge your own PRs once CI
+is green" and also entries that say it in other words.
+
+The model (about 30 MB) downloads on the first search and is cached in
+~/.promptconduit/models/; after that search works offline. Without it
+(offline, or 'memory embeddings off'), search ranks by keywords only.
+--keyword forces keyword ranking. JSON output says which ranking ran.`,
 	Args:         cobra.MinimumNArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -153,12 +167,16 @@ var memorySearchCmd = &cobra.Command{
 		if limit == 0 {
 			limit = 10
 		}
-		hits, err := memoryStore().Search(strings.Join(args, " "), memoryFilter(limit))
+		f := memoryFilter(limit)
+		f.Keyword = memFlags.keyword
+		st, done := searchStore(cmd.Context(), !f.Keyword, cmd.ErrOrStderr())
+		defer done()
+		hits, ranking, err := st.SearchRanked(strings.Join(args, " "), f)
 		if err != nil {
 			return err
 		}
 		if memFlags.json {
-			return printMemoryJSON(cmd.OutOrStdout(), map[string]interface{}{"query": strings.Join(args, " "), "results": nonNilHits(hits)})
+			return printMemoryJSON(cmd.OutOrStdout(), map[string]interface{}{"query": strings.Join(args, " "), "ranking": ranking, "results": nonNilHits(hits)})
 		}
 		if len(hits) == 0 {
 			cmd.Println("No matching memory entries.")
@@ -308,6 +326,7 @@ func init() {
 	addMemoryWriteFlags(memoryWriteCmd, true)
 	addMemoryWriteFlags(memorySupersedeCmd, false)
 	addMemoryFilterFlags(memorySearchCmd)
+	memorySearchCmd.Flags().BoolVar(&memFlags.keyword, "keyword", false, "Rank by keywords only (BM25), without the embedding model")
 	addMemoryFilterFlags(memoryListCmd)
 	memoryShowCmd.Flags().BoolVar(&memFlags.json, "json", false, "Output JSON")
 	memoryDeleteCmd.Flags().BoolVar(&memFlags.json, "json", false, "Output JSON")

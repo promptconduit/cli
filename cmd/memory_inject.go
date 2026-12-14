@@ -16,6 +16,13 @@ import (
 // main checkout's folder name (so a linked worktree maps to its repo). Outside
 // a git repo it is the folder name. Values are lower-cased and deduplicated.
 func projectScopes(dir string) []string {
+	scopes, _ := projectScopesAndRoot(dir)
+	return scopes
+}
+
+// projectScopesAndRoot is projectScopes plus the repo's top folder (dir
+// itself outside git), from one look at git.
+func projectScopesAndRoot(dir string) ([]string, string) {
 	var out []string
 	seen := map[string]bool{}
 	add := func(s string) {
@@ -27,12 +34,12 @@ func projectScopes(dir string) []string {
 		out = append(out, s)
 	}
 	if dir == "" {
-		return nil
+		return nil, ""
 	}
 	gc := git.ExtractContext(dir)
 	if gc == nil {
 		add(filepath.Base(dir))
-		return out
+		return out, dir
 	}
 	add(remoteSlug(gc.RemoteURL))
 	add(gc.RepoName)
@@ -40,7 +47,11 @@ func projectScopes(dir string) []string {
 		add(filepath.Base(filepath.Dir(gc.CommonDir)))
 	}
 	add(filepath.Base(gc.RepoPath))
-	return out
+	root := gc.RepoPath
+	if root == "" {
+		root = dir
+	}
+	return out, root
 }
 
 // remoteSlug turns a git remote URL into "owner/name" ("" when it can't).
@@ -74,7 +85,8 @@ func sessionMemoryContext(dir string) string {
 	if !st.InjectEnabled() {
 		return ""
 	}
-	entries, err := st.Top(projectScopes(dir), memory.DefaultInjectLimit)
+	scopes, root := projectScopesAndRoot(dir)
+	entries, err := st.TopRelevant(scopes, repoAbout(root, scopes), memory.DefaultInjectLimit)
 	if err != nil {
 		return ""
 	}
@@ -84,6 +96,7 @@ func sessionMemoryContext(dir string) string {
 
 var memCtxFlags struct {
 	dir   string
+	about string
 	limit int
 	chars int
 	json  bool
@@ -93,8 +106,11 @@ var memoryContextCmd = &cobra.Command{
 	Use:   "context",
 	Short: "Print the memory block a new agent session in this project starts with",
 	Long: `Print the memory that the Claude Code SessionStart hook adds to a new
-session's context: this project's entries first, then portfolio-wide ones;
-decisions, then lessons, then facts; newest first.
+session's context: this project's entries first, then portfolio-wide ones.
+Inside each group, entries that share words with the project (its name and
+the start of its README) come first, then decisions, lessons and facts,
+newest first. This ranking is keyword-only (no embedding model), so the hook
+stays fast.
 
 The project is matched by scope against the git remote ("owner/name"), the
 repo name and the main checkout's folder name, so 'memory write --scope api'
@@ -109,8 +125,12 @@ Turn the injection off with 'promptconduit memory inject off'.`,
 		if dir == "" {
 			dir, _ = os.Getwd()
 		}
-		scopes := projectScopes(dir)
-		entries, err := memoryStore().Top(scopes, memCtxFlags.limit)
+		scopes, root := projectScopesAndRoot(dir)
+		about := memCtxFlags.about
+		if about == "" {
+			about = repoAbout(root, scopes)
+		}
+		entries, err := memoryStore().TopRelevant(scopes, about, memCtxFlags.limit)
 		if err != nil {
 			return err
 		}
@@ -180,6 +200,7 @@ the local agent's context.`,
 
 func init() {
 	memoryContextCmd.Flags().StringVar(&memCtxFlags.dir, "dir", "", "Project directory (default: current directory)")
+	memoryContextCmd.Flags().StringVar(&memCtxFlags.about, "about", "", "Rank by relevance to this text instead of the project's name and README")
 	memoryContextCmd.Flags().IntVar(&memCtxFlags.limit, "limit", memory.DefaultInjectLimit, "Max entries")
 	memoryContextCmd.Flags().IntVar(&memCtxFlags.chars, "max-chars", memory.DefaultInjectChars, "Max size of the block in characters (0 = no cap)")
 	memoryContextCmd.Flags().BoolVar(&memCtxFlags.json, "json", false, "Output JSON")

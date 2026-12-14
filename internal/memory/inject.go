@@ -59,6 +59,15 @@ func kindRank(k string) int {
 // lessons, facts; newest first inside a kind. Scopes are matched
 // case-insensitively; an empty list means portfolio only.
 func (s *Store) Top(scopes []string, limit int) ([]Entry, error) {
+	return s.TopRelevant(scopes, "", limit)
+}
+
+// TopRelevant is Top ranked also by relevance to the project: inside each
+// group, entries that share words with about (keyword ranking, BM25) come
+// before those that don't, then by kind, relevance and date. It never loads
+// an embedding model, so the SessionStart hook stays as fast as before.
+// An empty about is Top.
+func (s *Store) TopRelevant(scopes []string, about string, limit int) ([]Entry, error) {
 	live, err := s.List(Filter{})
 	if err != nil {
 		return nil, err
@@ -75,13 +84,26 @@ func (s *Store) Top(scopes []string, limit int) ([]Entry, error) {
 			out = append(out, e)
 		}
 	}
+	score := map[string]float64{}
+	if q := tokenize(about); len(q) > 0 {
+		for _, h := range bm25(q, out) {
+			score[h.ID] = h.Score
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool {
 		pi, pj := out[i].Scope == ScopePortfolio, out[j].Scope == ScopePortfolio
 		if pi != pj {
 			return !pi
 		}
+		si, sj := score[out[i].ID], score[out[j].ID]
+		if (si > 0) != (sj > 0) {
+			return si > 0
+		}
 		if ri, rj := kindRank(out[i].Kind), kindRank(out[j].Kind); ri != rj {
 			return ri < rj
+		}
+		if si != sj {
+			return si > sj
 		}
 		if out[i].Date != out[j].Date {
 			return out[i].Date > out[j].Date
