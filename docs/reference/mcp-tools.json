@@ -715,6 +715,34 @@
       }
     },
     {
+      "name": "team_billing_sources",
+      "title": "Team vendor bills vs estimates",
+      "description": "Real vendor bills imported for the team (Anthropic Admin API today): which sources are connected (last 4 characters of the key only), when each last imported, and billed vs estimated USD per vendor for the period with variancePct. An owner connects a key with `promptconduit team billing-sources anthropic -` or on the team page; never ask the user to paste a key into the chat.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "period": {
+            "description": "Time window (default 30d).",
+            "enum": [
+              "7d",
+              "30d",
+              "90d"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "team_budgets",
       "title": "Team budgets",
       "description": "Monthly AI budgets (whole team, per repo, per member) with month-to-date spend, percent used and projected month-end spend. Alerts fire at 80% and 100%.",
@@ -809,6 +837,40 @@
         },
         "required": [
           "name"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_disconnect_billing_source",
+      "title": "Disconnect a vendor bill import",
+      "description": "Remove a team's vendor admin key and the bills imported with it (owners). Only call this after the user has explicitly agreed, and pass confirm: true.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm": {
+            "description": "Must be true. Confirms this destructive change, after the user has agreed to it.",
+            "type": "boolean"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "vendor": {
+            "description": "Vendor to disconnect.",
+            "enum": [
+              "anthropic"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "vendor",
+          "confirm"
         ],
         "type": "object"
       }
@@ -1138,7 +1200,7 @@
     {
       "name": "team_spend",
       "title": "Team AI spend",
-      "description": "Team AI coding spend for a period: totals, cache savings and breakdowns by member, repo, client, model, branch, pull request and day. usd is token spend; ciUsd is GitHub Actions (CI) spend on the same row. With the PromptConduit GitHub App installed, pull request rows also have state (open, merged, closed) and totalUsd (lifetime cost, final once closed), and prOutcomes gives cost per merged PR and spend on PRs closed without merging. Pass breakdown to get just one list. Lists are sorted by spend (days newest first) and capped at limit.",
+      "description": "Team AI coding spend for a period: totals, cache savings and breakdowns by member, repo, client, model, branch, pull request and day. usd is token spend; ciUsd is GitHub Actions (CI) spend on the same row. With the PromptConduit GitHub App installed, pull request rows also have state (open, merged, closed) and totalUsd (lifetime cost, final once closed), and prOutcomes gives cost per merged PR and spend on PRs closed without merging. When the team connected a vendor bill (team_billing_sources), billed lists each vendor's real bill next to the estimate for its models, with variancePct. Pass breakdown to get just one list. Lists are sorted by spend (days newest first) and capped at limit.",
       "read_only": true,
       "destructive": false,
       "idempotent": true,

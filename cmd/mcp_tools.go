@@ -174,6 +174,7 @@ func mcpTools() []*mcp.Tool {
 				"usd is token spend; ciUsd is GitHub Actions (CI) spend on the same row. " +
 				"With the PromptConduit GitHub App installed, pull request rows also have state (open, merged, closed) and totalUsd (lifetime cost, final once closed), " +
 				"and prOutcomes gives cost per merged PR and spend on PRs closed without merging. " +
+				"When the team connected a vendor bill (team_billing_sources), billed lists each vendor's real bill next to the estimate for its models, with variancePct. " +
 				"Pass breakdown to get just one list. Lists are sorted by spend (days newest first) and capped at limit.",
 			InputSchema: objectSchema(schemaProps{
 				"org":       orgProp,
@@ -296,7 +297,7 @@ func mcpTools() []*mcp.Tool {
 			Annotations: teamWrite("Join a team", false, false),
 			Handler:     toolTeamJoin,
 		},
-	}, append(append(adminMCPTools(), skillsMCPTools()...), memoryMCPTools()...)...)
+	}, append(append(append(adminMCPTools(), skillsMCPTools()...), memoryMCPTools()...), billingSourceMCPTools()...)...)
 }
 
 // ---- local handlers ----

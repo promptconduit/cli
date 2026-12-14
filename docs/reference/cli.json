@@ -1761,6 +1761,7 @@
       "subcommands": [
         "alerts",
         "billing",
+        "billing-sources",
         "budgets",
         "create",
         "export",
@@ -1897,6 +1898,73 @@
           "name": "org",
           "type": "string",
           "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit team billing-sources",
+      "usage": "promptconduit team billing-sources",
+      "short": "Real vendor bills next to estimates (billed vs estimated, variance)",
+      "long": "Show the vendor bills imported for the team and how they compare with\nPromptConduit's estimate for the same models over the period.\n\nTeam owners connect an Anthropic Admin API key (sk-ant-admin…). It's checked,\nstored encrypted, and used only to read the organization's cost report once a\nday; the last 90 days are imported on connect. Pass - to read the key from\nstdin and keep it out of your shell history.\n\nExamples:\n  promptconduit team billing-sources\n  promptconduit team billing-sources --period 90d --json\n  pbpaste | promptconduit team billing-sources anthropic -\n  promptconduit team billing-sources anthropic --disconnect --yes",
+      "flags": [
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "30d",
+          "usage": "Time period (7d, 30d, 90d)"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        }
+      ],
+      "subcommands": [
+        "anthropic"
+      ]
+    },
+    {
+      "path": "promptconduit team billing-sources anthropic",
+      "usage": "promptconduit team billing-sources anthropic [admin-key|-] [flags]",
+      "short": "Connect an Anthropic Admin API key, or remove it with --disconnect (owners)",
+      "long": "Connect an Anthropic Admin API key so the team's real Anthropic bill shows\nnext to the estimate. The key is test-read first, so a wrong key fails now.\nPass - to read the key from stdin. --disconnect --yes removes the key and the\nbills imported with it.",
+      "flags": [
+        {
+          "name": "disconnect",
+          "type": "bool",
+          "usage": "Remove the key and its imported bills"
+        },
+        {
+          "name": "yes",
+          "type": "bool",
+          "usage": "Confirm --disconnect"
+        }
+      ],
+      "inherited_flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
+          "name": "period",
+          "shorthand": "p",
+          "type": "string",
+          "default": "30d",
+          "usage": "Time period (7d, 30d, 90d)"
         }
       ]
     },
@@ -2214,7 +2282,7 @@
       "path": "promptconduit team spend",
       "usage": "promptconduit team spend [flags]",
       "short": "Team spend totals and breakdowns",
-      "long": "Team spend for a period with breakdowns by member, repo, client, model,\nbranch, pull request and day. Without --by, shows the top members, repos and\nmodels; with --by, shows that one breakdown.",
+      "long": "Team spend for a period with breakdowns by member, repo, client, model,\nbranch, pull request and day. Without --by, shows the top members, repos and\nmodels; with --by, shows that one breakdown. When the team connected a vendor\nbill (team billing-sources), the real bill shows next to the estimate.",
       "example": "promptconduit team spend\npromptconduit team spend --by member --period 7d\npromptconduit team spend --by client --limit 0 --json",
       "flags": [
         {

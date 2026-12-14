@@ -197,6 +197,23 @@ func (c *Client) ConnectSlackAlerts(orgID, webhookURL string) *APIResponse {
 	return c.jsonRequest("PUT", orgPath(orgID, "/budget-alerts/slack"), map[string]string{"webhookUrl": webhookURL})
 }
 
+// ListBillingSources returns the team's connected vendor bills and billed vs
+// estimated USD per vendor for a period (7d|30d|90d).
+func (c *Client) ListBillingSources(orgID, period string) *APIResponse {
+	return c.Get(orgPath(orgID, "/billing-sources"), map[string]string{"period": period})
+}
+
+// ConnectBillingSource stores a vendor admin key for the team (owners). The
+// service test-reads it before storing it encrypted.
+func (c *Client) ConnectBillingSource(orgID, vendor, apiKey string) *APIResponse {
+	return c.jsonRequest("PUT", orgPath(orgID, "/billing-sources/"+url.PathEscape(vendor)), map[string]string{"apiKey": apiKey})
+}
+
+// DisconnectBillingSource removes a vendor admin key and its imported bills (owners).
+func (c *Client) DisconnectBillingSource(orgID, vendor string) *APIResponse {
+	return c.deleteRequest(orgPath(orgID, "/billing-sources/"+url.PathEscape(vendor)))
+}
+
 // DisconnectSlackAlerts stops posting budget alerts to Slack.
 func (c *Client) DisconnectSlackAlerts(orgID string) *APIResponse {
 	return c.deleteRequest(orgPath(orgID, "/budget-alerts/slack"))
