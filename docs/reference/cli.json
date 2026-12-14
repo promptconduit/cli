@@ -1556,6 +1556,41 @@
       ]
     },
     {
+      "path": "promptconduit statusline",
+      "usage": "promptconduit statusline [flags]",
+      "short": "One-line AI cost for Claude Code's status bar: session, today, budget left",
+      "long": "Print one line for Claude Code's status bar:\n\n  $1.24 session · $18.90 today · $412 left of $2,000 team budget\n\nClaude Code runs it with a JSON payload on stdin (its statusLine command).\nThe session figure is Claude Code's own session cost. Today's figure is every\npriced request on this machine since local midnight, from the local event log,\nacross all sessions and tools. Budget left is the team's org-wide monthly\nbudget, shown when you are signed in and the team has one; it is cached and\nrefreshed in the background every 10 minutes.\n\nSet it up once with 'promptconduit statusline install', which points\n\"statusLine\" in ~/.claude/settings.json at this command. It won't replace a\nstatusline you already have unless you pass --force.",
+      "example": "promptconduit statusline install\necho '{\"cost\":{\"total_cost_usd\":1.24}}' | promptconduit statusline\npromptconduit statusline --json < /dev/null",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output the figures as JSON instead of one line"
+        }
+      ],
+      "subcommands": [
+        "install",
+        "uninstall"
+      ]
+    },
+    {
+      "path": "promptconduit statusline install",
+      "usage": "promptconduit statusline install [flags]",
+      "short": "Point Claude Code's status bar at 'promptconduit statusline'",
+      "flags": [
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Replace a statusline you already have"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit statusline uninstall",
+      "usage": "promptconduit statusline uninstall",
+      "short": "Remove 'promptconduit statusline' from Claude Code's status bar"
+    },
+    {
       "path": "promptconduit sync",
       "usage": "promptconduit sync [tool] [flags]",
       "short": "Sync AI assistant transcripts to PromptConduit",
