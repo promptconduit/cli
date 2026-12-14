@@ -552,20 +552,35 @@ func writeTeamSpend(out io.Writer, org teamOrgInfo, data map[string]interface{},
 }
 
 // prOutcome adds a PR's state and lifetime cost (present once the team has the
-// GitHub App installed) to its session count.
+// GitHub App installed) to its session count. Every field is optional: an API
+// without them, or a PR the App hasn't seen, shows only the session count.
 func prOutcome(m map[string]interface{}, sessions string) string {
 	state := jsonStr(m["state"])
 	if state == "" {
 		return sessions
 	}
+	label := state
+	if state == "closed" {
+		label = "unmerged"
+	}
+	out := sessions + " · " + label
+	if _, ok := m["totalUsd"].(float64); !ok {
+		return out
+	}
 	total := fmtUSD(jsonNum(m["totalUsd"]))
-	switch state {
-	case "merged":
-		return sessions + " · merged · final " + total
-	case "closed":
-		return sessions + " · unmerged · final " + total
+	// "final" means the cost was frozen when the PR closed. Older responses
+	// lack the flag, so fall back to the state.
+	final, hasFinal := m["final"].(bool)
+	if !hasFinal {
+		final = state != "open"
+	}
+	switch {
+	case final:
+		return out + " · final " + total
+	case state == "open":
+		return out + " · " + total + " so far"
 	default:
-		return sessions + " · open · " + total + " so far"
+		return out + " · " + total
 	}
 }
 
@@ -584,6 +599,10 @@ func writePROutcomes(out io.Writer, data map[string]interface{}) {
 	_, _ = fmt.Fprintf(out, "\n  Cost per merged PR  %s (%s merged)\n", perMerged, fmtCount(jsonNum(merged["count"])))
 	_, _ = fmt.Fprintf(out, "  Unmerged PRs        %s (%s closed without merging)\n",
 		fmtUSD(jsonNum(unmerged["usd"])), fmtCount(jsonNum(unmerged["count"])))
+	if open, ok := o["open"].(map[string]interface{}); ok {
+		_, _ = fmt.Fprintf(out, "  Open PRs            %s (%s still open)\n",
+			fmtUSD(jsonNum(open["usd"])), fmtCount(jsonNum(open["count"])))
+	}
 }
 
 // spendRowLabel names a breakdown row and summarizes its counts.
