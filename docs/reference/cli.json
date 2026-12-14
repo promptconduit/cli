@@ -962,8 +962,8 @@
     {
       "path": "promptconduit memory",
       "usage": "promptconduit memory",
-      "short": "Remember decisions, facts and lessons for your agents (local, no network)",
-      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine. Search is keyword ranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp').",
+      "short": "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp').",
       "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...",
       "subcommands": [
         "delete",
@@ -971,6 +971,7 @@
         "search",
         "show",
         "supersede",
+        "sync",
         "write"
       ]
     },
@@ -1098,6 +1099,19 @@
           "name": "source",
           "type": "string",
           "usage": "Where it came from: a URL or an id"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory sync",
+      "usage": "promptconduit memory sync [on|off|status] [flags]",
+      "short": "Copy memory to and from your PromptConduit account (off until you turn it on)",
+      "long": "Keep a copy of your memory in your PromptConduit account, so other machines\nand cloud agent sessions see the same entries, and memory_search can fall back\nto semantic search in the cloud when nothing matches locally.\n\nSync is off by default: nothing leaves this machine until you run\n'promptconduit memory sync on'. Local files stay the source of truth.\n\n  promptconduit memory sync on       turn it on and sync now\n  promptconduit memory sync          push local changes, then pull the cloud's\n  promptconduit memory sync status   show whether it is on and when it last ran\n  promptconduit memory sync off      stop syncing (the cloud copy stays)\n\nWhen it is on, 'promptconduit sync' (and the automatic sync after a session)\nsyncs memory too. The newest change to an entry wins. Entries marked private,\nentries matching ~/.promptconduit/memory/.deny, and anything that looks like\na street address are never uploaded; the API refuses them as well.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
         }
       ]
     },

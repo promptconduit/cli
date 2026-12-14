@@ -27,7 +27,7 @@
     {
       "name": "memory_search",
       "title": "Search memory",
-      "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. Local only, no account needed.",
+      "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",
       "read_only": true,
       "destructive": false,
       "idempotent": true,
@@ -69,7 +69,7 @@
     {
       "name": "memory_write",
       "title": "Remember something",
-      "description": "Save one decision, fact or lesson (one short paragraph) to the local memory so later sessions can find it with memory_search. When it replaces an older entry, pass that entry's id in supersedes so the old one stops showing up. Entries matching the user's deny list are refused. Local only, nothing is sent anywhere.",
+      "description": "Save one decision, fact or lesson (one short paragraph) to the local memory so later sessions can find it with memory_search. When it replaces an older entry, pass that entry's id in supersedes so the old one stops showing up. Entries matching the user's deny list are refused. Written locally; it reaches the cloud copy only if the user turned on memory sync, and private entries never do.",
       "read_only": false,
       "destructive": false,
       "idempotent": false,

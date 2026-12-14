@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/promptconduit/cli/internal/mcp"
 	"github.com/promptconduit/cli/internal/memory"
@@ -18,7 +19,7 @@ func memoryMCPTools() []*mcp.Tool {
 			Title: "Search memory",
 			Description: "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. " +
 				"Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. " +
-				"Local only, no account needed.",
+				"Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",
 			InputSchema: objectSchema(schemaProps{
 				"query":              strProp("Keywords to look for. Empty lists the newest entries."),
 				"scope":              strProp("A project name: returns that project's entries plus portfolio-wide ones. Omit for every scope."),
@@ -34,7 +35,7 @@ func memoryMCPTools() []*mcp.Tool {
 			Title: "Remember something",
 			Description: "Save one decision, fact or lesson (one short paragraph) to the local memory so later sessions can find it with memory_search. " +
 				"When it replaces an older entry, pass that entry's id in supersedes so the old one stops showing up. " +
-				"Entries matching the user's deny list are refused. Local only, nothing is sent anywhere.",
+				"Entries matching the user's deny list are refused. Written locally; it reaches the cloud copy only if the user turned on memory sync, and private entries never do.",
 			InputSchema: objectSchema(schemaProps{
 				"text":       strProp("The entry: one short, self-contained paragraph."),
 				"kind":       strProp("What it is (default fact).", memory.KindDecision, memory.KindFact, memory.KindLesson),
@@ -67,6 +68,14 @@ func toolMemorySearch(_ context.Context, raw json.RawMessage) (interface{}, erro
 	hits, err := memoryStore().Search(a.Query, memory.Filter{Scope: a.Scope, Kind: a.Kind, All: a.IncludeSuperseded, Limit: a.Limit})
 	if err != nil {
 		return nil, err
+	}
+	if len(hits) == 0 && strings.TrimSpace(a.Query) != "" && !a.IncludeSuperseded {
+		if cloud, ok := cloudMemorySearch(a.Query, a.Scope, a.Kind, a.Limit); ok && len(cloud) > 0 {
+			for _, r := range cloud {
+				r["origin"] = "cloud"
+			}
+			return map[string]interface{}{"query": a.Query, "results": cloud, "origin": "cloud"}, nil
+		}
 	}
 	return map[string]interface{}{"query": a.Query, "results": nonNilHits(hits)}, nil
 }

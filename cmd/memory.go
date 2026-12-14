@@ -20,13 +20,15 @@ func memoryStore() *memory.Store {
 
 var memoryCmd = &cobra.Command{
 	Use:   "memory",
-	Short: "Remember decisions, facts and lessons for your agents (local, no network)",
+	Short: "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
 	Long: `A local memory your agents can search before asking you the same question
 twice. Each entry is one short paragraph: a decision, a fact or a lesson,
 scoped to "portfolio" (applies everywhere) or to one project.
 
 Entries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing
-leaves this machine. Search is keyword ranking (BM25), no embeddings.
+leaves this machine unless you turn on 'promptconduit memory sync', which keeps
+a copy in your PromptConduit account (off by default). Local search is keyword
+ranking (BM25), no embeddings.
 
 When a decision changes, write the new one with 'supersede': the old entry
 drops out of search (see it again with --all).
