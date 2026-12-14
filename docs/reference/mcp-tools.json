@@ -1309,7 +1309,7 @@
     {
       "name": "team_set_budget",
       "title": "Set a team budget",
-      "description": "Create or change a monthly budget for the whole team, one repo, or one member (owners and admins). Setting a scope that already has a budget changes its amount.",
+      "description": "Create or change a monthly budget for the whole team, one repo, or one member (owners and admins). Setting a scope that already has a budget changes its amount. With enforce=true the budget also blocks agents at the cap.",
       "read_only": false,
       "destructive": false,
       "idempotent": true,
@@ -1317,6 +1317,10 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {
+          "enforce": {
+            "description": "Block agents at the cap (the hook warns at 80% and blocks prompts and tool calls at 100%; anyone can override for an hour with `promptconduit budget allow`). Omit to keep the current setting.",
+            "type": "boolean"
+          },
           "monthly_usd": {
             "description": "Monthly budget in USD.",
             "exclusiveMinimum": 0,

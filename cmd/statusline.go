@@ -196,21 +196,39 @@ func formatStatusline(f statuslineFigures) string {
 
 // ---- today's cost, incrementally ----
 
-// todayCache carries today's running total between statusline runs. Offset
-// is how far into the event log has been read; Seen holds today's counted
-// request and subagent ids so a re-logged request isn't counted twice.
+// todayCache carries today's running total between statusline (and hook
+// budget) runs. Offset is how far into the event log has been read; Seen
+// holds today's counted request and subagent ids so a re-logged request isn't
+// counted twice. Sessions is each session's spend counted so far, kept until
+// the day after the session was last seen, so a session cap holds across
+// midnight.
 type todayCache struct {
-	Day    string          `json:"day"`
-	Offset int64           `json:"offset"`
-	Total  float64         `json:"total"`
-	Seen   map[string]bool `json:"seen"`
+	Day      string                  `json:"day"`
+	Offset   int64                   `json:"offset"`
+	Total    float64                 `json:"total"`
+	Seen     map[string]bool         `json:"seen"`
+	Sessions map[string]sessionSpend `json:"sessions,omitempty"`
+}
+
+// sessionSpend is one session's counted spend and the last day it grew.
+type sessionSpend struct {
+	USD float64 `json:"usd"`
+	Day string  `json:"day"`
 }
 
 // todayCost returns the priced spend since local midnight in the event log
 // at logPath, reading only what was appended since the last call (state in
-// cachePath). The event log is append-only except when prune rewrites it;
-// a shorter file than the saved offset means a rewrite, so it rescans.
+// cachePath).
 func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (float64, error) {
+	c, err := spendSoFar(logPath, cachePath, now, loc)
+	return c.Total, err
+}
+
+// spendSoFar brings the cache at cachePath up to date with the event log at
+// logPath and returns it. The event log is append-only except when prune
+// rewrites it; a shorter file than the saved offset means a rewrite, so it
+// rescans.
+func spendSoFar(logPath, cachePath string, now time.Time, loc *time.Location) (todayCache, error) {
 	nowLocal := now.In(loc)
 	day := nowLocal.Format("2006-01-02")
 	start := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
@@ -221,15 +239,15 @@ func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (fl
 	}
 	f, err := os.Open(logPath)
 	if errors.Is(err, os.ErrNotExist) {
-		return 0, nil
+		return todayCache{Day: day}, nil
 	}
 	if err != nil {
-		return c.Total, err
+		return c, err
 	}
 	defer func() { _ = f.Close() }()
 	st, err := f.Stat()
 	if err != nil {
-		return c.Total, err
+		return c, err
 	}
 	if st.Size() < c.Offset {
 		c = todayCache{} // the log was rewritten (prune): rescan from the top
@@ -238,18 +256,26 @@ func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (fl
 		// A new day keeps the offset: everything before it was logged
 		// before now, and today's requests are counted from here on.
 		c.Day, c.Total, c.Seen = day, 0, nil
+		yesterday := start.AddDate(0, 0, -1).Format("2006-01-02")
+		for id, s := range c.Sessions {
+			if s.Day < yesterday {
+				delete(c.Sessions, id)
+			}
+		}
 	}
 	if c.Seen == nil {
 		c.Seen = map[string]bool{}
 	}
+	if c.Sessions == nil {
+		c.Sessions = map[string]sessionSpend{}
+	}
 	if st.Size() == c.Offset {
-		return c.Total, nil
+		return c, nil
 	}
 	if _, err := f.Seek(c.Offset, io.SeekStart); err != nil {
-		return c.Total, err
+		return c, err
 	}
 
-	byDay := map[string]*costDay{}
 	r := bufio.NewReaderSize(f, 256<<10)
 	read := c.Offset
 	for {
@@ -257,7 +283,17 @@ func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (fl
 		if len(line) > 0 && line[len(line)-1] == '\n' {
 			read += int64(len(line))
 			if bytes.Contains(line, costEnrichmentKey) || bytes.Contains(line, subagentEnrichmentKey) {
+				byDay := map[string]*costDay{}
 				aggregateLine(line, start, nowLocal, loc, c.Seen, byDay)
+				if d := byDay[day]; d != nil && d.CostTotal != 0 {
+					c.Total += d.CostTotal
+					if sid := lineSessionID(line); sid != "" {
+						s := c.Sessions[sid]
+						s.USD += d.CostTotal
+						s.Day = day
+						c.Sessions[sid] = s
+					}
+				}
 			}
 		}
 		// A partial last line (a hook mid-write) is left for next time.
@@ -265,14 +301,20 @@ func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (fl
 			break
 		}
 	}
-	if d := byDay[day]; d != nil {
-		c.Total += d.CostTotal
-	}
 	c.Offset = read
 	if b, err := json.Marshal(c); err == nil {
 		_ = writeFileAtomic(cachePath, b)
 	}
-	return c.Total, nil
+	return c, nil
+}
+
+// lineSessionID is the session id of one event-log line ("" if none).
+func lineSessionID(line []byte) string {
+	var e struct {
+		SessionID string `json:"session_id"`
+	}
+	_ = json.Unmarshal(line, &e)
+	return e.SessionID
 }
 
 // ---- budget cache ----
@@ -284,6 +326,10 @@ type budgetCache struct {
 	Team        string    `json:"team,omitempty"`
 	MonthlyUSD  float64   `json:"monthly_usd,omitempty"`
 	SpendUSD    float64   `json:"spend_usd,omitempty"`
+	// UserID and Enforced feed the hook's team caps (budget.go): the
+	// signed-in user's id and the team's budgets marked "enforce".
+	UserID   string           `json:"user_id,omitempty"`
+	Enforced []enforcedBudget `json:"enforced,omitempty"`
 }
 
 func (b budgetCache) due(now time.Time) bool {
@@ -342,6 +388,8 @@ func refreshBudgetCache(now time.Time) error {
 	}
 	b = budgetCache{FetchedAt: now, AttemptedAt: now, Team: org.Name}
 	b.MonthlyUSD, b.SpendUSD = orgWideBudget(resp.Data)
+	b.UserID = jsonStr(resp.Data["viewerUserId"])
+	b.Enforced = enforcedBudgets(resp.Data)
 	data, err := json.Marshal(b)
 	if err != nil {
 		return err

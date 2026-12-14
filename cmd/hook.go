@@ -158,6 +158,7 @@ func processHookEvent() error {
 	if tool == "claude-code" && hookEvent == "SessionStart" {
 		hookAdditionalContext = sessionMemoryContext(cwd)
 		hookContextEvent = hookEvent
+		refreshTeamCapsAtSessionStart(cfg, time.Now())
 	}
 
 	// Claude Code saves no transcript in an inherited child session, which
@@ -193,6 +194,13 @@ func processHookEvent() error {
 		Cwd:            cwd,
 		TranscriptPath: transcriptPath,
 	})
+
+	// Budget caps: warn the agent near a cap, block the prompt or tool call
+	// at a hard cap. Local files only; the reply is written on return.
+	if tool == "claude-code" && (hookEvent == "UserPromptSubmit" || hookEvent == "PreToolUse") {
+		hookBudget = guardBudget(cfg, sessionID, repoFromEnrichments(enrichments), time.Now())
+		hookBudgetEvent = hookEvent
+	}
 
 	// The envelope carries the payload with image data left out, so a
 	// screenshot is neither written to the local log nor uploaded. Everything
@@ -538,7 +546,9 @@ func recordCursorCost(rawInput []byte) {
 
 // outputContinueResponse writes the success response to stdout
 func outputContinueResponse() {
-	data, _ := json.Marshal(continueResponse(hookContextEvent, hookAdditionalContext))
+	response := continueResponse(hookContextEvent, hookAdditionalContext)
+	applyBudgetVerdict(response, hookBudgetEvent, hookBudget)
+	data, _ := json.Marshal(response)
 	fmt.Println(string(data))
 }
 
@@ -546,6 +556,9 @@ func outputContinueResponse() {
 // the hook reply (Claude Code hookSpecificOutput.additionalContext) for the
 // hookContextEvent event.
 var hookAdditionalContext, hookContextEvent string
+
+// hookBudgetEvent is the event hookBudget was checked for.
+var hookBudgetEvent string
 
 // continueResponse is the hook reply: always continue, plus extra context
 // for the agent when there is any.

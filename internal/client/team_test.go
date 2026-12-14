@@ -42,7 +42,7 @@ func TestTeamEndpoints(t *testing.T) {
 		{"cost", func(c *Client) *APIResponse { return c.GetTeamCost("o1", "7d") }, "GET", "/v1/organizations/o1/analytics/cost", "period=7d", nil},
 		{"savings", func(c *Client) *APIResponse { return c.GetTeamSavings("o1", "90d") }, "GET", "/v1/organizations/o1/analytics/savings", "period=90d", nil},
 		{"budgets", func(c *Client) *APIResponse { return c.ListBudgets("o1") }, "GET", "/v1/organizations/o1/budgets", "", nil},
-		{"set budget", func(c *Client) *APIResponse { return c.SetBudget("o1", "repo", "acme/api", 500) },
+		{"set budget", func(c *Client) *APIResponse { return c.SetBudget("o1", "repo", "acme/api", 500, nil) },
 			"POST", "/v1/organizations/o1/budgets", "", map[string]interface{}{"scope": "repo", "scopeValue": "acme/api", "monthlyUsd": 500.0}},
 		{"rm budget", func(c *Client) *APIResponse { return c.DeleteBudget("o1", "b1") }, "DELETE", "/v1/organizations/o1/budgets/b1", "", nil},
 		{"create", func(c *Client) *APIResponse { return c.CreateOrganization("Acme", "", true) },
