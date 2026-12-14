@@ -197,8 +197,8 @@ promptconduit watch --lines 20   # backfill the last 20 entries before going liv
 # Team AI spend, savings, budgets and client tags (add --json for agents)
 promptconduit team [subcommand]
 
-# Local memory of decisions, facts and lessons (no network)
-promptconduit memory write|search|list|show|supersede|delete
+# Local memory of decisions, facts and lessons (cloud sync is opt-in)
+promptconduit memory write|search|list|show|supersede|delete|sync
 ```
 
 Every command has examples under `promptconduit <command> --help`.
@@ -325,7 +325,8 @@ For Claude Code by hand: `claude mcp add --scope user promptconduit -- "$(which 
 A local store of short decisions, facts and lessons, so an agent can look up
 what you already settled instead of asking again. It is local-first: entries
 are Markdown files in `~/.promptconduit/memory/`, one per entry, and nothing
-is sent over the network. Search is keyword ranking (BM25), no embeddings.
+is sent over the network unless you turn on sync (below). Search is keyword
+ranking (BM25), no embeddings.
 
 ```bash
 promptconduit memory write --kind decision --scope acme-api "Merge your own PRs once CI is green."
@@ -347,6 +348,22 @@ To keep something out of memory for good (an address, a key prefix), list it
 in `~/.promptconduit/memory/.deny`, one pattern per line: plain text matches
 case-insensitively, a line starting with `re:` is a regular expression, and
 `#` starts a comment. `memory write` refuses any entry that matches.
+
+**Sync (off by default).** To use the same memory on other machines and in
+cloud agent sessions, keep a copy in your PromptConduit account:
+
+```bash
+promptconduit memory sync on       # turn it on and sync now (needs promptconduit login)
+promptconduit memory sync          # push local changes, then pull the cloud's
+promptconduit memory sync status
+promptconduit memory sync off      # stop; the cloud copy stays
+```
+
+Local files stay the source of truth, and the newest change to an entry wins.
+Entries marked `--private`, entries matching `.deny`, and anything that looks
+like a street address are never uploaded. When sync is on, `promptconduit sync`
+syncs memory too, and `memory_search` falls back to semantic search over the
+cloud copy when nothing matches locally.
 
 ### Tail outbound traffic
 

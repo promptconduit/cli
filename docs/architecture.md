@@ -206,6 +206,19 @@ shaped for a later sync without migration: ULID ids, `updated_at` on every
 change, `supersedes` lists instead of edits, and tombstones (`deleted: true`)
 for deletes. `.deny` in that folder lists patterns `write` refuses.
 
+`promptconduit memory sync` (`cmd/memory_sync.go`, engine in
+`internal/memory/sync.go`) keeps a copy in the user's account through
+`POST /v1/memory` (upsert by id), `GET /v1/memory?since=<cursor>` (pull) and
+`GET /v1/memory/search` (semantic + keyword). It is off until
+`memory sync on`; the switch, the pull cursor and what was last pushed live in
+`.sync.json` in the store folder, per API URL. Push first, then pull; the
+newest `updated_at` wins and `supersedes` travels with the entry. Private
+entries, `.deny` matches and street-address lines are never uploaded (the API
+refuses them too), and a pulled entry never replaces a private local one.
+When on, `promptconduit sync` runs it afterwards (the automatic per-session
+sync at most every 5 minutes), and MCP `memory_search` asks the cloud copy
+when nothing matches locally.
+
 - `internal/mcp/` is a hand-rolled MCP server (JSON-RPC 2.0, newline-delimited;
   protocol 2025-06-18 with 2025-03-26 / 2024-11-05 fallback). The official Go
   SDK needs a newer Go than this module's 1.21.

@@ -112,6 +112,9 @@ func runSync(cmd *cobra.Command, args []string) error {
 	if err := checkSyncAllowed(config); err != nil {
 		return err
 	}
+	// Memory rides along when the user turned memory sync on (off by
+	// default); an automatic --file sync runs it at most every few minutes.
+	defer autoMemorySync(syncFile == "")
 
 	// Single-file (auto-)sync: never upload the same transcript from two
 	// processes at once. Wait for an in-flight upload of this file to finish,
