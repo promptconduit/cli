@@ -34,10 +34,12 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 
 - **`promptconduit cost`** / **`promptconduit cost session`** — current session's cost (total USD, tokens, per-model breakdown, cache savings), 100% local; `--cwd`, `--session`, `--from`, `--to`, `--json`.
 - **`promptconduit cost history`** — daily cost, requests and tokens over the last N days from the local log, subagent spend included; `--days` (up to 365), `--hourly` (cost, requests and tokens by local hour of day), `--by tool` (one row per day and capture tool), `--json`.
+- **`promptconduit cost blocks`** — plan-limit forecast for subscription windows: the current 5-hour block (starts at the hour of its first request) and the week, with API-equivalent USD used, requests, tokens, burn rate per hour, percent of the plan's limit and when it runs out at that rate, plus every block this week; `--plan pro|max5|max20|custom`, `--block-usd`, `--week-usd`, `--tool` (default claude-code, or `all`), `--json`. Reads the event log incrementally (only appended bytes).
+- **`promptconduit cost plan`** — saves the plan the forecast uses (`plan.json` in the config dir): a preset or `custom`, `--block-usd`, `--week-usd`, `--week-reset "thu 18:00"`, `--clear`. Limits are estimates (vendors don't publish caps) and user-configurable.
 - **`promptconduit cost refresh-pricing`** — fetches the latest public model-price table and caches it locally (opt-in).
 - **`promptconduit cost refresh-card`** — downloads the PromptConduit rate card (also refreshed in the background daily).
 - **`promptconduit cost reprice`** — re-derives Cursor event cost that double-counted cached tokens, with a backup; `--dry-run`.
-- **`promptconduit statusline`** — one line for Claude Code's status bar: session cost, today's cost on this machine and the team's org-wide budget left (cached, refreshed in the background); `--json`. Today's total reads only what was appended to the event log since the last run.
+- **`promptconduit statusline`** — one line for Claude Code's status bar: session cost, today's cost on this machine and the team's org-wide budget left (cached, refreshed in the background); with a saved plan, the 5-hour block forecast ("block 62% · runs out ~16:40"); `--json`. Today's total reads only what was appended to the event log since the last run.
 - **`promptconduit statusline install|uninstall`** — points Claude Code's `statusLine` setting at it (keeps an existing statusline unless `--force`), or removes it.
 - **Unpriced model flagging** — models missing from the rate table report exact tokens and are flagged unpriced instead of guessed.
 - **`promptconduit insights spend`** — your synced spend across all machines: total, change vs previous period, cache savings, models (needs login).
@@ -121,6 +123,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit mcp status`** — shows where the server is registered; `--json`.
 - **`session_cost`** — newest session's cost so far in a workspace (local).
 - **`cost_history`** — daily cost on this machine over recent days (local).
+- **`cost_blocks`** — 5-hour block and weekly plan usage, burn rate and projected time the estimated limit runs out (local, read-only).
 - **`recent_sessions`** — resumable sessions on this machine with directory, branch, last prompt (local).
 - **`setup_status`** — which tools have hooks and MCP installed, sign-in and sync state, missing-transcript warnings (local).
 - **`memory_search`** — hybrid (keyword + local embeddings) search of local memory, `keyword` for BM25 only; the model downloads in the background on first use; cloud semantic fallback when sync is on.

@@ -108,7 +108,7 @@ func TestMCPToolDefinitions(t *testing.T) {
 		"team_remove_member": true, "team_disconnect_slack": true, "skills_delete": true, "team_disconnect_billing_source": true,
 		"team_memory_approve": true, "team_memory_reject": true, "team_memory_delete": true}
 	tools := buildMCPServer().Tools()
-	if len(tools) != 49 {
+	if len(tools) != 50 {
 		t.Errorf("tool count = %d", len(tools))
 	}
 	for _, tool := range tools {

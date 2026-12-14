@@ -473,11 +473,48 @@
         }
       ],
       "subcommands": [
+        "blocks",
         "history",
+        "plan",
         "refresh-card",
         "refresh-pricing",
         "reprice",
         "session"
+      ]
+    },
+    {
+      "path": "promptconduit cost blocks",
+      "usage": "promptconduit cost blocks [flags]",
+      "short": "5-hour and weekly plan usage, burn rate and when you'll hit the limit",
+      "long": "Forecast your subscription limits from the local event log.\n\nClaude Pro and Max plans cap usage per 5-hour window and per week. This groups\nyour requests into 5-hour blocks (a block starts at the hour of its first\nrequest) and into the current week, then shows what each has used, the burn\nrate per hour, and when the current block or week runs out at that rate.\n\nVendors don't publish exact caps, so the limits are estimates in\nAPI-equivalent USD (the same requests priced at API rates). Pick a plan with\n--plan (pro, max5, max20) or save one with 'promptconduit cost plan', and set\nyour own numbers with --block-usd / --week-usd once you know where yours bite.\n\nOnly Claude Code requests count by default (--tool all counts every tool).\nEverything is computed locally.",
+      "example": "promptconduit cost blocks --plan max5\npromptconduit cost blocks --json\npromptconduit cost plan max20 --week-reset \"thu 18:00\"",
+      "flags": [
+        {
+          "name": "block-usd",
+          "type": "float64",
+          "usage": "5-hour limit in API-equivalent USD (overrides the plan)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a summary"
+        },
+        {
+          "name": "plan",
+          "type": "string",
+          "usage": "plan to forecast against: pro, max5, max20, custom (default: the saved plan)"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "default": "claude-code",
+          "usage": "capture tool to count, or \"all\""
+        },
+        {
+          "name": "week-usd",
+          "type": "float64",
+          "usage": "weekly limit in API-equivalent USD (overrides the plan)"
+        }
       ]
     },
     {
@@ -507,6 +544,40 @@
           "name": "json",
           "type": "bool",
           "usage": "emit JSON instead of a table"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost plan",
+      "usage": "promptconduit cost plan [pro|max5|max20|custom] [flags]",
+      "short": "Save your subscription plan and its estimated 5-hour and weekly limits",
+      "long": "Save the plan 'cost blocks', the statusline and the editor extension\nforecast against, in plan.json in the config directory. With no argument it\nprints the saved plan.\n\nThe built-in limits are estimates (vendors don't publish caps):\n\n  pro    $18 per 5 hours, $180 per week\n  max5   $35 per 5 hours, $350 per week\n  max20  $140 per 5 hours, $1,400 per week\n\nin API-equivalent USD. --block-usd and --week-usd override either; \"custom\"\nuses only your numbers. --week-reset sets when your weekly window restarts\n(local time, default \"mon 00:00\"). --clear removes the saved plan.",
+      "example": "promptconduit cost plan max5\npromptconduit cost plan custom --block-usd 50 --week-usd 400\npromptconduit cost plan --week-reset \"thu 18:00\"\npromptconduit cost plan --clear",
+      "flags": [
+        {
+          "name": "block-usd",
+          "type": "float64",
+          "usage": "5-hour limit in API-equivalent USD"
+        },
+        {
+          "name": "clear",
+          "type": "bool",
+          "usage": "remove the saved plan"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON"
+        },
+        {
+          "name": "week-reset",
+          "type": "string",
+          "usage": "when the weekly window restarts, e.g. \"mon 09:00\" (local time)"
+        },
+        {
+          "name": "week-usd",
+          "type": "float64",
+          "usage": "weekly limit in API-equivalent USD"
         }
       ]
     },
@@ -1897,7 +1968,7 @@
       "path": "promptconduit statusline",
       "usage": "promptconduit statusline [flags]",
       "short": "One-line AI cost for Claude Code's status bar: session, today, budget left",
-      "long": "Print one line for Claude Code's status bar:\n\n  $1.24 session · $18.90 today · $412 left of $2,000 team budget\n\nClaude Code runs it with a JSON payload on stdin (its statusLine command).\nThe session figure is Claude Code's own session cost. Today's figure is every\npriced request on this machine since local midnight, from the local event log,\nacross all sessions and tools. Budget left is the team's org-wide monthly\nbudget, shown when you are signed in and the team has one; it is cached and\nrefreshed in the background every 10 minutes.\n\nSet it up once with 'promptconduit statusline install', which points\n\"statusLine\" in ~/.claude/settings.json at this command. It won't replace a\nstatusline you already have unless you pass --force.",
+      "long": "Print one line for Claude Code's status bar:\n\n  $1.24 session · $18.90 today · $412 left of $2,000 team budget · block 62% · runs out ~16:40\n\nClaude Code runs it with a JSON payload on stdin (its statusLine command).\nThe session figure is Claude Code's own session cost. Today's figure is every\npriced request on this machine since local midnight, from the local event log,\nacross all sessions and tools. Budget left is the team's org-wide monthly\nbudget, shown when you are signed in and the team has one; it is cached and\nrefreshed in the background every 10 minutes. The 5-hour block forecast\nappears once you save a plan with 'promptconduit cost plan' (see\n'promptconduit cost blocks'); its limits are estimates.\n\nSet it up once with 'promptconduit statusline install', which points\n\"statusLine\" in ~/.claude/settings.json at this command. It won't replace a\nstatusline you already have unless you pass --force.",
       "example": "promptconduit statusline install\necho '{\"cost\":{\"total_cost_usd\":1.24}}' | promptconduit statusline\npromptconduit statusline --json < /dev/null",
       "flags": [
         {
