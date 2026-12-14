@@ -48,6 +48,43 @@ func memoryMCPTools() []*mcp.Tool {
 			Annotations: &mcp.Annotations{Title: "Remember something"},
 			Handler:     toolMemoryWrite,
 		},
+		{
+			Name:  "memory_proposals",
+			Title: "List memory proposals",
+			Description: "List memory entries drafted from past sessions (by `promptconduit memory propose`) that wait for the user's approval. " +
+				"Nothing in this list is remembered yet. possible_supersedes names live entries a proposal seems to restate; approving it replaces them. " +
+				"Show the pending ones to the user and approve or reject only what they choose.",
+			InputSchema: objectSchema(schemaProps{
+				"status": strProp("Which proposals (default pending).", memory.ProposalPending, memory.ProposalApproved, memory.ProposalRejected, "all"),
+			}),
+			Annotations: readOnly("List memory proposals"),
+			Handler:     toolMemoryProposals,
+		},
+		{
+			Name:  "memory_approve",
+			Title: "Approve a memory proposal",
+			Description: "Save a pending memory proposal as an entry, with the session it came from as its source. Only after the user agreed. " +
+				"A proposal with possible_supersedes replaces those entries unless as_new is true. text, scope and kind change it as it is saved. " +
+				"Deny-list and street-address guards apply.",
+			InputSchema: objectSchema(schemaProps{
+				"id":      strProp("The proposal id from memory_proposals."),
+				"text":    strProp("Save this text instead of the drafted text."),
+				"scope":   strProp("Save with this scope instead."),
+				"kind":    strProp("Save as this kind instead.", memory.KindDecision, memory.KindFact, memory.KindLesson),
+				"as_new":  boolProp("Add a separate entry instead of superseding the entries it restates (default false)."),
+				"private": boolProp("Mark the entry private (default false)."),
+			}, "id"),
+			Annotations: &mcp.Annotations{Title: "Approve a memory proposal", DestructiveHint: false, IdempotentHint: false},
+			Handler:     toolMemoryApprove,
+		},
+		{
+			Name:        "memory_reject",
+			Title:       "Reject a memory proposal",
+			Description: "Drop a pending memory proposal the user does not want. The same idea is not proposed again. Rejecting an already rejected proposal is a no-op.",
+			InputSchema: objectSchema(schemaProps{"id": strProp("The proposal id from memory_proposals.")}, "id"),
+			Annotations: &mcp.Annotations{Title: "Reject a memory proposal", DestructiveHint: false, IdempotentHint: true},
+			Handler:     toolMemoryReject,
+		},
 	}
 }
 
@@ -97,4 +134,66 @@ func toolMemoryWrite(_ context.Context, raw json.RawMessage) (interface{}, error
 		Body: a.Text, Kind: a.Kind, Scope: a.Scope, Source: a.Source, Date: a.Date,
 		Supersedes: a.Supersedes, Private: a.Private,
 	})
+}
+
+func toolMemoryProposals(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	var a struct {
+		Status string `json:"status"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	status := strings.ToLower(strings.TrimSpace(a.Status))
+	switch status {
+	case "":
+		status = memory.ProposalPending
+	case "all":
+		status = ""
+	}
+	st := memoryStore()
+	ps, err := st.Proposals(status)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := st.CountProposals()
+	if err != nil {
+		return nil, err
+	}
+	if ps == nil {
+		ps = []memory.Proposal{}
+	}
+	out := map[string]interface{}{"proposals": ps, "counts": counts}
+	if len(ps) == 0 && status == memory.ProposalPending {
+		out["note"] = "No proposals waiting. The user can draft some from recent sessions with: promptconduit memory propose"
+	}
+	return out, nil
+}
+
+func toolMemoryApprove(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	var a struct {
+		ID      string `json:"id"`
+		Text    string `json:"text"`
+		Scope   string `json:"scope"`
+		Kind    string `json:"kind"`
+		AsNew   bool   `json:"as_new"`
+		Private bool   `json:"private"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	e, p, err := memoryStore().ApproveProposal(a.ID, memory.ApproveOptions{Body: a.Text, Scope: a.Scope, Kind: a.Kind, AsNew: a.AsNew, Private: a.Private})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]interface{}{"proposal": p, "entry": e}, nil
+}
+
+func toolMemoryReject(_ context.Context, raw json.RawMessage) (interface{}, error) {
+	var a struct {
+		ID string `json:"id"`
+	}
+	if err := decodeArgs(raw, &a); err != nil {
+		return nil, err
+	}
+	return memoryStore().RejectProposal(a.ID)
 }

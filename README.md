@@ -310,6 +310,7 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 | `recent_sessions` | no | Recent sessions with their resume ids |
 | `setup_status` | no | What's installed, signed in, local or syncing |
 | `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |
+| `memory_proposals`, `memory_approve`, `memory_reject` | no | Review entries drafted from your sessions ([proposals](#proposals-memories-drafted-from-your-sessions)) |
 | `team_spend`, `team_savings`, `team_budgets`, `team_export_csv`, `team_list` | yes | Team spend by member, repo, client, model, PR and day, savings levers, budgets, CSV |
 | `team_set_budget`, `team_remove_budget`, `team_tag_repo`, `team_invite`, `team_create`, `team_join` | yes | Change team settings (marked as writes, so your agent asks first) |
 
@@ -348,6 +349,32 @@ To keep something out of memory for good (an address, a key prefix), list it
 in `~/.promptconduit/memory/.deny`, one pattern per line: plain text matches
 case-insensitively, a line starting with `re:` is a regular expression, and
 `#` starts a comment. `memory write` refuses any entry that matches.
+
+#### Proposals: memories drafted from your sessions
+
+You don't have to write every entry yourself. `memory propose` reads your
+recent Claude Code transcripts on this machine and drafts the decisions, facts
+and lessons worth keeping. Drafts wait for you; nothing is remembered until
+you approve it.
+
+```bash
+promptconduit memory propose                  # this project's sessions from the last 14 days
+promptconduit memory propose --since 30d --repo ''   # every project
+promptconduit memory proposals                # what's waiting
+promptconduit memory approve <id>             # save it (source = the session it came from)
+promptconduit memory approve <id> --text "..." --scope acme-api   # edit as you save
+promptconduit memory reject <id>              # drop it; the same idea isn't proposed again
+```
+
+Drafting uses your own AI, like `skills generate --local`: the Claude Code CLI
+(your subscription) when it's installed, else `ANTHROPIC_API_KEY` or
+`OPENAI_API_KEY`. It needs no PromptConduit account and uploads nothing.
+Each transcript is read once (`--force` reads it again). Drafts that match
+`.deny` or contain a street address are dropped. A draft that restates an
+existing entry is flagged as a possible supersede: approving it replaces that
+entry, and `--new` keeps both. Agents review the same queue with the MCP tools
+`memory_proposals`, `memory_approve` and `memory_reject`, and the editor
+extension's **Browse Memory** command lists them too.
 
 **Sync (off by default).** To use the same memory on other machines and in
 cloud agent sessions, keep a copy in your PromptConduit account:

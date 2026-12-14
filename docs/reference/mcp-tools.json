@@ -25,6 +25,100 @@
       }
     },
     {
+      "name": "memory_approve",
+      "title": "Approve a memory proposal",
+      "description": "Save a pending memory proposal as an entry, with the session it came from as its source. Only after the user agreed. A proposal with possible_supersedes replaces those entries unless as_new is true. text, scope and kind change it as it is saved. Deny-list and street-address guards apply.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "as_new": {
+            "description": "Add a separate entry instead of superseding the entries it restates (default false).",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The proposal id from memory_proposals.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Save as this kind instead.",
+            "enum": [
+              "decision",
+              "fact",
+              "lesson"
+            ],
+            "type": "string"
+          },
+          "private": {
+            "description": "Mark the entry private (default false).",
+            "type": "boolean"
+          },
+          "scope": {
+            "description": "Save with this scope instead.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Save this text instead of the drafted text.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "memory_proposals",
+      "title": "List memory proposals",
+      "description": "List memory entries drafted from past sessions (by `promptconduit memory propose`) that wait for the user's approval. Nothing in this list is remembered yet. possible_supersedes names live entries a proposal seems to restate; approving it replaces them. Show the pending ones to the user and approve or reject only what they choose.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "description": "Which proposals (default pending).",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "all"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "memory_reject",
+      "title": "Reject a memory proposal",
+      "description": "Drop a pending memory proposal the user does not want. The same idea is not proposed again. Rejecting an already rejected proposal is a no-op.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The proposal id from memory_proposals.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "memory_search",
       "title": "Search memory",
       "description": "Search the local memory of decisions, facts and lessons before asking the user something they may already have decided. Keyword ranking (BM25), best match first; entries replaced by a newer one are hidden unless include_superseded is true. Searches the local store; when nothing matches locally and the user turned on memory sync, it falls back to semantic search over the cloud copy (results then carry origin \"cloud\").",

@@ -38,15 +38,20 @@ To keep something out of memory for good, list it in
 case-insensitively anywhere, a line starting with "re:" is a regular
 expression, and # starts a comment. 'write' refuses entries that match.
 
-Agents reach the same store through the MCP tools memory_search and
-memory_write ('promptconduit mcp'). New Claude Code sessions also start with
+'memory propose' drafts entries from your recent Claude Code sessions with
+your own AI; they wait in 'memory proposals' until you approve or reject them.
+
+Agents reach the same store through the MCP tools memory_search,
+memory_write, memory_proposals, memory_approve and memory_reject
+('promptconduit mcp'). New Claude Code sessions also start with
 this project's top entries in their context ('memory context' shows them,
 'memory inject off' stops it).`,
 	Example: `  promptconduit memory write --kind decision --scope acme-api "Merge your own PRs once CI is green."
   promptconduit memory search "who merges PRs"
   promptconduit memory list --scope acme-api --json
   promptconduit memory supersede 01JF3Q... "Merges need a second reviewer from 2027-01-01."
-  promptconduit memory show 01JF3Q...`,
+  promptconduit memory show 01JF3Q...
+  promptconduit memory propose && promptconduit memory proposals`,
 }
 
 type memoryFlagSet struct {

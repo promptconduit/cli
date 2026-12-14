@@ -394,11 +394,11 @@ func callLocalSkillDetection(provider string, convos []*intsync.ParsedConversati
 
 	switch provider {
 	case "claude-cli":
-		responseText, err = callViaClaudeCLI(userPrompt)
+		responseText, err = callViaClaudeCLI(localSystemPrompt, userPrompt)
 	case "anthropic":
-		responseText, err = callViaAnthropicAPI(os.Getenv("ANTHROPIC_API_KEY"), userPrompt)
+		responseText, err = callViaAnthropicAPI(os.Getenv("ANTHROPIC_API_KEY"), localSystemPrompt, userPrompt)
 	case "openai":
-		responseText, err = callViaOpenAI(os.Getenv("OPENAI_API_KEY"), userPrompt)
+		responseText, err = callViaOpenAI(os.Getenv("OPENAI_API_KEY"), localSystemPrompt, userPrompt)
 	default:
 		return nil, fmt.Errorf("unknown provider: %s", provider)
 	}
@@ -438,7 +438,7 @@ func summarizeConvos(convos []*intsync.ParsedConversation) []convoSummary {
 }
 
 // callViaClaudeCLI invokes the claude CLI as a subprocess in non-interactive mode.
-func callViaClaudeCLI(userPrompt string) (string, error) {
+func callViaClaudeCLI(systemPrompt, userPrompt string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), localSkillsHTTPTimeoutSec*time.Second)
 	defer cancel()
 
@@ -446,7 +446,7 @@ func callViaClaudeCLI(userPrompt string) (string, error) {
 		"--print",
 		"--output-format", "json",
 		"--model", "haiku",
-		"--system-prompt", localSystemPrompt,
+		"--system-prompt", systemPrompt,
 		"--no-session-persistence",
 	)
 	// Pass the prompt via stdin to avoid command-line length limits
@@ -480,7 +480,7 @@ func callViaClaudeCLI(userPrompt string) (string, error) {
 }
 
 // callViaAnthropicAPI calls the Anthropic Messages API directly.
-func callViaAnthropicAPI(apiKey, userPrompt string) (string, error) {
+func callViaAnthropicAPI(apiKey, systemPrompt, userPrompt string) (string, error) {
 	type message struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`
@@ -489,7 +489,7 @@ func callViaAnthropicAPI(apiKey, userPrompt string) (string, error) {
 		"model":       localSkillsHaikuModel,
 		"max_tokens":  localSkillsMaxTokens,
 		"temperature": localSkillsTemperature,
-		"system":      localSystemPrompt,
+		"system":      systemPrompt,
 		"messages":    []message{{Role: "user", Content: userPrompt}},
 	}
 	return doAnthropicRequest(apiKey, body)
@@ -551,13 +551,13 @@ func doAnthropicRequest(apiKey string, body interface{}) (string, error) {
 }
 
 // callViaOpenAI calls the OpenAI Chat Completions API.
-func callViaOpenAI(apiKey, userPrompt string) (string, error) {
+func callViaOpenAI(apiKey, systemPrompt, userPrompt string) (string, error) {
 	body := map[string]interface{}{
 		"model":       localSkillsOpenAIModel,
 		"max_tokens":  localSkillsMaxTokens,
 		"temperature": localSkillsTemperature,
 		"messages": []map[string]string{
-			{"role": "system", "content": localSystemPrompt},
+			{"role": "system", "content": systemPrompt},
 			{"role": "user", "content": userPrompt},
 		},
 	}
