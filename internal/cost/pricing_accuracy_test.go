@@ -170,7 +170,7 @@ func TestResolvePrice_CursorThirdParty(t *testing.T) {
 		{"gpt-5.1-codex-mini", 0.25e-6, 2e-6, 0.025e-6},
 		{"gpt-5-mini", 0.25e-6, 2e-6, 0.025e-6},
 		{"gemini-3.5-flash-lite", 0.3e-6, 2.5e-6, 0.03e-6},
-		{"gemini-4-argon", 2e-6, 10e-6, 0.1e-6},
+		{"gemini-4-argon", 4e-6, 20e-6, 0.2e-6},
 		{"glm-5.3-flash", 0.15e-6, 0.5e-6, 0.029e-6},
 	}
 	for _, tc := range cases {

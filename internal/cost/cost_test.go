@@ -617,7 +617,7 @@ func TestLoadPriceTableMerge(t *testing.T) {
 
 	cache := `{
       "claude-opus-4-8": {"input_cost_per_token": 0.999, "output_cost_per_token": 0.999},
-      "gpt-6-astra": {"input_cost_per_token": 0.000002, "output_cost_per_token": 0.000008},
+      "gpt-cache-only-test": {"input_cost_per_token": 0.000002, "output_cost_per_token": 0.000008},
       "text-embedding-x": {"input_cost_per_token": 0, "output_cost_per_token": 0}
     }`
 	path := CachedPricingPath()
@@ -639,7 +639,7 @@ func TestLoadPriceTableMerge(t *testing.T) {
 		t.Fatalf("curated opus rate should win; got %v ok=%v", opus.Input, ok)
 	}
 	// A model only in the cache is added.
-	gpt, ok := tbl.ResolvePrice("gpt-6-astra")
+	gpt, ok := tbl.ResolvePrice("gpt-cache-only-test")
 	if !ok || gpt.Input != 0.000002 {
 		t.Fatalf("cache-only model should resolve; got %v ok=%v", gpt.Input, ok)
 	}
