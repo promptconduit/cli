@@ -37,6 +37,8 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit cost refresh-pricing`** — fetches the latest public model-price table and caches it locally (opt-in).
 - **`promptconduit cost refresh-card`** — downloads the PromptConduit rate card (also refreshed in the background daily).
 - **`promptconduit cost reprice`** — re-derives Cursor event cost that double-counted cached tokens, with a backup; `--dry-run`.
+- **`promptconduit statusline`** — one line for Claude Code's status bar: session cost, today's cost on this machine and the team's org-wide budget left (cached, refreshed in the background); `--json`. Today's total reads only what was appended to the event log since the last run.
+- **`promptconduit statusline install|uninstall`** — points Claude Code's `statusLine` setting at it (keeps an existing statusline unless `--force`), or removes it.
 - **Unpriced model flagging** — models missing from the rate table report exact tokens and are flagged unpriced instead of guessed.
 - **`promptconduit insights spend`** — your synced spend across all machines: total, change vs previous period, cache savings, models (needs login).
 
