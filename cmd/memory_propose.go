@@ -105,6 +105,9 @@ var memoryProposalsCmd = &cobra.Command{
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if teamMemFlags.team {
+			return runTeamProposals(cmd)
+		}
 		st := memoryStore()
 		status := strings.ToLower(proposalFlags.status)
 		if status == "all" {
@@ -151,10 +154,17 @@ var memoryApproveCmd = &cobra.Command{
 	Long: `Write a pending proposal to memory, with the session it came from as its
 source. A proposal flagged as restating existing entries supersedes them;
 pass --new to keep them and add a separate entry. --text, --scope and --kind
-change the proposal as it is saved.`,
+change the proposal as it is saved.
+
+With --team, approve a proposal to your team's shared memory instead (owners
+and admins). --text, --scope and --kind edit it as it is approved; every
+member gets it on their next 'promptconduit memory sync'.`,
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if teamMemFlags.team {
+			return runTeamApprove(cmd, args[0])
+		}
 		st, done := writeStore()
 		defer done()
 		e, p, err := st.ApproveProposal(args[0], memory.ApproveOptions{
@@ -182,6 +192,9 @@ var memoryRejectCmd = &cobra.Command{
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if teamMemFlags.team {
+			return runTeamReject(cmd, args[0])
+		}
 		p, err := memoryStore().RejectProposal(args[0])
 		if err != nil {
 			return err
@@ -624,6 +637,11 @@ func init() {
 	af.BoolVar(&approveFlags.asNew, "new", false, "Add a separate entry instead of superseding the entries it restates")
 	af.BoolVar(&approveFlags.private, "private", false, "Mark the entry private (never synced or shared)")
 	af.BoolVar(&approveFlags.json, "json", false, "Output JSON")
+
+	addTeamTargetFlags(memoryProposalsCmd, false)
+	addTeamTargetFlags(memoryApproveCmd, false)
+	addTeamTargetFlags(memoryRejectCmd, false)
+	memoryRejectCmd.Flags().StringVar(&teamMemFlags.note, "note", "", "With --team: a note to the proposer saying why")
 
 	memoryCmd.AddCommand(memoryProposeCmd, memoryProposalsCmd, memoryApproveCmd, memoryRejectCmd)
 }

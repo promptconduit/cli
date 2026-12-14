@@ -963,8 +963,8 @@
       "path": "promptconduit memory",
       "usage": "promptconduit memory",
       "short": "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
-      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Search merges keyword\nranking (BM25) with meaning from a small local embedding model, downloaded\nonce on first search ('memory embeddings' turns it off or pulls it now).\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\n'memory propose' drafts entries from your recent Claude Code sessions with\nyour own AI; they wait in 'memory proposals' until you approve or reject them.\n\nAgents reach the same store through the MCP tools memory_search,\nmemory_write, memory_proposals, memory_approve and memory_reject\n('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
-      "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...\npromptconduit memory propose && promptconduit memory proposals",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Search merges keyword\nranking (BM25) with meaning from a small local embedding model, downloaded\nonce on first search ('memory embeddings' turns it off or pulls it now).\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\n'memory propose' drafts entries from your recent Claude Code sessions with\nyour own AI; they wait in 'memory proposals' until you approve or reject them.\n\nTeam memory is shared by everyone on a PromptConduit team. 'memory write\n--team' and 'memory promote <id>' propose an entry to the team; owners and\nadmins review with 'memory proposals --team' and 'memory approve|reject\n<id> --team'. Approved entries arrive in your store on 'memory sync' (even\nwith your own memory sync off), show up in search and in new sessions marked\nas team, and change only through the team. Private entries never go to a team.\n\nAgents reach the same store through the MCP tools memory_search,\nmemory_write, memory_proposals, memory_approve and memory_reject\n('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
+      "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...\npromptconduit memory propose && promptconduit memory proposals\npromptconduit memory promote 01JF3Q...          # propose one of yours to your team\npromptconduit memory proposals --team           # owners/admins: review team proposals",
       "subcommands": [
         "approve",
         "context",
@@ -972,6 +972,7 @@
         "embeddings",
         "inject",
         "list",
+        "promote",
         "proposals",
         "propose",
         "reject",
@@ -986,7 +987,7 @@
       "path": "promptconduit memory approve",
       "usage": "promptconduit memory approve <proposal-id> [flags]",
       "short": "Save a proposal as a memory entry",
-      "long": "Write a pending proposal to memory, with the session it came from as its\nsource. A proposal flagged as restating existing entries supersedes them;\npass --new to keep them and add a separate entry. --text, --scope and --kind\nchange the proposal as it is saved.",
+      "long": "Write a pending proposal to memory, with the session it came from as its\nsource. A proposal flagged as restating existing entries supersedes them;\npass --new to keep them and add a separate entry. --text, --scope and --kind\nchange the proposal as it is saved.\n\nWith --team, approve a proposal to your team's shared memory instead (owners\nand admins). --text, --scope and --kind edit it as it is approved; every\nmember gets it on their next 'promptconduit memory sync'.",
       "flags": [
         {
           "name": "json",
@@ -1004,6 +1005,11 @@
           "usage": "Add a separate entry instead of superseding the entries it restates"
         },
         {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
           "name": "private",
           "type": "bool",
           "usage": "Mark the entry private (never synced or shared)"
@@ -1012,6 +1018,11 @@
           "name": "scope",
           "type": "string",
           "usage": "Save with this scope instead"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
         },
         {
           "name": "text",
@@ -1066,6 +1077,16 @@
           "name": "json",
           "type": "bool",
           "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Delete a team entry, or withdraw your own pending team proposal (a team entry in your store is deleted through the team without it)"
         }
       ]
     },
@@ -1129,6 +1150,34 @@
       ]
     },
     {
+      "path": "promptconduit memory promote",
+      "usage": "promptconduit memory promote <id> [flags]",
+      "short": "Propose one of your entries to your team's shared memory",
+      "long": "Send a copy of a personal entry to your team as a proposal. An owner or admin\napproves it (owners and admins can pass --approve to add it at once); then\nevery member's agents get it. Your entry stays as it is.\n\nPrivate entries, entries matching your deny list and anything that looks like\na street address are never promoted.",
+      "flags": [
+        {
+          "name": "approve",
+          "type": "bool",
+          "usage": "With --team: approve it at once (owners and admins)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
+        }
+      ]
+    },
+    {
       "path": "promptconduit memory proposals",
       "usage": "promptconduit memory proposals [flags]",
       "short": "List drafted entries waiting for approval",
@@ -1139,10 +1188,20 @@
           "usage": "Output JSON"
         },
         {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
           "name": "status",
           "type": "string",
           "default": "pending",
           "usage": "pending, approved, rejected or all"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
         }
       ]
     },
@@ -1196,6 +1255,21 @@
           "name": "json",
           "type": "bool",
           "usage": "Output JSON"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "usage": "With --team: a note to the proposer saying why"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
         }
       ]
     },
@@ -1256,6 +1330,11 @@
       "long": "Write a new entry that replaces <old-id>. The new entry keeps the old one's\nscope and kind unless you pass --scope or --kind. The old entry stays on disk\n(search --all shows it) so the history of a decision is never lost.",
       "flags": [
         {
+          "name": "approve",
+          "type": "bool",
+          "usage": "With --team: approve it at once (owners and admins)"
+        },
+        {
           "name": "date",
           "type": "string",
           "usage": "When it was decided or learned, YYYY-MM-DD (default today)"
@@ -1269,6 +1348,11 @@
           "name": "kind",
           "type": "string",
           "usage": "decision, fact (default) or lesson"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
         },
         {
           "name": "private",
@@ -1284,6 +1368,11 @@
           "name": "source",
           "type": "string",
           "usage": "Where it came from: a URL or an id"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
         }
       ]
     },
@@ -1291,7 +1380,7 @@
       "path": "promptconduit memory sync",
       "usage": "promptconduit memory sync [on|off|status] [flags]",
       "short": "Copy memory to and from your PromptConduit account (off until you turn it on)",
-      "long": "Keep a copy of your memory in your PromptConduit account, so other machines\nand cloud agent sessions see the same entries, and memory_search can fall back\nto semantic search in the cloud when nothing matches locally.\n\nSync is off by default: nothing leaves this machine until you run\n'promptconduit memory sync on'. Local files stay the source of truth.\n\n  promptconduit memory sync on       turn it on and sync now\n  promptconduit memory sync          push local changes, then pull the cloud's\n  promptconduit memory sync status   show whether it is on and when it last ran\n  promptconduit memory sync off      stop syncing (the cloud copy stays)\n\nWhen it is on, 'promptconduit sync' (and the automatic sync after a session)\nsyncs memory too. The newest change to an entry wins. Entries marked private,\nentries matching ~/.promptconduit/memory/.deny, and anything that looks like\na street address are never uploaded; the API refuses them as well.",
+      "long": "Keep a copy of your memory in your PromptConduit account, so other machines\nand cloud agent sessions see the same entries, and memory_search can fall back\nto semantic search in the cloud when nothing matches locally.\n\nSync is off by default: nothing leaves this machine until you run\n'promptconduit memory sync on'. Local files stay the source of truth.\n\n  promptconduit memory sync on       turn it on and sync now\n  promptconduit memory sync          push local changes, then pull the cloud's\n  promptconduit memory sync status   show whether it is on and when it last ran\n  promptconduit memory sync off      stop syncing (the cloud copy stays)\n\nWhen it is on, 'promptconduit sync' (and the automatic sync after a session)\nsyncs memory too.\n\nTeam memory: if you are on a PromptConduit team, 'memory sync' (and the\nautomatic sync) also pulls your team's approved entries, whether or not your\nown memory sync is on. That only downloads; nothing of yours is uploaded. The newest change to an entry wins. Entries marked private,\nentries matching ~/.promptconduit/memory/.deny, and anything that looks like\na street address are never uploaded; the API refuses them as well.",
       "flags": [
         {
           "name": "json",
@@ -1306,6 +1395,11 @@
       "short": "Remember one decision, fact or lesson ('-' reads the text from stdin)",
       "flags": [
         {
+          "name": "approve",
+          "type": "bool",
+          "usage": "With --team: approve it at once (owners and admins)"
+        },
+        {
           "name": "date",
           "type": "string",
           "usage": "When it was decided or learned, YYYY-MM-DD (default today)"
@@ -1319,6 +1413,11 @@
           "name": "kind",
           "type": "string",
           "usage": "decision, fact (default) or lesson"
+        },
+        {
+          "name": "org",
+          "type": "string",
+          "usage": "Team id, slug or name with --team (default: your only team, or $PROMPTCONDUIT_ORG)"
         },
         {
           "name": "private",
@@ -1339,6 +1438,11 @@
           "name": "supersedes",
           "type": "stringSlice",
           "usage": "Ids of entries this one replaces"
+        },
+        {
+          "name": "team",
+          "type": "bool",
+          "usage": "Act on your team's shared memory instead of your own"
         }
       ]
     },

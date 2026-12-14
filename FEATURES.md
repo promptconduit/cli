@@ -83,6 +83,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit memory show <id>`** — shows one entry in full.
 - **`promptconduit memory supersede <old-id> <text...|->`** — replaces an entry; the old one drops out of search.
 - **`promptconduit memory delete <id>`** — erases an entry's text, keeping a tombstone id.
+- **Team memory** — `memory write --team` and `memory promote <id>` propose an entry to your PromptConduit team (private entries never); owners and admins review with `memory proposals --team` and `memory approve|reject <id> --team` (`--approve` adds at once). `memory sync` pulls the team's approved entries and tombstones into the local store even with personal sync off; they show in search, list (`team` kind) and the session-start context, marked as team, and change only through the team (`memory supersede|delete` on a team entry go to the API). Leaving a team removes its entries.
 - **`promptconduit memory propose`** — drafts decisions, facts and lessons from recent local Claude Code transcripts with your own AI (Claude Code subscription, or `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`), no account; each transcript is read once; deny list and address guard apply; drafts that restate an entry are flagged as possible supersedes; `--since`, `--repo`, `--sessions`, `--force`, `--dry-run`, `--json`.
 - **`promptconduit memory proposals`** — lists drafts waiting for approval (nothing is remembered until approved); `--status pending|approved|rejected|all`, `--json`.
 - **`promptconduit memory approve <id>`** — saves a proposal as an entry with its session as `source`, superseding the entries it restates; `--new`, `--text`, `--scope`, `--kind`, `--private`.
@@ -124,6 +125,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`memory_search`** — hybrid (keyword + local embeddings) search of local memory, `keyword` for BM25 only; the model downloads in the background on first use; cloud semantic fallback when sync is on.
 - **`memory_write`** — saves a decision, fact or lesson, optionally superseding older entries.
 - **`memory_proposals` / `memory_approve` / `memory_reject`** — review memory entries drafted from sessions by `memory propose`; approve (optionally edited, superseding what it restates) or reject.
+- **`team_memory_propose` / `team_memory_proposals` / `team_memory_approve` / `team_memory_reject` / `team_memory_delete`** — the team's shared memory: propose or promote, list, and (owners and admins) approve, reject or delete; approve, reject and delete are marked destructive.
 - **`my_spend`** — your synced spend across machines.
 - **`my_insights`** — your synced usage summary: sessions, streaks, top tools, error patterns.
 - **`my_trends`** — your agent coaching trends and suggestions.

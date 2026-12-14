@@ -126,6 +126,9 @@ func ContextBlock(entries []Entry, maxChars int) (string, int) {
 	var b strings.Builder
 	b.WriteString("## Memory (PromptConduit)\n\n")
 	b.WriteString("Decisions, facts and lessons saved in earlier sessions for this project and portfolio-wide, most binding first. ")
+	if hasTeam(entries) {
+		b.WriteString("Entries marked team were approved for your whole team. ")
+	}
 	b.WriteString("Follow them unless the user says otherwise. Search for more with the memory_search tool; ")
 	b.WriteString("save new ones with memory_write (pass supersedes when one replaces an entry below).\n\n")
 	n := 0
@@ -134,7 +137,11 @@ func ContextBlock(entries []Entry, maxChars int) (string, int) {
 		if r := []rune(body); len(r) > InjectEntryChars {
 			body = strings.TrimSpace(string(r[:InjectEntryChars-1])) + "…"
 		}
-		line := fmt.Sprintf("- [%s, %s, %s] %s (id %s)\n", e.Kind, e.Scope, e.Date, body, e.ID)
+		kind := e.Kind
+		if e.IsTeam() {
+			kind = "team " + kind
+		}
+		line := fmt.Sprintf("- [%s, %s, %s] %s (id %s)\n", kind, e.Scope, e.Date, body, e.ID)
 		if maxChars > 0 && b.Len()+len(line) > maxChars {
 			break
 		}
@@ -148,4 +155,13 @@ func ContextBlock(entries []Entry, maxChars int) (string, int) {
 		fmt.Fprintf(&b, "\n(%d more not shown: use memory_search.)\n", len(entries)-n)
 	}
 	return b.String(), n
+}
+
+func hasTeam(es []Entry) bool {
+	for _, e := range es {
+		if e.IsTeam() {
+			return true
+		}
+	}
+	return false
 }

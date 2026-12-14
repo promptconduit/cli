@@ -50,6 +50,7 @@ type Entry struct {
 	Supersedes []string `json:"supersedes,omitempty"`
 	Private    bool     `json:"private"`
 	Deleted    bool     `json:"deleted,omitempty"` // tombstone
+	Team       string   `json:"team,omitempty"`    // the team's id for an approved team entry; "" = personal
 	Body       string   `json:"body"`
 
 	// Set on read: the id of the live entry that replaces this one.
@@ -79,6 +80,10 @@ func ValidKind(k string) bool {
 
 // ErrDenied is returned when an entry matches the deny list.
 var ErrDenied = errors.New("refused: the entry matches a pattern in the memory deny list")
+
+// ErrTeamEntry is returned when a local change is asked of a team entry: the
+// team's copy in the API is the source of truth, so it changes there.
+var ErrTeamEntry = errors.New("that is a team entry: delete or replace it through the team (promptconduit memory delete <id> or supersede <id> while signed in)")
 
 // ErrNotFound is returned when no entry has the given id.
 var ErrNotFound = errors.New("no memory entry with that id")
@@ -134,6 +139,7 @@ func (s *Store) Write(e Entry) (Entry, error) {
 	e.ID = NewID(now)
 	e.UpdatedAt = now.UTC().Format(time.RFC3339)
 	e.Deleted = false
+	e.Team = ""
 	e.SupersededBy = ""
 	if err := s.save(e); err != nil {
 		return Entry{}, err
@@ -148,6 +154,9 @@ func (s *Store) Delete(id string) (Entry, error) {
 	e, err := s.Get(id)
 	if err != nil {
 		return Entry{}, err
+	}
+	if e.IsTeam() {
+		return Entry{}, ErrTeamEntry
 	}
 	e.Deleted = true
 	e.Body = ""
@@ -421,6 +430,9 @@ func format(e Entry) string {
 	}
 	fmt.Fprintf(&b, "supersedes: %s\n", jsonStr(sup))
 	fmt.Fprintf(&b, "private: %t\n", e.Private)
+	if e.Team != "" {
+		fmt.Fprintf(&b, "team: %s\n", jsonStr(e.Team))
+	}
 	if e.Deleted {
 		b.WriteString("deleted: true\n")
 	}
@@ -482,6 +494,8 @@ func parse(s string) (Entry, error) {
 			e.Private = v == "true"
 		case "deleted":
 			e.Deleted = v == "true"
+		case "team":
+			e.Team = unquote(v)
 		}
 	}
 	if !idRe.MatchString(e.ID) {

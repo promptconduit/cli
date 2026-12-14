@@ -1039,6 +1039,189 @@
       }
     },
     {
+      "name": "team_memory_approve",
+      "title": "Approve team memory",
+      "description": "Approve a pending team memory proposal (owners and admins), so every member's agents get it; an entry it supersedes stops showing for everyone. Only after the user agreed. text, scope and kind edit it as it is approved.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": false,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The team memory id (from team_memory_proposals).",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Approve as this kind instead.",
+            "enum": [
+              "decision",
+              "fact",
+              "lesson"
+            ],
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "Approve with this scope instead.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Approve with this text instead.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_memory_delete",
+      "title": "Delete team memory",
+      "description": "Delete a team memory entry for everyone (owners and admins), or withdraw the user's own pending proposal. Prefer team_memory_propose with supersedes when a decision changed. Only after the user agreed.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The team memory id (from team_memory_proposals).",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_memory_proposals",
+      "title": "List team memory",
+      "description": "List the team's shared memory by status: pending proposals (default), approved, rejected or all. Members see approved entries and their own proposals; owners and admins see every proposal (can_review says which). Show pending ones to an owner or admin and approve or reject only what they choose.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "status": {
+            "description": "Which entries (default pending).",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "all"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_memory_propose",
+      "title": "Propose team memory",
+      "description": "Propose a decision, fact or lesson for the user's whole team, or promote one of their own memory entries (pass entry_id). Owners and admins approve it; then every member's agents get it. Only when the user asked to share it with the team. Private entries and street addresses are refused. approve: true adds it at once, for owners and admins only, and only when the user said so.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "approve": {
+            "description": "Approve at once (owners and admins; default false).",
+            "type": "boolean"
+          },
+          "entry_id": {
+            "description": "Promote this personal memory entry instead of writing new text.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "What it is (default fact).",
+            "enum": [
+              "decision",
+              "fact",
+              "lesson"
+            ],
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "\"portfolio\" (default) or a project name.",
+            "type": "string"
+          },
+          "source": {
+            "description": "Where it came from: a URL or an id.",
+            "type": "string"
+          },
+          "supersedes": {
+            "description": "Ids of approved team entries this one replaces.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "description": "The entry: one short, self-contained paragraph. Omit when promoting entry_id.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "team_memory_reject",
+      "title": "Reject team memory",
+      "description": "Reject a pending team memory proposal (owners and admins), with an optional note the proposer sees. Only after the user agreed.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The team memory id (from team_memory_proposals).",
+            "type": "string"
+          },
+          "note": {
+            "description": "Why, for the proposer.",
+            "type": "string"
+          },
+          "org": {
+            "description": "Team id, slug or name. Optional when you belong to one team.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "team_remove_budget",
       "title": "Remove a team budget",
       "description": "Delete a budget by id (from team_budgets). Owners and admins.",

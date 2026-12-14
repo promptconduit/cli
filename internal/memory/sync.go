@@ -24,6 +24,10 @@ const PushBatch = 100
 type SyncState struct {
 	Enabled bool                    `json:"enabled"`
 	Remotes map[string]*RemoteState `json:"remotes,omitempty"`
+	// Teams holds the team-memory pull cursors, keyed "<api url>#team:<team id>".
+	Teams map[string]*RemoteState `json:"teams,omitempty"`
+	// TeamsLastSync is when team memory was last pulled (RFC 3339), any API.
+	TeamsLastSync string `json:"teams_last_sync,omitempty"`
 }
 
 // RemoteState is the sync position against one API (keyed by its URL).
@@ -142,6 +146,9 @@ func (s *Store) uploadRefusal(e Entry) string {
 	if e.Private {
 		return "private"
 	}
+	if e.IsTeam() {
+		return "team" // the team's copy lives in the API already
+	}
 	if e.Deleted {
 		return ""
 	}
@@ -218,7 +225,7 @@ func (s *Store) Sync(r Remote, key string) (SyncReport, error) {
 			continue
 		}
 		if why := s.uploadRefusal(e); why != "" {
-			if why != "private" {
+			if why != "private" && why != "team" {
 				rep.Refused = append(rep.Refused, Skipped{ID: e.ID, Reason: why})
 			}
 			continue
@@ -262,11 +269,12 @@ func (s *Store) Sync(r Remote, key string) (SyncReport, error) {
 		}
 		for _, e := range pg.Entries {
 			e.ID = normID(e.ID)
+			e.Team = ""
 			if e.Private || !idRe.MatchString(e.ID) {
 				continue
 			}
 			local, err := s.Get(e.ID)
-			if err == nil && (local.Private || !newer(e.UpdatedAt, local.UpdatedAt)) {
+			if err == nil && (local.Private || local.IsTeam() || !newer(e.UpdatedAt, local.UpdatedAt)) {
 				continue
 			}
 			if !e.Deleted && s.checkDeny(e.Body+"\n"+e.Source) != nil {
