@@ -105,7 +105,8 @@ var teamSpendCmd = &cobra.Command{
 	Short: "Team spend totals and breakdowns",
 	Long: `Team spend for a period with breakdowns by member, repo, client, model,
 branch, pull request and day. Without --by, shows the top members, repos and
-models; with --by, shows that one breakdown.`,
+models; with --by, shows that one breakdown. When the team connected a vendor
+bill (team billing-sources), the real bill shows next to the estimate.`,
 	RunE: runTeamSpend,
 }
 
@@ -515,6 +516,7 @@ func writeTeamSpend(out io.Writer, org teamOrgInfo, data map[string]interface{},
 	if s := jsonNum(cache["savingsUsd"]); s > 0 {
 		_, _ = fmt.Fprintf(out, "  Cache saved  %s (%.0f%% hit rate)\n", fmtUSD(s), jsonNum(cache["hitRate"])*100)
 	}
+	writeBilledLines(out, data["billed"])
 
 	sections := []string{"member", "repo", "model"}
 	if by != "" {

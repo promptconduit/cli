@@ -63,7 +63,9 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit team create <name>`** — creates a team with you as owner; `--slug`, `--no-history` (by default adds your last 30 days of usage).
 - **`promptconduit team invite <email>`** — invites someone and returns the invite link; `--role member|admin|viewer` (owners and admins).
 - **`promptconduit team join <invite-link|token>`** — accepts an invite; `--share-history` adds your last 30 days.
-- **`promptconduit team spend`** — team spend totals and breakdowns by member, repo, client, model, branch, PR and day; `--by`, `--period`, `--limit`.
+- **`promptconduit team spend`** — team spend totals and breakdowns by member, repo, client, model, branch, PR and day; `--by`, `--period`, `--limit`. Shows the real vendor bill vs the estimate (variance %) when a billing source is connected.
+- **`promptconduit team billing-sources`** — real vendor bills next to estimates: connected sources (key hint only), last import, billed vs estimated and variance %; `--period`, `--json`.
+- **`promptconduit team billing-sources anthropic [admin-key|-]`** — connect an Anthropic Admin API key (owners; `-` reads it from stdin; checked, stored encrypted by the service, 90 days imported); `--disconnect --yes` removes it and its imported bills.
 - **`promptconduit team savings`** — cache savings earned, model-mix saving opportunity, runaway sessions.
 - **`promptconduit team export`** — team spend as CSV grouped by client, repo, member, pr or day; `--by`, `-o`.
 - **`promptconduit team tag <repo> [client]`** — attributes a repo's spend to a client; `--clear` (owners and admins).
@@ -125,7 +127,9 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`my_insights`** — your synced usage summary: sessions, streaks, top tools, error patterns.
 - **`my_trends`** — your agent coaching trends and suggestions.
 - **`team_list`** — your teams with role and plan.
-- **`team_spend`** — team spend totals, cache savings and breakdowns.
+- **`team_spend`** — team spend totals, cache savings and breakdowns, plus billed vs estimated per connected vendor.
+- **`team_billing_sources`** — connected vendor bills and billed vs estimated USD with variance %.
+- **`team_disconnect_billing_source`** — remove a vendor admin key and its imported bills (owners; destructive, needs `confirm: true`).
 - **`team_ci`** — team GitHub Actions spend and CI waste for a period.
 - **`team_savings`** — where the team could spend less.
 - **`team_budgets`** — budgets with month-to-date and projected spend.
