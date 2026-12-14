@@ -39,7 +39,9 @@ case-insensitively anywhere, a line starting with "re:" is a regular
 expression, and # starts a comment. 'write' refuses entries that match.
 
 Agents reach the same store through the MCP tools memory_search and
-memory_write ('promptconduit mcp').`,
+memory_write ('promptconduit mcp'). New Claude Code sessions also start with
+this project's top entries in their context ('memory context' shows them,
+'memory inject off' stops it).`,
 	Example: `  promptconduit memory write --kind decision --scope acme-api "Merge your own PRs once CI is green."
   promptconduit memory search "who merges PRs"
   promptconduit memory list --scope acme-api --json

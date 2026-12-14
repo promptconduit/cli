@@ -78,6 +78,9 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit memory show <id>`** — shows one entry in full.
 - **`promptconduit memory supersede <old-id> <text...|->`** — replaces an entry; the old one drops out of search.
 - **`promptconduit memory delete <id>`** — erases an entry's text, keeping a tombstone id.
+- **Memory at session start** — the Claude Code SessionStart hook adds this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; decisions, lessons, facts; capped size) to each new session's context; local only.
+- **`promptconduit memory context`** — prints the block a new session in this project starts with; `--dir`, `--limit`, `--max-chars`, `--json`.
+- **`promptconduit memory inject [on|off|status]`** — turns session-start memory on (default) or off.
 - **`promptconduit memory sync [on|off|status]`** — opt-in sync of memory to your account for other machines and cloud agents, with cloud semantic-search fallback; private entries, `.deny` matches and addresses are never uploaded.
 
 ## Skills

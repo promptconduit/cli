@@ -152,6 +152,14 @@ func processHookEvent() error {
 	// Write to local events file for macOS app
 	writeLocalEvent(hookEvent, cwd, sessionID)
 
+	// A new Claude Code session starts with this project's top memories in
+	// its context (local store → local agent; nothing is sent). Off with
+	// `promptconduit memory inject off`.
+	if tool == "claude-code" && hookEvent == "SessionStart" {
+		hookAdditionalContext = sessionMemoryContext(cwd)
+		hookContextEvent = hookEvent
+	}
+
 	// Claude Code saves no transcript in an inherited child session, which
 	// silently zeroes that session's cost and sync. Record it on Stop (in both
 	// local-only and cloud mode) so status and setup_status can warn about it.
@@ -530,11 +538,26 @@ func recordCursorCost(rawInput []byte) {
 
 // outputContinueResponse writes the success response to stdout
 func outputContinueResponse() {
-	response := map[string]interface{}{
-		"continue": true,
-	}
-	data, _ := json.Marshal(response)
+	data, _ := json.Marshal(continueResponse(hookContextEvent, hookAdditionalContext))
 	fmt.Println(string(data))
+}
+
+// hookAdditionalContext, when set, is added to the agent's context through
+// the hook reply (Claude Code hookSpecificOutput.additionalContext) for the
+// hookContextEvent event.
+var hookAdditionalContext, hookContextEvent string
+
+// continueResponse is the hook reply: always continue, plus extra context
+// for the agent when there is any.
+func continueResponse(event, additionalContext string) map[string]interface{} {
+	response := map[string]interface{}{"continue": true}
+	if event != "" && additionalContext != "" {
+		response["hookSpecificOutput"] = map[string]interface{}{
+			"hookEventName":     event,
+			"additionalContext": additionalContext,
+		}
+	}
+	return response
 }
 
 // debugLog mirrors a debug-level message to stderr (real-time visibility

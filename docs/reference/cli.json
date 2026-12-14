@@ -963,10 +963,12 @@
       "path": "promptconduit memory",
       "usage": "promptconduit memory",
       "short": "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
-      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp').",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
       "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...",
       "subcommands": [
+        "context",
         "delete",
+        "inject",
         "list",
         "search",
         "show",
@@ -976,10 +978,54 @@
       ]
     },
     {
+      "path": "promptconduit memory context",
+      "usage": "promptconduit memory context [flags]",
+      "short": "Print the memory block a new agent session in this project starts with",
+      "long": "Print the memory that the Claude Code SessionStart hook adds to a new\nsession's context: this project's entries first, then portfolio-wide ones;\ndecisions, then lessons, then facts; newest first.\n\nThe project is matched by scope against the git remote (\"owner/name\"), the\nrepo name and the main checkout's folder name, so 'memory write --scope api'\nreaches every session in that repo and its worktrees.\n\nTurn the injection off with 'promptconduit memory inject off'.",
+      "example": "promptconduit memory context\npromptconduit memory context --dir ~/code/acme-api --json",
+      "flags": [
+        {
+          "name": "dir",
+          "type": "string",
+          "usage": "Project directory (default: current directory)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": "12",
+          "usage": "Max entries"
+        },
+        {
+          "name": "max-chars",
+          "type": "int",
+          "default": "6000",
+          "usage": "Max size of the block in characters (0 = no cap)"
+        }
+      ]
+    },
+    {
       "path": "promptconduit memory delete",
       "usage": "promptconduit memory delete <id> [flags]",
       "short": "Forget an entry (its text is erased; a tombstone keeps the id)",
       "long": "Erase an entry's text. A small tombstone file keeps the id so the deletion\ncan be carried to other copies of the store later. Prefer 'supersede' when a\ndecision changed; use 'delete' for entries that were wrong or should not\nhave been written.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory inject",
+      "usage": "promptconduit memory inject [on|off|status] [flags]",
+      "short": "Turn adding memory to new Claude Code sessions on or off (on by default)",
+      "long": "When on (the default), the Claude Code SessionStart hook installed by\n'promptconduit install claude-code' adds this project's top memories to each\nnew session's context, so the agent follows earlier decisions without having\nto call memory_search first. See what it adds with 'promptconduit memory context'.\n\nNothing is sent anywhere by this: the block goes from the local store into\nthe local agent's context.",
       "flags": [
         {
           "name": "json",
