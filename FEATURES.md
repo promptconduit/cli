@@ -80,6 +80,10 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit memory show <id>`** — shows one entry in full.
 - **`promptconduit memory supersede <old-id> <text...|->`** — replaces an entry; the old one drops out of search.
 - **`promptconduit memory delete <id>`** — erases an entry's text, keeping a tombstone id.
+- **`promptconduit memory propose`** — drafts decisions, facts and lessons from recent local Claude Code transcripts with your own AI (Claude Code subscription, or `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`), no account; each transcript is read once; deny list and address guard apply; drafts that restate an entry are flagged as possible supersedes; `--since`, `--repo`, `--sessions`, `--force`, `--dry-run`, `--json`.
+- **`promptconduit memory proposals`** — lists drafts waiting for approval (nothing is remembered until approved); `--status pending|approved|rejected|all`, `--json`.
+- **`promptconduit memory approve <id>`** — saves a proposal as an entry with its session as `source`, superseding the entries it restates; `--new`, `--text`, `--scope`, `--kind`, `--private`.
+- **`promptconduit memory reject <id>`** — drops a proposal; the same idea is not proposed again.
 - **Memory at session start** — the Claude Code SessionStart hook adds this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; decisions, lessons, facts; capped size) to each new session's context; local only.
 - **`promptconduit memory context`** — prints the block a new session in this project starts with; `--dir`, `--limit`, `--max-chars`, `--json`.
 - **`promptconduit memory inject [on|off|status]`** — turns session-start memory on (default) or off.
@@ -116,6 +120,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`setup_status`** — which tools have hooks and MCP installed, sign-in and sync state, missing-transcript warnings (local).
 - **`memory_search`** — searches local memory (cloud semantic fallback when sync is on).
 - **`memory_write`** — saves a decision, fact or lesson, optionally superseding older entries.
+- **`memory_proposals` / `memory_approve` / `memory_reject`** — review memory entries drafted from sessions by `memory propose`; approve (optionally edited, superseding what it restates) or reject.
 - **`my_spend`** — your synced spend across machines.
 - **`my_insights`** — your synced usage summary: sessions, streaks, top tools, error patterns.
 - **`my_trends`** — your agent coaching trends and suggestions.

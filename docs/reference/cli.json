@@ -963,18 +963,60 @@
       "path": "promptconduit memory",
       "usage": "promptconduit memory",
       "short": "Remember decisions, facts and lessons for your agents (local; cloud sync is opt-in)",
-      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\nAgents reach the same store through the MCP tools memory_search and\nmemory_write ('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
-      "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...",
+      "long": "A local memory your agents can search before asking you the same question\ntwice. Each entry is one short paragraph: a decision, a fact or a lesson,\nscoped to \"portfolio\" (applies everywhere) or to one project.\n\nEntries are Markdown files in ~/.promptconduit/memory/, one per entry. Nothing\nleaves this machine unless you turn on 'promptconduit memory sync', which keeps\na copy in your PromptConduit account (off by default). Local search is keyword\nranking (BM25), no embeddings.\n\nWhen a decision changes, write the new one with 'supersede': the old entry\ndrops out of search (see it again with --all).\n\nTo keep something out of memory for good, list it in\n~/.promptconduit/memory/.deny, one pattern per line: plain text matches\ncase-insensitively anywhere, a line starting with \"re:\" is a regular\nexpression, and # starts a comment. 'write' refuses entries that match.\n\n'memory propose' drafts entries from your recent Claude Code sessions with\nyour own AI; they wait in 'memory proposals' until you approve or reject them.\n\nAgents reach the same store through the MCP tools memory_search,\nmemory_write, memory_proposals, memory_approve and memory_reject\n('promptconduit mcp'). New Claude Code sessions also start with\nthis project's top entries in their context ('memory context' shows them,\n'memory inject off' stops it).",
+      "example": "promptconduit memory write --kind decision --scope acme-api \"Merge your own PRs once CI is green.\"\npromptconduit memory search \"who merges PRs\"\npromptconduit memory list --scope acme-api --json\npromptconduit memory supersede 01JF3Q... \"Merges need a second reviewer from 2027-01-01.\"\npromptconduit memory show 01JF3Q...\npromptconduit memory propose && promptconduit memory proposals",
       "subcommands": [
+        "approve",
         "context",
         "delete",
         "inject",
         "list",
+        "proposals",
+        "propose",
+        "reject",
         "search",
         "show",
         "supersede",
         "sync",
         "write"
+      ]
+    },
+    {
+      "path": "promptconduit memory approve",
+      "usage": "promptconduit memory approve <proposal-id> [flags]",
+      "short": "Save a proposal as a memory entry",
+      "long": "Write a pending proposal to memory, with the session it came from as its\nsource. A proposal flagged as restating existing entries supersedes them;\npass --new to keep them and add a separate entry. --text, --scope and --kind\nchange the proposal as it is saved.",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "kind",
+          "type": "string",
+          "usage": "Save as this kind instead: decision, fact or lesson"
+        },
+        {
+          "name": "new",
+          "type": "bool",
+          "usage": "Add a separate entry instead of superseding the entries it restates"
+        },
+        {
+          "name": "private",
+          "type": "bool",
+          "usage": "Mark the entry private (never synced or shared)"
+        },
+        {
+          "name": "scope",
+          "type": "string",
+          "usage": "Save with this scope instead"
+        },
+        {
+          "name": "text",
+          "type": "string",
+          "usage": "Save this text instead of the drafted text"
+        }
       ]
     },
     {
@@ -1063,6 +1105,77 @@
           "name": "scope",
           "type": "string",
           "usage": "Only this project's entries plus portfolio-wide ones"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory proposals",
+      "usage": "promptconduit memory proposals [flags]",
+      "short": "List drafted entries waiting for approval",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "status",
+          "type": "string",
+          "default": "pending",
+          "usage": "pending, approved, rejected or all"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory propose",
+      "usage": "promptconduit memory propose [flags]",
+      "short": "Draft memory entries from recent Claude Code sessions, for you to approve",
+      "long": "Read recent Claude Code transcripts on this machine and draft the decisions,\nfacts and lessons worth remembering. The drafts wait as proposals: nothing\njoins memory until you approve one ('memory proposals', 'memory approve',\n'memory reject').\n\nDrafting runs on this machine with your own AI: the Claude Code CLI (your\nsubscription) when it is installed, else ANTHROPIC_API_KEY or OPENAI_API_KEY.\nNo PromptConduit account is needed and nothing is uploaded; an approved entry\nreaches the cloud only if you turned on 'memory sync'.\n\nEach transcript is read once (--force reads them again). Drafts that match the\ndeny list or contain a street address are dropped, so are ones you rejected\nbefore. A draft that restates an existing entry is flagged as a possible\nsupersede of it.",
+      "example": "promptconduit memory propose                  # this project, last 14 days\npromptconduit memory propose --since 30d --repo ''   # every project\npromptconduit memory propose --dry-run --json",
+      "flags": [
+        {
+          "name": "dry-run",
+          "type": "bool",
+          "usage": "Show the drafts without queueing them"
+        },
+        {
+          "name": "force",
+          "type": "bool",
+          "usage": "Read sessions that were already read"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "Only sessions in this project (default: the current repo; '' for every project)"
+        },
+        {
+          "name": "sessions",
+          "type": "int",
+          "default": "20",
+          "usage": "Max sessions to read, newest first"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "default": "14d",
+          "usage": "Read sessions from this far back: 14d, 36h or a date (2026-12-01)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit memory reject",
+      "usage": "promptconduit memory reject <proposal-id> [flags]",
+      "short": "Drop a proposal; the same idea is not proposed again",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "Output JSON"
         }
       ]
     },
