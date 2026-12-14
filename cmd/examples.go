@@ -25,7 +25,9 @@ func init() {
   promptconduit cost session --session <id> --from 2026-11-26T15:16:28Z --to 2026-11-26T15:48:22Z --json`,
 
 		&costHistoryCmd.Example: `  promptconduit cost history
-  promptconduit cost history --days 30 --json`,
+  promptconduit cost history --days 30 --json
+  promptconduit cost history --hourly --json
+  promptconduit cost history --by tool --days 365`,
 
 		&sessionsCmd.Example: `  promptconduit sessions                    # interrupted sessions, last 12h
   promptconduit sessions --all --since 48h

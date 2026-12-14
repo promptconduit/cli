@@ -20,6 +20,8 @@ var (
 	costCwd     string
 	costJSON    bool
 	costDays    int
+	costHourly  bool
+	costBy      string
 	costSession string
 	costFrom    string
 	costTo      string
@@ -70,8 +72,16 @@ keep only the requests stamped inside that window, both ends inclusive.`,
 }
 
 var costHistoryCmd = &cobra.Command{
-	Use:          "history",
-	Short:        "Daily cost over recent days, from the local event log",
+	Use:   "history",
+	Short: "Daily cost over recent days, from the local event log",
+	Long: `Aggregate priced AI requests from the local event log (subagent spend
+included). Days are local calendar days; --days accepts 1 to 365, though the
+log only keeps its retention window.
+
+  --hourly   group by local hour of day (24 buckets) over the whole window
+  --by tool  one row per day and capture tool (e.g. claude-code, cursor)
+
+Everything is computed locally. --json works with every form.`,
 	SilenceUsage: true,
 	// Errors are printed (main exits silently), so a bad --days or an
 	// unreadable log says why instead of just exiting 1.
@@ -112,7 +122,9 @@ func init() {
 		c.Flags().StringVar(&costTo, "to", "", "with --session: only requests at or before this RFC3339 time")
 	}
 
-	costHistoryCmd.Flags().IntVar(&costDays, "days", 7, "number of days to include")
+	costHistoryCmd.Flags().IntVar(&costDays, "days", 7, "number of days to include (1-365)")
+	costHistoryCmd.Flags().BoolVar(&costHourly, "hourly", false, "group by local hour of day instead of by day")
+	costHistoryCmd.Flags().StringVar(&costBy, "by", "", "split each day by capture tool (value: tool)")
 	costHistoryCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a table")
 	costRepriceCmd.Flags().BoolVar(&costRepriceDryRun, "dry-run", false, "show what would change without writing")
 

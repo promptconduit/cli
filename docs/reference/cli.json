@@ -400,13 +400,24 @@
       "path": "promptconduit cost history",
       "usage": "promptconduit cost history [flags]",
       "short": "Daily cost over recent days, from the local event log",
-      "example": "promptconduit cost history\npromptconduit cost history --days 30 --json",
+      "long": "Aggregate priced AI requests from the local event log (subagent spend\nincluded). Days are local calendar days; --days accepts 1 to 365, though the\nlog only keeps its retention window.\n\n  --hourly   group by local hour of day (24 buckets) over the whole window\n  --by tool  one row per day and capture tool (e.g. claude-code, cursor)\n\nEverything is computed locally. --json works with every form.",
+      "example": "promptconduit cost history\npromptconduit cost history --days 30 --json\npromptconduit cost history --hourly --json\npromptconduit cost history --by tool --days 365",
       "flags": [
+        {
+          "name": "by",
+          "type": "string",
+          "usage": "split each day by capture tool (value: tool)"
+        },
         {
           "name": "days",
           "type": "int",
           "default": "7",
-          "usage": "number of days to include"
+          "usage": "number of days to include (1-365)"
+        },
+        {
+          "name": "hourly",
+          "type": "bool",
+          "usage": "group by local hour of day instead of by day"
         },
         {
           "name": "json",

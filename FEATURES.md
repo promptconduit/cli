@@ -33,7 +33,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 ## Cost
 
 - **`promptconduit cost`** / **`promptconduit cost session`** — current session's cost (total USD, tokens, per-model breakdown, cache savings), 100% local; `--cwd`, `--session`, `--from`, `--to`, `--json`.
-- **`promptconduit cost history`** — daily cost, requests and tokens over the last N days from the local log, subagent spend included; `--days`, `--json`.
+- **`promptconduit cost history`** — daily cost, requests and tokens over the last N days from the local log, subagent spend included; `--days` (up to 365), `--hourly` (cost, requests and tokens by local hour of day), `--by tool` (one row per day and capture tool), `--json`.
 - **`promptconduit cost refresh-pricing`** — fetches the latest public model-price table and caches it locally (opt-in).
 - **`promptconduit cost refresh-card`** — downloads the PromptConduit rate card (also refreshed in the background daily).
 - **`promptconduit cost reprice`** — re-derives Cursor event cost that double-counted cached tokens, with a backup; `--dry-run`.
