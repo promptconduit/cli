@@ -60,6 +60,10 @@ This is the engine behind the editor extension's automatic session restore;
 			return enc.Encode(list)
 		}
 		printSessionsTable(cmd, list)
+		if w := claudeRetentionReport().Warning(); w != "" {
+			_, _ = fmt.Fprintln(cmd.OutOrStdout())
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), w)
+		}
 		return nil
 	},
 }

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/signal"
@@ -24,6 +25,7 @@ var (
 	syncLimit  int
 	syncFile   string
 	syncDelay  int
+	syncJSON   bool
 )
 
 // Chunking configuration
@@ -54,7 +56,8 @@ Examples:
   promptconduit sync              # Sync all supported tools
   promptconduit sync claude-code  # Sync only Claude Code
   promptconduit sync cursor       # Sync only Cursor
-  promptconduit sync --dry-run    # Show what would be synced
+  promptconduit sync --dry-run    # Show what would be synced, and warn about transcripts near deletion
+  promptconduit sync --dry-run --json   # Retention report only (at-risk count, oldest date)
   promptconduit sync --force      # Re-sync already synced files
   promptconduit sync --since 2025-01-01
   promptconduit sync --limit 10   # Sync only 10 most recent
@@ -69,6 +72,7 @@ func init() {
 	syncCmd.Flags().StringVar(&syncSince, "since", "", "Only sync transcripts modified after this date (YYYY-MM-DD)")
 	syncCmd.Flags().IntVar(&syncLimit, "limit", 0, "Maximum number of transcripts to sync (0 = unlimited)")
 	syncCmd.Flags().StringVar(&syncFile, "file", "", "Sync a specific transcript file (for auto-sync)")
+	syncCmd.Flags().BoolVar(&syncJSON, "json", false, "With --dry-run, print only the retention report (at_risk_count, oldest_date) as JSON")
 	syncCmd.Flags().IntVar(&syncDelay, "delay", 0, "Delay in seconds before syncing (for auto-sync to wait for file flush)")
 	rootCmd.AddCommand(syncCmd)
 }
@@ -105,6 +109,16 @@ func runSync(cmd *cobra.Command, args []string) error {
 	// Handle delay (used by auto-sync to wait for transcript file flush)
 	if syncDelay > 0 {
 		time.Sleep(time.Duration(syncDelay) * time.Second)
+	}
+
+	// --json is the read-only retention report: no sign-in needed, no network.
+	if syncJSON {
+		if !syncDryRun {
+			return fmt.Errorf("--json needs --dry-run")
+		}
+		enc := json.NewEncoder(cmd.OutOrStdout())
+		enc.SetIndent("", "  ")
+		return enc.Encode(claudeRetentionReport())
 	}
 
 	// Load config
@@ -335,6 +349,10 @@ func runSync(cmd *cobra.Command, args []string) error {
 	fmt.Println()
 	if syncDryRun {
 		fmt.Printf("Dry run complete: %d transcript(s) would be synced\n", totalSynced)
+		if w := claudeRetentionReport().Warning(); w != "" {
+			fmt.Println()
+			fmt.Println(w)
+		}
 	} else {
 		fmt.Printf("Sync complete: %d synced, %d skipped, %d errors", totalSynced, totalSkipped, totalErrors)
 		if plansSynced > 0 {
