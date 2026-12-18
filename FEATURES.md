@@ -17,7 +17,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **Attachment capture** — extracts images, documents and text files referenced in prompts and uploads them with the event.
 - **Cloud forwarding** — with an API key, events are sent to `/v1/events/raw` in batches (spooled, flushed at turn/session end; `--batch-upload=false` sends one request per event).
 - **Auto-sync after a session** — on Claude Code / Cursor Stop or SessionEnd, the session transcript is uploaded in the background (debounced; cloud mode only).
-- **`promptconduit sync [claude-code|cursor]`** — manually uploads historical transcripts and Claude Code plan files (`~/.claude/plans/*.md`); `--dry-run`, `--force`, `--since`, `--limit`, `--file`.
+- **`promptconduit sync [claude-code|cursor]`** — manually uploads historical transcripts and Claude Code plan files (`~/.claude/plans/*.md`); `--dry-run`, `--force`, `--since`, `--limit`, `--file`. `--dry-run` also warns when unsynced Claude Code transcripts are within 7 days of Claude Code's own deletion (`cleanupPeriodDays` in `~/.claude/settings.json`, default 30) and prints the command to sync them; `--dry-run --json` prints just that report (`at_risk_count`, `oldest_date`; local and read-only).
 - **`promptconduit events`** — shows the local event log; `-n`, `--follow`, `--raw`, `--errors`, `--path`.
 - **`promptconduit events flush`** — sends waiting and failed events now; `--dry-run` only counts them.
 - **`promptconduit prune`** — trims local hook history older than the retention window (default 30 days; `--dry-run`); also runs automatically.
@@ -25,7 +25,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 
 ## Sessions
 
-- **`promptconduit sessions`** — lists recent resumable sessions from the local event log (worktree-aware directory, branch, session id); `--since`, `--all`, `--under`, `--json`.
+- **`promptconduit sessions`** — lists recent resumable sessions from the local event log (worktree-aware directory, branch, session id) and, in the table view, warns about unsynced transcripts near Claude Code's deletion; `--since`, `--all`, `--under`, `--json`.
 - **`promptconduit sessions resolve --pid <pid>`** — maps a terminal shell PID to its Claude Code session (JSON).
 - **`promptconduit resume [session-id]`** — reopens a Claude Code session in the directory it ran in (`claude --resume`); partial ids accepted; `--print`.
 - **`promptconduit debug trace <session_id>`** — prints the correlation trace tree (prompts, tools, subagents) for a session.

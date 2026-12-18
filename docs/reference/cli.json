@@ -2040,7 +2040,7 @@
       "path": "promptconduit sync",
       "usage": "promptconduit sync [tool] [flags]",
       "short": "Sync AI assistant transcripts to PromptConduit",
-      "long": "Sync conversation transcripts from AI coding assistants to PromptConduit.\n\nThis command reads transcript files from your local machine and uploads them\nto PromptConduit for viewing and analysis. Already synced files are tracked\nto avoid duplicate uploads.\n\nSupported tools:\n  - claude-code: Claude Code transcripts from ~/.claude/projects/\n  - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/\n\nExamples:\n  promptconduit sync              # Sync all supported tools\n  promptconduit sync claude-code  # Sync only Claude Code\n  promptconduit sync cursor       # Sync only Cursor\n  promptconduit sync --dry-run    # Show what would be synced\n  promptconduit sync --force      # Re-sync already synced files\n  promptconduit sync --since 2025-01-01\n  promptconduit sync --limit 10   # Sync only 10 most recent\n\nThe sync state is tracked in ~/.config/promptconduit/sync_state.json",
+      "long": "Sync conversation transcripts from AI coding assistants to PromptConduit.\n\nThis command reads transcript files from your local machine and uploads them\nto PromptConduit for viewing and analysis. Already synced files are tracked\nto avoid duplicate uploads.\n\nSupported tools:\n  - claude-code: Claude Code transcripts from ~/.claude/projects/\n  - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/\n\nExamples:\n  promptconduit sync              # Sync all supported tools\n  promptconduit sync claude-code  # Sync only Claude Code\n  promptconduit sync cursor       # Sync only Cursor\n  promptconduit sync --dry-run    # Show what would be synced, and warn about transcripts near deletion\n  promptconduit sync --dry-run --json   # Retention report only (at-risk count, oldest date)\n  promptconduit sync --force      # Re-sync already synced files\n  promptconduit sync --since 2025-01-01\n  promptconduit sync --limit 10   # Sync only 10 most recent\n\nThe sync state is tracked in ~/.config/promptconduit/sync_state.json",
       "flags": [
         {
           "name": "delay",
@@ -2061,6 +2061,11 @@
           "name": "force",
           "type": "bool",
           "usage": "Re-sync already synced files"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "With --dry-run, print only the retention report (at_risk_count, oldest_date) as JSON"
         },
         {
           "name": "limit",
