@@ -551,13 +551,23 @@
       "path": "promptconduit cost plan",
       "usage": "promptconduit cost plan [pro|max5|max20|custom] [flags]",
       "short": "Save your subscription plan and its estimated 5-hour and weekly limits",
-      "long": "Save the plan 'cost blocks', the statusline and the editor extension\nforecast against, in plan.json in the config directory. With no argument it\nprints the saved plan.\n\nThe built-in limits are estimates (vendors don't publish caps):\n\n  pro    $18 per 5 hours, $180 per week\n  max5   $35 per 5 hours, $350 per week\n  max20  $140 per 5 hours, $1,400 per week\n\nin API-equivalent USD. --block-usd and --week-usd override either; \"custom\"\nuses only your numbers. --week-reset sets when your weekly window restarts\n(local time, default \"mon 00:00\"). --clear removes the saved plan.",
-      "example": "promptconduit cost plan max5\npromptconduit cost plan custom --block-usd 50 --week-usd 400\npromptconduit cost plan --week-reset \"thu 18:00\"\npromptconduit cost plan --clear",
+      "long": "Save the plan 'cost blocks', the statusline and the editor extension\nforecast against, in plan.json in the config directory. With no argument it\nprints the saved plan.\n\nThe built-in limits are estimates (vendors don't publish caps):\n\n  pro    $18 per 5 hours, $180 per week\n  max5   $35 per 5 hours, $350 per week\n  max20  $140 per 5 hours, $1,400 per week\n\nin API-equivalent USD. --block-usd and --week-usd override either; \"custom\"\nuses only your numbers. --week-reset sets when your weekly window restarts\n(local time, default \"mon 00:00\"). --clear removes the saved plan.\n\n--calibrate <percent> derives the limit from your vendor's own meter: pass the\npercent its UI shows right now and the limit becomes the API-equivalent USD\nused in the current 5-hour block divided by that percent (--week uses the\ncurrent week instead). It prints the new and the prior limit. --calibrate-undo\nrestores what the plan was before the last calibration. Local only.",
+      "example": "promptconduit cost plan max5\npromptconduit cost plan custom --block-usd 50 --week-usd 400\npromptconduit cost plan --week-reset \"thu 18:00\"\npromptconduit cost plan --calibrate 40\npromptconduit cost plan --calibrate 25 --week\npromptconduit cost plan --calibrate-undo\npromptconduit cost plan --clear",
       "flags": [
         {
           "name": "block-usd",
           "type": "float64",
           "usage": "5-hour limit in API-equivalent USD"
+        },
+        {
+          "name": "calibrate",
+          "type": "float64",
+          "usage": "percent your vendor's UI shows for the current 5-hour block; saves the limit it implies"
+        },
+        {
+          "name": "calibrate-undo",
+          "type": "bool",
+          "usage": "restore the limits from before the last --calibrate"
         },
         {
           "name": "clear",
@@ -568,6 +578,11 @@
           "name": "json",
           "type": "bool",
           "usage": "emit JSON"
+        },
+        {
+          "name": "week",
+          "type": "bool",
+          "usage": "with --calibrate, calibrate the weekly limit from the current week"
         },
         {
           "name": "week-reset",

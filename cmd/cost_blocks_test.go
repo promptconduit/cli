@@ -192,3 +192,60 @@ func TestUsageSinceIncremental(t *testing.T) {
 		t.Fatalf("after rewrite = %+v", ms)
 	}
 }
+
+func TestCalibrateLimit(t *testing.T) {
+	got, err := calibrateLimit(8, 40)
+	if err != nil || got != 20 {
+		t.Fatalf("calibrateLimit(8, 40) = %v, %v; want 20", got, err)
+	}
+	for _, pct := range []float64{0, -5, 100.5, 250} {
+		if _, err := calibrateLimit(8, pct); err == nil {
+			t.Errorf("percent %v should be rejected", pct)
+		}
+	}
+	if _, err := calibrateLimit(0, 40); err == nil {
+		t.Error("no usage should be rejected")
+	}
+	if got, err := calibrateLimit(8, 100); err != nil || got != 8 {
+		t.Errorf("100%% = %v, %v", got, err)
+	}
+}
+
+func TestCalibrateApplyUndoAndBlocks(t *testing.T) {
+	c := planConfig{Plan: "pro", WeekUSD: 99}
+	after := applyCalibration(c, 20, false)
+	if after.BlockUSD != 20 || after.Plan != "pro" || after.WeekUSD != 99 {
+		t.Fatalf("after calibrate = %+v", after)
+	}
+	if got := after.limits().BlockUSD; got != 20 {
+		t.Errorf("block limit = %v", got)
+	}
+
+	// cost blocks shows the calibrated percent: $8 used of a $20 limit is 40%.
+	now := time.Date(2026, 12, 14, 11, 0, 0, 0, time.UTC)
+	ms := []usageMinute{minuteAt(now.Add(-30*time.Minute), 8)}
+	rep, err := blocksForecast(ms, now, "claude-code", after)
+	if err != nil || rep.Current == nil || rep.Current.Percent == nil || *rep.Current.Percent != 40 {
+		t.Fatalf("calibrated report = %+v, %v", rep.Current, err)
+	}
+
+	back, err := undoCalibration(after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.Plan != "pro" || back.BlockUSD != 0 || back.WeekUSD != 99 || back.CalibratePrev != nil {
+		t.Errorf("undo = %+v", back)
+	}
+	if _, err := undoCalibration(back); err == nil {
+		t.Error("second undo should fail")
+	}
+
+	// From no plan at all, undo returns to no plan.
+	fresh := applyCalibration(planConfig{}, 50, true)
+	if fresh.Plan != "custom" || fresh.WeekUSD != 50 {
+		t.Fatalf("fresh = %+v", fresh)
+	}
+	if back, _ := undoCalibration(fresh); back != (planConfig{}) {
+		t.Errorf("undo from nothing = %+v", back)
+	}
+}
