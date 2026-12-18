@@ -476,6 +476,7 @@
         "blocks",
         "history",
         "plan",
+        "plan-fit",
         "refresh-card",
         "refresh-pricing",
         "reprice",
@@ -593,6 +594,42 @@
           "name": "week-usd",
           "type": "float64",
           "usage": "weekly limit in API-equivalent USD"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost plan-fit",
+      "usage": "promptconduit cost plan-fit [flags]",
+      "short": "Which plan tier your recent usage would have fit, from the local event log",
+      "long": "Compare your recent spend against each plan tier's estimated limits.\n\nFor the last --weeks weeks (default 8), this prices your requests at API rates\n(API-equivalent USD), groups them into 5-hour blocks and weeks, and for each\npreset (pro, max5, max20, and custom when you set --block-usd/--week-usd or\nsave a custom plan) shows how many weeks and blocks would have stayed under\nits estimated limit, your peak week, and the monthly API-equivalent total.\n\nVendors don't publish exact caps, so the limits are estimates. Weeks start at\nyour saved week reset (default mon 00:00, local time) and the current week is\npartial. Only Claude Code requests count by default (--tool all counts every\ntool). Local only: no network.",
+      "example": "promptconduit cost plan-fit\npromptconduit cost plan-fit --weeks 4 --json",
+      "flags": [
+        {
+          "name": "block-usd",
+          "type": "float64",
+          "usage": "custom 5-hour limit in API-equivalent USD"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "default": "claude-code",
+          "usage": "capture tool to count, or \"all\""
+        },
+        {
+          "name": "week-usd",
+          "type": "float64",
+          "usage": "custom weekly limit in API-equivalent USD"
+        },
+        {
+          "name": "weeks",
+          "type": "int",
+          "default": "8",
+          "usage": "how many weeks to look back (1-52)"
         }
       ]
     },
