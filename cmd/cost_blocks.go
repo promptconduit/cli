@@ -91,6 +91,16 @@ type planConfig struct {
 	BlockUSD  float64 `json:"block_usd,omitempty"`
 	WeekUSD   float64 `json:"week_usd,omitempty"`
 	WeekReset string  `json:"week_reset,omitempty"`
+	// CalibratePrev is the plan as it was before the last --calibrate, for
+	// --calibrate-undo.
+	CalibratePrev *planBackup `json:"calibrate_prev,omitempty"`
+}
+
+// planBackup is the part of planConfig a calibration changes.
+type planBackup struct {
+	Plan     string  `json:"plan,omitempty"`
+	BlockUSD float64 `json:"block_usd,omitempty"`
+	WeekUSD  float64 `json:"week_usd,omitempty"`
 }
 
 // planLimits are the resolved limits (0 = none).
@@ -483,6 +493,9 @@ var (
 	blocksWeekReset string
 	blocksTool      string
 	planClear       bool
+	calibratePct    float64
+	calibrateWeek   bool
+	calibrateUndo   bool
 )
 
 var costBlocksCmd = &cobra.Command{
@@ -525,10 +538,19 @@ The built-in limits are estimates (vendors don't publish caps):
 
 in API-equivalent USD. --block-usd and --week-usd override either; "custom"
 uses only your numbers. --week-reset sets when your weekly window restarts
-(local time, default "mon 00:00"). --clear removes the saved plan.`,
+(local time, default "mon 00:00"). --clear removes the saved plan.
+
+--calibrate <percent> derives the limit from your vendor's own meter: pass the
+percent its UI shows right now and the limit becomes the API-equivalent USD
+used in the current 5-hour block divided by that percent (--week uses the
+current week instead). It prints the new and the prior limit. --calibrate-undo
+restores what the plan was before the last calibration. Local only.`,
 	Example: `  promptconduit cost plan max5
   promptconduit cost plan custom --block-usd 50 --week-usd 400
   promptconduit cost plan --week-reset "thu 18:00"
+  promptconduit cost plan --calibrate 40
+  promptconduit cost plan --calibrate 25 --week
+  promptconduit cost plan --calibrate-undo
   promptconduit cost plan --clear`,
 	Args:         cobra.MaximumNArgs(1),
 	SilenceUsage: true,
@@ -547,6 +569,9 @@ func init() {
 	costPlanCmd.Flags().StringVar(&blocksWeekReset, "week-reset", "", "when the weekly window restarts, e.g. \"mon 09:00\" (local time)")
 	costPlanCmd.Flags().BoolVar(&planClear, "clear", false, "remove the saved plan")
 	costPlanCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON")
+	costPlanCmd.Flags().Float64Var(&calibratePct, "calibrate", 0, "percent your vendor's UI shows for the current 5-hour block; saves the limit it implies")
+	costPlanCmd.Flags().BoolVar(&calibrateWeek, "week", false, "with --calibrate, calibrate the weekly limit from the current week")
+	costPlanCmd.Flags().BoolVar(&calibrateUndo, "calibrate-undo", false, "restore the limits from before the last --calibrate")
 
 	costCmd.AddCommand(costBlocksCmd, costPlanCmd)
 }
@@ -697,6 +722,9 @@ func runCostPlan(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("limits can't be negative")
 	}
 	c := readPlanConfig(path)
+	if cmd.Flags().Changed("calibrate") || calibrateUndo {
+		return runCalibrate(cmd, path, c)
+	}
 	changed := false
 	if len(args) == 1 {
 		if err := validatePlanName(args[0]); err != nil {
@@ -774,4 +802,106 @@ func statuslineBlock(rep blocksReport, now time.Time) string {
 		s += " · resets " + clock(b.End, now)
 	}
 	return s
+}
+
+// calibrateLimit is the limit implied by used USD showing as pct percent.
+func calibrateLimit(used, pct float64) (float64, error) {
+	if math.IsNaN(pct) || pct <= 0 || pct > 100 {
+		return 0, fmt.Errorf("--calibrate takes the percent your vendor shows, above 0 and at most 100 (got %v)", pct)
+	}
+	if used <= 0 {
+		return 0, fmt.Errorf("no usage recorded in the current window, so there is nothing to calibrate from")
+	}
+	return round4(used / (pct / 100)), nil
+}
+
+// applyCalibration saves limit as the block (or week) limit, remembering the
+// plan as it was so undoCalibration can restore it.
+func applyCalibration(c planConfig, limit float64, week bool) planConfig {
+	c.CalibratePrev = &planBackup{Plan: c.Plan, BlockUSD: c.BlockUSD, WeekUSD: c.WeekUSD}
+	if c.Plan == "" {
+		c.Plan = "custom"
+	}
+	if week {
+		c.WeekUSD = limit
+	} else {
+		c.BlockUSD = limit
+	}
+	return c
+}
+
+// undoCalibration restores the plan from before the last calibration.
+func undoCalibration(c planConfig) (planConfig, error) {
+	if c.CalibratePrev == nil {
+		return c, fmt.Errorf("nothing to undo: no calibration saved")
+	}
+	p := *c.CalibratePrev
+	c.Plan, c.BlockUSD, c.WeekUSD, c.CalibratePrev = p.Plan, p.BlockUSD, p.WeekUSD, nil
+	return c, nil
+}
+
+func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
+	out := cmd.OutOrStdout()
+	calibrating := cmd.Flags().Changed("calibrate")
+	if calibrating && calibrateUndo {
+		return fmt.Errorf("--calibrate and --calibrate-undo can't be used together")
+	}
+	if calibrateWeek && !calibrating {
+		return fmt.Errorf("--week goes with --calibrate")
+	}
+	before := c.limits()
+	var after planConfig
+	var err error
+	what := "5-hour"
+	if calibrateWeek {
+		what = "weekly"
+	}
+	if calibrateUndo {
+		if after, err = undoCalibration(c); err != nil {
+			return err
+		}
+	} else {
+		if calibratePct <= 0 || calibratePct > 100 {
+			if _, err := calibrateLimit(1, calibratePct); err != nil {
+				return err
+			}
+		}
+		rep, err := loadBlocksReport(time.Now(), defaultBlocksTool, c)
+		if err != nil {
+			return err
+		}
+		used := rep.Week.USD
+		if !calibrateWeek {
+			if rep.Current == nil {
+				return fmt.Errorf("no 5-hour block is active, so there is nothing to calibrate from; send a request first or use --week")
+			}
+			used = rep.Current.USD
+		}
+		limit, err := calibrateLimit(used, calibratePct)
+		if err != nil {
+			return err
+		}
+		after = applyCalibration(c, limit, calibrateWeek)
+	}
+	if err := writePlanConfig(path, after); err != nil {
+		return err
+	}
+	now := after.limits()
+	pick := func(l planLimits) float64 {
+		if calibrateWeek {
+			return l.WeekUSD
+		}
+		return l.BlockUSD
+	}
+	if costJSON {
+		return printMemoryJSON(out, map[string]interface{}{"plan": after, "limits": now, "previous_limits": before, "limits_are_estimates": true, "path": path})
+	}
+	if calibrateUndo {
+		_, _ = fmt.Fprintf(out, "Restored the plan from before the last calibration: ~%s per 5 hours · ~%s per week (was ~%s · ~%s).\n",
+			limitStr(now.BlockUSD), limitStr(now.WeekUSD), limitStr(before.BlockUSD), limitStr(before.WeekUSD))
+		return nil
+	}
+	_, _ = fmt.Fprintf(out, "Calibrated the %s limit to ~%s (was %s) from %.0f%% shown. Undo with: promptconduit cost plan --calibrate-undo\n",
+		what, limitStr(pick(now)), limitStr(pick(before)), calibratePct)
+	return nil
 }
