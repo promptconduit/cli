@@ -391,6 +391,13 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--hourly and --by cannot be combined")
 	}
 
+	if costCompare {
+		if costHourly || costBy != "" {
+			return fmt.Errorf("--compare cannot be combined with --hourly or --by")
+		}
+		return runCostHistoryCompare(out)
+	}
+
 	bucket := bucketFunc(dayBucket)
 	switch {
 	case costHourly:

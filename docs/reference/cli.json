@@ -533,6 +533,11 @@
           "usage": "split each day by capture tool (value: tool)"
         },
         {
+          "name": "compare",
+          "type": "bool",
+          "usage": "also total the N days before the window and show the percent change"
+        },
+        {
           "name": "days",
           "type": "int",
           "default": "7",
