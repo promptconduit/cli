@@ -501,7 +501,12 @@ func printMissingTranscripts(w io.Writer, entries []transcriptcheck.Entry) {
 		return
 	}
 	_, _ = fmt.Fprintf(w, "Warning: %d Claude Code session(s) are not saving a transcript, so their cost is missing:\n", len(entries))
-	for _, e := range entries {
+	for i, e := range entries {
+		if i == transcriptcheck.ShowNewest {
+			_, _ = fmt.Fprintf(w, "  …and %d more in the last %d days (promptconduit status --json lists them)\n",
+				len(entries)-i, int(transcriptcheck.MaxAge.Hours()/24))
+			break
+		}
 		where := ""
 		if e.Cwd != "" {
 			where = " in " + e.Cwd

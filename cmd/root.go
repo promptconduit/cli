@@ -146,6 +146,7 @@ func maybeBackgroundUpdateCheck(cmd *cobra.Command) {
 			reconcileCostExtension(cmd)
 			notice := func(format string, a ...interface{}) { _, _ = fmt.Fprintf(cmd.ErrOrStderr(), format, a...) }
 			reconcileMCP(notice)
+			reconcileAgentSkill(notice)
 		}
 	}
 

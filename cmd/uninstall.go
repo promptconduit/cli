@@ -40,6 +40,7 @@ func runUninstall(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	unregisterMCPForUninstall(normalizeToolName(toolName))
+	removeAgentSkillFor(normalizeToolName(toolName))
 	return nil
 }
 

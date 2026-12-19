@@ -547,19 +547,24 @@ func toolSetupStatus(_ context.Context, raw json.RawMessage) (interface{}, error
 		out["next_step"] = "Run `promptconduit login` to use the team tools."
 	}
 	if missing := transcriptcheck.List(client.ConfigDir(), time.Now()); len(missing) > 0 {
-		list := make([]interface{}, len(missing))
-		warnings := make([]string, len(missing))
-		for i, e := range missing {
+		// One warning line for all of them, and only the newest few in the
+		// list: a headless runner can leave dozens, which would bury the rest.
+		shown := missing
+		if len(shown) > transcriptcheck.ShowNewest {
+			shown = shown[:transcriptcheck.ShowNewest]
+		}
+		list := make([]interface{}, len(shown))
+		for i, e := range shown {
 			list[i] = map[string]interface{}{
 				"session_id":      e.SessionID,
 				"cwd":             e.Cwd,
 				"transcript_path": e.TranscriptPath,
 				"first_seen":      e.FirstSeen.Format(time.RFC3339),
 			}
-			warnings[i] = e.Message()
 		}
 		out["sessions_without_transcript"] = list
-		out["warnings"] = warnings
+		out["sessions_without_transcript_count"] = len(missing)
+		out["warnings"] = []string{transcriptcheck.Summary(missing)}
 	}
 	return out, nil
 }

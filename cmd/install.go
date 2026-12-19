@@ -223,6 +223,7 @@ func installTool(name, exePath string) error {
 		return err
 	}
 	registerMCPForInstall(normalizeToolName(name), exePath, installNoMCP)
+	installAgentSkillFor(normalizeToolName(name))
 	return nil
 }
 

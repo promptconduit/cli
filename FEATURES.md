@@ -94,9 +94,10 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit memory proposals`** — lists drafts waiting for approval (nothing is remembered until approved); `--status pending|approved|rejected|all`, `--json`.
 - **`promptconduit memory approve <id>`** — saves a proposal as an entry with its session as `source`, superseding the entries it restates; `--new`, `--text`, `--scope`, `--kind`, `--private`.
 - **`promptconduit memory reject <id>`** — drops a proposal; the same idea is not proposed again.
-- **Memory at session start** — the Claude Code SessionStart hook adds this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; entries relevant to the repo's name and README first, then decisions, lessons, facts; capped size; keyword relevance only, so the hook stays fast) to each new session's context; local only.
+- **Memory at session start** — the Claude Code SessionStart hook and the Cursor sessionStart hook add this project's top memories (project scope by git remote, repo or main-checkout name, then portfolio; entries relevant to the repo's name and README first, then decisions, lessons, facts; capped size; keyword relevance only, so the hook stays fast) to each new session's context; local only.
 - **`promptconduit memory context`** — prints the block a new session in this project starts with; `--dir`, `--about`, `--limit`, `--max-chars`, `--json`.
-- **`promptconduit memory inject [on|off|status]`** — turns session-start memory on (default) or off.
+- **`promptconduit memory inject [on|off|status]`** — turns session-start memory on (default) or off, for Claude Code and Cursor.
+- **PromptConduit agent skill** — `install claude-code` / `install cursor` write one embedded `SKILL.md` (search memory before asking, write settled decisions, which cost tool answers what) to `~/.claude/skills/promptconduit/` and `~/.cursor/skills/promptconduit/`; refreshed after upgrades, removed by `uninstall`. Guide: `docs/claude-code-and-cursor.md`.
 - **`promptconduit memory sync [on|off|status]`** — opt-in sync of memory to your account for other machines and cloud agents, with cloud semantic-search fallback; private entries, `.deny` matches and addresses are never uploaded.
 
 ## Skills

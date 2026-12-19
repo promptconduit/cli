@@ -1317,7 +1317,7 @@
       "path": "promptconduit memory context",
       "usage": "promptconduit memory context [flags]",
       "short": "Print the memory block a new agent session in this project starts with",
-      "long": "Print the memory that the Claude Code SessionStart hook adds to a new\nsession's context: this project's entries first, then portfolio-wide ones.\nInside each group, entries that share words with the project (its name and\nthe start of its README) come first, then decisions, lessons and facts,\nnewest first. This ranking is keyword-only (no embedding model), so the hook\nstays fast.\n\nThe project is matched by scope against the git remote (\"owner/name\"), the\nrepo name and the main checkout's folder name, so 'memory write --scope api'\nreaches every session in that repo and its worktrees.\n\nTurn the injection off with 'promptconduit memory inject off'.",
+      "long": "Print the memory that the Claude Code or Cursor session-start hook adds to a new\nsession's context: this project's entries first, then portfolio-wide ones.\nInside each group, entries that share words with the project (its name and\nthe start of its README) come first, then decisions, lessons and facts,\nnewest first. This ranking is keyword-only (no embedding model), so the hook\nstays fast.\n\nThe project is matched by scope against the git remote (\"owner/name\"), the\nrepo name and the main checkout's folder name, so 'memory write --scope api'\nreaches every session in that repo and its worktrees.\n\nTurn the injection off with 'promptconduit memory inject off'.",
       "example": "promptconduit memory context\npromptconduit memory context --dir ~/code/acme-api --json",
       "flags": [
         {
@@ -1389,8 +1389,8 @@
     {
       "path": "promptconduit memory inject",
       "usage": "promptconduit memory inject [on|off|status] [flags]",
-      "short": "Turn adding memory to new Claude Code sessions on or off (on by default)",
-      "long": "When on (the default), the Claude Code SessionStart hook installed by\n'promptconduit install claude-code' adds this project's top memories to each\nnew session's context, so the agent follows earlier decisions without having\nto call memory_search first. See what it adds with 'promptconduit memory context'.\n\nNothing is sent anywhere by this: the block goes from the local store into\nthe local agent's context.",
+      "short": "Turn adding memory to new Claude Code and Cursor sessions on or off (on by default)",
+      "long": "When on (the default), the session-start hooks installed by\n'promptconduit install claude-code' and 'promptconduit install cursor' add\nthis project's top memories to each new session's context, so the agent follows earlier decisions without having\nto call memory_search first. See what it adds with 'promptconduit memory context'.\n\nNothing is sent anywhere by this: the block goes from the local store into\nthe local agent's context.",
       "flags": [
         {
           "name": "json",

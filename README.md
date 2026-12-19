@@ -25,6 +25,8 @@ Skills are written directly to `~/.claude/skills/` and show up in Claude Code's 
 
 [Jump to full local skills docs →](#local-skill-generation)
 
+Using Claude Code or Cursor? `promptconduit install claude-code` / `promptconduit install cursor` sets up hooks, the MCP server, memory at session start and the PromptConduit skill. See [Use PromptConduit in Claude Code and Cursor](docs/claude-code-and-cursor.md) for what each tool gets.
+
 ---
 
 ## Overview
@@ -1037,4 +1039,5 @@ dropped. Each request is mirrored to `outbound.ndjson`, so
 
 - [PromptConduit Website](https://promptconduit.dev)
 - [Documentation](https://promptconduit.dev/docs)
+- [Use PromptConduit in Claude Code and Cursor](docs/claude-code-and-cursor.md)
 - [Issue Tracker](https://github.com/promptconduit/cli/issues)

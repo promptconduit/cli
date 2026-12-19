@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,6 +50,44 @@ func TestSetupStatusWarnsAboutMissingTranscripts(t *testing.T) {
 	sessions, _ := st["sessions_without_transcript"].([]interface{})
 	if len(sessions) != 1 || sessions[0].(map[string]interface{})["cwd"] != "/repo/timmy" {
 		t.Errorf("sessions_without_transcript = %v", st["sessions_without_transcript"])
+	}
+}
+
+// A headless runner can leave dozens of transcript-less sessions; setup_status
+// and status collapse them into one warning with a count.
+func TestManyMissingTranscriptsCollapse(t *testing.T) {
+	isolatedHome(t)
+	base := client.ConfigDir()
+	now := time.Now()
+	for i := 0; i < 73; i++ {
+		transcriptcheck.Observe(base, fmt.Sprintf("s%02d", i), "", "/repo", now.Add(time.Duration(i)*time.Second))
+	}
+	st := callTool(t, "setup_status", `{}`)["structuredContent"].(map[string]interface{})
+	warnings, _ := st["warnings"].([]interface{})
+	if len(warnings) != 1 {
+		t.Fatalf("want one warning, got %d: %v", len(warnings), warnings)
+	}
+	w := warnings[0].(string)
+	for _, want := range []string{"73 Claude Code sessions", "s72, s71, s70", "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("warning lacks %q: %s", want, w)
+		}
+	}
+	if n, _ := st["sessions_without_transcript_count"].(float64); n != 73 {
+		t.Errorf("count = %v", st["sessions_without_transcript_count"])
+	}
+	if s, _ := st["sessions_without_transcript"].([]interface{}); len(s) != transcriptcheck.ShowNewest {
+		t.Errorf("list should hold the newest %d, got %d", transcriptcheck.ShowNewest, len(s))
+	}
+
+	var buf bytes.Buffer
+	printMissingTranscripts(&buf, transcriptcheck.List(base, now.Add(time.Minute)))
+	out := buf.String()
+	if lines := strings.Count(out, "\n"); lines > 7 {
+		t.Errorf("status printed %d lines:\n%s", lines, out)
+	}
+	if !strings.Contains(out, "…and 70 more") {
+		t.Errorf("status lacks the remainder count:\n%s", out)
 	}
 }
 

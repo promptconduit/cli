@@ -152,13 +152,15 @@ func processHookEvent() error {
 	// Write to local events file for macOS app
 	writeLocalEvent(hookEvent, cwd, sessionID)
 
-	// A new Claude Code session starts with this project's top memories in
-	// its context (local store → local agent; nothing is sent). Off with
-	// `promptconduit memory inject off`.
-	if tool == "claude-code" && hookEvent == "SessionStart" {
+	// A new Claude Code or Cursor session starts with this project's top
+	// memories in its context (local store → local agent; nothing is sent).
+	// Off with `promptconduit memory inject off`.
+	if isSessionStart(tool, hookEvent) {
 		hookAdditionalContext = sessionMemoryContext(cwd)
 		hookContextEvent = hookEvent
-		refreshTeamCapsAtSessionStart(cfg, time.Now())
+		if tool == "claude-code" {
+			refreshTeamCapsAtSessionStart(cfg, time.Now())
+		}
 	}
 
 	// Claude Code saves no transcript in an inherited child session, which
@@ -560,10 +562,27 @@ var hookAdditionalContext, hookContextEvent string
 // hookBudgetEvent is the event hookBudget was checked for.
 var hookBudgetEvent string
 
+// cursorSessionStart is Cursor's session-start hook event. Claude Code's is
+// "SessionStart"; the case tells the two apart in a hook reply.
+const cursorSessionStart = "sessionStart"
+
+// isSessionStart reports whether a hook event opens a new agent session in a
+// tool that takes memory at session start.
+func isSessionStart(tool, hookEvent string) bool {
+	return (tool == "claude-code" && hookEvent == "SessionStart") ||
+		(tool == "cursor" && hookEvent == cursorSessionStart)
+}
+
 // continueResponse is the hook reply: always continue, plus extra context
-// for the agent when there is any.
+// for the agent when there is any. Cursor reads a top-level
+// additional_context on sessionStart; Claude Code reads
+// hookSpecificOutput.additionalContext.
 func continueResponse(event, additionalContext string) map[string]interface{} {
 	response := map[string]interface{}{"continue": true}
+	if event == cursorSessionStart && additionalContext != "" {
+		response["additional_context"] = additionalContext
+		return response
+	}
 	if event != "" && additionalContext != "" {
 		response["hookSpecificOutput"] = map[string]interface{}{
 			"hookEventName":     event,
