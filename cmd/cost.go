@@ -22,6 +22,7 @@ var (
 	costDays    int
 	costHourly  bool
 	costBy      string
+	costCompare bool
 	costSession string
 	costFrom    string
 	costTo      string
@@ -125,6 +126,7 @@ func init() {
 	costHistoryCmd.Flags().IntVar(&costDays, "days", 7, "number of days to include (1-365)")
 	costHistoryCmd.Flags().BoolVar(&costHourly, "hourly", false, "group by local hour of day instead of by day")
 	costHistoryCmd.Flags().StringVar(&costBy, "by", "", "split each day by capture tool (value: tool)")
+	costHistoryCmd.Flags().BoolVar(&costCompare, "compare", false, "also total the N days before the window and show the percent change")
 	costHistoryCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a table")
 	costRepriceCmd.Flags().BoolVar(&costRepriceDryRun, "dry-run", false, "show what would change without writing")
 
