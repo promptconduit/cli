@@ -105,7 +105,7 @@ var memCtxFlags struct {
 var memoryContextCmd = &cobra.Command{
 	Use:   "context",
 	Short: "Print the memory block a new agent session in this project starts with",
-	Long: `Print the memory that the Claude Code SessionStart hook adds to a new
+	Long: `Print the memory that the Claude Code or Cursor session-start hook adds to a new
 session's context: this project's entries first, then portfolio-wide ones.
 Inside each group, entries that share words with the project (its name and
 the start of its README) come first, then decisions, lessons and facts,
@@ -159,10 +159,10 @@ Turn the injection off with 'promptconduit memory inject off'.`,
 
 var memoryInjectCmd = &cobra.Command{
 	Use:   "inject [on|off|status]",
-	Short: "Turn adding memory to new Claude Code sessions on or off (on by default)",
-	Long: `When on (the default), the Claude Code SessionStart hook installed by
-'promptconduit install claude-code' adds this project's top memories to each
-new session's context, so the agent follows earlier decisions without having
+	Short: "Turn adding memory to new Claude Code and Cursor sessions on or off (on by default)",
+	Long: `When on (the default), the session-start hooks installed by
+'promptconduit install claude-code' and 'promptconduit install cursor' add
+this project's top memories to each new session's context, so the agent follows earlier decisions without having
 to call memory_search first. See what it adds with 'promptconduit memory context'.
 
 Nothing is sent anywhere by this: the block goes from the local store into
@@ -190,7 +190,7 @@ the local agent's context.`,
 			return printMemoryJSON(cmd.OutOrStdout(), map[string]bool{"inject_enabled": on})
 		}
 		if on {
-			cmd.Println("Memory injection is on: new Claude Code sessions start with this project's top memories.")
+			cmd.Println("Memory injection is on: new Claude Code and Cursor sessions start with this project's top memories.")
 		} else {
 			cmd.Println("Memory injection is off. Turn it on with: promptconduit memory inject on")
 		}

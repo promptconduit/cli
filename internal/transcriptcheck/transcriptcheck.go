@@ -18,6 +18,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -53,6 +54,32 @@ func (e Entry) Message() string {
 func Message(sessionID string) string {
 	return "transcript saving is off for session " + sessionID +
 		", so its cost is not counted; " + Fix
+}
+
+// ShowNewest is how many session ids a summary names.
+const ShowNewest = 3
+
+// Summary is one warning line for all recorded sessions (entries newest
+// first, as List returns them): a count, the newest few ids and the fix. A
+// headless runner can leave dozens of these, and one line per session would
+// bury every other warning. "" when entries is empty.
+func Summary(entries []Entry) string {
+	switch len(entries) {
+	case 0:
+		return ""
+	case 1:
+		return entries[0].Message()
+	}
+	ids := make([]string, 0, ShowNewest)
+	for i := 0; i < len(entries) && i < ShowNewest; i++ {
+		ids = append(ids, entries[i].SessionID)
+	}
+	newest := "newest: " + strings.Join(ids, ", ")
+	if len(entries) > ShowNewest {
+		newest += ", …"
+	}
+	return fmt.Sprintf("transcript saving is off for %d Claude Code sessions in the last %d days (%s), so their cost is not counted; %s",
+		len(entries), int(MaxAge.Hours()/24), newest, Fix)
 }
 
 // Missing reports whether the transcript at path is absent. An empty path
