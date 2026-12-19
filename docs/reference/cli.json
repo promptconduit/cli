@@ -481,7 +481,8 @@
         "refresh-pricing",
         "reprice",
         "session",
-        "sessions"
+        "sessions",
+        "subagents"
       ]
     },
     {
@@ -721,6 +722,32 @@
           "name": "tool",
           "type": "string",
           "usage": "only this capture tool (e.g. claude-code, cursor)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost subagents",
+      "usage": "promptconduit cost subagents [flags]",
+      "short": "Subagent fan-out per session: models, calls, re-read context and spend share",
+      "long": "Report how subagents contributed to each session in the local event log: the\nsubagent count and model calls, the model each subagent ran on, the average\ncache-read tokens re-read per call, and subagents' share of spend vs the main\nthread.\n\nA session is flagged when its subagents ran on the most expensive model in use,\nor when the average cache-read tokens per subagent call exceed\n--reread-threshold (default 150000). Flagged sessions get a one-line suggestion\nto run subagents on a cheaper model.\n\n--days sets the window in local calendar days (default 1: today). Reads only\nthe local event log: no network.",
+      "example": "promptconduit cost subagents\npromptconduit cost subagents --days 7 --reread-threshold 100000 --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "1",
+          "usage": "number of local days to include (1-365)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "reread-threshold",
+          "type": "int64",
+          "default": "150000",
+          "usage": "flag sessions whose average cache-read tokens per subagent call exceed this"
         }
       ]
     },
