@@ -481,6 +481,7 @@
         "refresh-pricing",
         "reprice",
         "session",
+        "sessions",
         "subagents"
       ]
     },
@@ -690,6 +691,37 @@
           "name": "to",
           "type": "string",
           "usage": "with --session: only requests at or before this RFC3339 time"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost sessions",
+      "usage": "promptconduit cost sessions [flags]",
+      "short": "Most expensive sessions first, from the local event log",
+      "long": "List your most expensive AI coding sessions in the last --days days, highest\ncost first. Each row shows the session id (short), tool, repo and branch, last\nactivity date, cost in USD, tokens and whether any request used a model missing\nfrom the rate table. Sessions whose requests are all unpriced sort after the\npriced ones. Subagent spend is included.\n\nSession ids work with 'promptconduit resume' (a short prefix is accepted). With\n--json the id is the full session id. Reads the local event log only: no\nnetwork.",
+      "example": "promptconduit cost sessions\npromptconduit cost sessions --days 30 --limit 5 --tool claude-code --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "7",
+          "usage": "number of days to include (1-365)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": "10",
+          "usage": "maximum sessions to list"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "usage": "only this capture tool (e.g. claude-code, cursor)"
         }
       ]
     },
