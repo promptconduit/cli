@@ -33,6 +33,14 @@ type costDay struct {
 	Unpriced       int            `json:"unpriced"`
 	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
 	Currency       string         `json:"currency"`
+	// UsdPerMillionTokens is CostTotal per 1M tokens of priced requests only
+	// (unpriced models are left out of both sides); null when there are none.
+	UsdPerMillionTokens *float64 `json:"usd_per_million_tokens"`
+	// CacheHitRate is CacheRead / (Input + CacheRead + CacheWrite); null when
+	// that denominator is zero.
+	CacheHitRate *float64 `json:"cache_hit_rate"`
+	// pricedTokens sums every token of requests whose model is priced.
+	pricedTokens int64
 	// Tool is set only by the --by tool breakdown (one row per day and tool).
 	Tool string `json:"tool,omitempty"`
 }
@@ -160,6 +168,7 @@ func aggregateCostHistoryBy(r io.Reader, now time.Time, days int, loc *time.Loca
 
 	out := make([]costDay, 0, len(byDay))
 	for _, d := range byDay {
+		d.finishRates()
 		out = append(out, *d)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -225,6 +234,7 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 			d.addTokens(req.Tokens)
 			if req.ModelPriced {
 				d.CostTotal += req.USD.Total
+				d.pricedTokens += tokenSum(req.Tokens)
 			} else {
 				d.addUnpriced(req.Model, 1)
 			}
@@ -255,7 +265,9 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 	d.SubagentCost += usd
 	switch {
 	case sa.ModelPriced != nil:
-		if !*sa.ModelPriced {
+		if *sa.ModelPriced {
+			d.pricedTokens += tokenSum(*sa.Tokens)
+		} else {
 			model := sa.UnpricedModel
 			if model == "" {
 				model = sa.Model
@@ -266,7 +278,37 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 		// Recorded before the enrichment carried model_priced: tokens at $0
 		// mean the model was missing from the rate table.
 		d.addUnpriced(sa.Model, sa.Requests)
+	default:
+		d.pricedTokens += tokenSum(*sa.Tokens)
 	}
+}
+
+// finishRates fills the derived UsdPerMillionTokens and CacheHitRate; each stays
+// nil when its denominator is zero.
+func (d *costDay) finishRates() {
+	d.UsdPerMillionTokens, d.CacheHitRate = nil, nil
+	if d.pricedTokens > 0 {
+		v := d.CostTotal / float64(d.pricedTokens) * 1e6
+		d.UsdPerMillionTokens = &v
+	}
+	if in := d.Input + d.CacheRead + d.CacheWrite; in > 0 {
+		v := float64(d.CacheRead) / float64(in)
+		d.CacheHitRate = &v
+	}
+}
+
+func fmtUSDPerMillion(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.2f", *v)
+}
+
+func fmtCacheHit(v *float64) string {
+	if v == nil {
+		return "-"
+	}
+	return fmt.Sprintf("%.1f%%", *v*100)
 }
 
 func (d *costDay) addTokens(t cost.Tokens) {
@@ -452,11 +494,11 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if byTool {
 		hdrTool = fmt.Sprintf(" %-12s", "TOOL")
 	}
-	_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ")
+	_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s %12s %10s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ", "USD/1M tok", "Cache hit")
 	var total, subagent float64
 	unpriced := 0
 	for _, d := range days {
-		_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead)
+		_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d %12s %10s\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead, fmtUSDPerMillion(d.UsdPerMillionTokens), fmtCacheHit(d.CacheHitRate))
 		total += d.CostTotal
 		subagent += d.SubagentCost
 		unpriced += d.Unpriced
