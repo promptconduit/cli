@@ -2105,13 +2105,18 @@
       "path": "promptconduit statusline",
       "usage": "promptconduit statusline [flags]",
       "short": "One-line AI cost for Claude Code's status bar: session, today, budget left",
-      "long": "Print one line for Claude Code's status bar:\n\n  $1.24 session · $18.90 today · $412 left of $2,000 team budget · block 62% · runs out ~16:40\n\nClaude Code runs it with a JSON payload on stdin (its statusLine command).\nThe session figure is Claude Code's own session cost. Today's figure is every\npriced request on this machine since local midnight, from the local event log,\nacross all sessions and tools. Budget left is the team's org-wide monthly\nbudget, shown when you are signed in and the team has one; it is cached and\nrefreshed in the background every 10 minutes. The 5-hour block forecast\nappears once you save a plan with 'promptconduit cost plan' (see\n'promptconduit cost blocks'); its limits are estimates.\n\nSet it up once with 'promptconduit statusline install', which points\n\"statusLine\" in ~/.claude/settings.json at this command. It won't replace a\nstatusline you already have unless you pass --force.",
+      "long": "Print one line for Claude Code's status bar:\n\n  $1.24 session · $18.90 today · $412 left of $2,000 team budget · block 62% · runs out ~16:40\n\nClaude Code runs it with a JSON payload on stdin (its statusLine command).\nThe session figure is Claude Code's own session cost. Today's figure is every\npriced request on this machine since local midnight, from the local event log,\nacross all sessions and tools. Budget left is the team's org-wide monthly\nbudget, shown when you are signed in and the team has one; it is cached and\nrefreshed in the background every 10 minutes. The 5-hour block forecast\nappears once you save a plan with 'promptconduit cost plan' (see\n'promptconduit cost blocks'); its limits are estimates. When an API key is\nset, a sync segment shows \"sync 42 pending\" for events still waiting to reach\nthe service, or \"sync ok 3m\" with the age of the last successful send. It is\nread from local files only and hidden in local-only mode or with --no-sync.\n\nSet it up once with 'promptconduit statusline install', which points\n\"statusLine\" in ~/.claude/settings.json at this command. It won't replace a\nstatusline you already have unless you pass --force.",
       "example": "promptconduit statusline install\necho '{\"cost\":{\"total_cost_usd\":1.24}}' | promptconduit statusline\npromptconduit statusline --json < /dev/null",
       "flags": [
         {
           "name": "json",
           "type": "bool",
           "usage": "Output the figures as JSON instead of one line"
+        },
+        {
+          "name": "no-sync",
+          "type": "bool",
+          "usage": "Hide the cloud sync segment"
         }
       ],
       "subcommands": [

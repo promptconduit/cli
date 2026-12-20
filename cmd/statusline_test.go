@@ -3,11 +3,15 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/promptconduit/cli/internal/eventlog"
 )
 
 func slCostLine(reqID, ts string, usd float64) string {
@@ -146,5 +150,53 @@ func TestInstallStatusline(t *testing.T) {
 	settings, _ = readSettingsMap(path)
 	if _, ok := settings["statusLine"]; ok {
 		t.Fatal("statusLine should be gone")
+	}
+}
+
+func TestSyncSegment(t *testing.T) {
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	ago := func(d time.Duration) string { return now.Add(-d).Format(time.RFC3339) }
+	for _, c := range []struct {
+		name    string
+		pending int
+		last    string
+		want    string
+	}{
+		{"ok minutes", 0, ago(3 * time.Minute), "sync ok 3m"},
+		{"ok hours", 0, ago(5 * time.Hour), "sync ok 5h"},
+		{"ok days", 0, ago(72 * time.Hour), "sync ok 3d"},
+		{"pending wins", 42, ago(time.Minute), "sync 42 pending"},
+		{"nothing known", 0, "", ""},
+	} {
+		if got := syncSegment(c.pending, c.last, now); got != c.want {
+			t.Errorf("%s: got %q want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLocalSyncStateCountsBacklogWithoutNetwork(t *testing.T) {
+	srv, calls := flushTestServer(t, http.StatusCreated) // 3 outbox entries
+	for i := 0; i < 2; i++ {
+		if err := eventlog.AppendSpool(srv.URL, []byte(fmt.Sprintf(`{"schema":2,"event_id":"s%d"}`, i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seg, pending := localSyncState(srv.URL, time.Now())
+	if seg != "sync 5 pending" || pending == nil || *pending != 5 {
+		t.Fatalf("got %q %v", seg, pending)
+	}
+	if got := atomic.LoadInt32(calls); got != 0 {
+		t.Fatalf("statusline made %d network requests", got)
+	}
+}
+
+func TestFormatStatuslineSync(t *testing.T) {
+	f := statuslineFigures{TodayUSD: 1, Sync: "sync ok 3m"}
+	if got := formatStatusline(f); got != "$1.00 today · sync ok 3m" {
+		t.Fatalf("got %q", got)
+	}
+	f.Sync = "" // local-only or --no-sync
+	if got := formatStatusline(f); strings.Contains(got, "sync") {
+		t.Fatalf("segment should be absent: %q", got)
 	}
 }

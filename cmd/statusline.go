@@ -35,6 +35,7 @@ var (
 	statuslineRefreshBudget bool
 	statuslineJSON          bool
 	statuslineForce         bool
+	statuslineNoSync        bool
 )
 
 var statuslineCmd = &cobra.Command{
@@ -51,7 +52,10 @@ across all sessions and tools. Budget left is the team's org-wide monthly
 budget, shown when you are signed in and the team has one; it is cached and
 refreshed in the background every 10 minutes. The 5-hour block forecast
 appears once you save a plan with 'promptconduit cost plan' (see
-'promptconduit cost blocks'); its limits are estimates.
+'promptconduit cost blocks'); its limits are estimates. When an API key is
+set, a sync segment shows "sync 42 pending" for events still waiting to reach
+the service, or "sync ok 3m" with the age of the last successful send. It is
+read from local files only and hidden in local-only mode or with --no-sync.
 
 Set it up once with 'promptconduit statusline install', which points
 "statusLine" in ~/.claude/settings.json at this command. It won't replace a
@@ -119,6 +123,7 @@ func init() {
 	statuslineCmd.Flags().BoolVar(&statuslineJSON, "json", false, "Output the figures as JSON instead of one line")
 	statuslineCmd.Flags().BoolVar(&statuslineRefreshBudget, "refresh-budget", false, "Fetch the team budget into the cache now and exit")
 	_ = statuslineCmd.Flags().MarkHidden("refresh-budget")
+	statuslineCmd.Flags().BoolVar(&statuslineNoSync, "no-sync", false, "Hide the cloud sync segment")
 	statuslineInstallCmd.Flags().BoolVar(&statuslineForce, "force", false, "Replace a statusline you already have")
 	statuslineCmd.AddCommand(statuslineInstallCmd, statuslineUninstallCmd)
 	rootCmd.AddCommand(statuslineCmd)
@@ -143,6 +148,11 @@ type statuslineFigures struct {
 	// shown once a plan is saved with 'promptconduit cost plan'.
 	Block       string       `json:"block,omitempty"`
 	BlockWindow *usageWindow `json:"block_window,omitempty"`
+	// Sync is the cloud sync segment ("sync ok 3m", "sync 42 pending"); empty
+	// in local-only mode or with --no-sync. SyncPending counts envelopes
+	// still waiting to reach the service.
+	Sync        string `json:"sync,omitempty"`
+	SyncPending *int   `json:"sync_pending,omitempty"`
 }
 
 func runStatusline(cmd *cobra.Command, args []string) error {
@@ -179,6 +189,9 @@ func runStatusline(cmd *cobra.Command, args []string) error {
 			total := bc.MonthlyUSD
 			fig.BudgetLeftUSD, fig.BudgetUSD, fig.BudgetTeam = &left, &total, bc.Team
 		}
+		if !statuslineNoSync {
+			fig.Sync, fig.SyncPending = localSyncState(cfg.APIURL, now)
+		}
 	}
 
 	out := cmd.OutOrStdout()
@@ -206,7 +219,42 @@ func formatStatusline(f statuslineFigures) string {
 	if f.Block != "" {
 		parts = append(parts, f.Block)
 	}
+	if f.Sync != "" {
+		parts = append(parts, f.Sync)
+	}
 	return strings.Join(parts, " · ")
+}
+
+// localSyncState reads the sync backlog and last-success time from local
+// files only (spool, outbox, status.json); it never touches the network.
+func localSyncState(apiURL string, now time.Time) (string, *int) {
+	pending := eventlog.SpoolCount(apiURL) + eventlog.OutboxCount(apiURL)
+	return syncSegment(pending, eventlog.LoadStatus().LastSuccessAt, now), &pending
+}
+
+// syncSegment is the cloud sync part of the line, from local state only:
+// "sync 42 pending" while envelopes wait in the spool or outbox, otherwise
+// "sync ok 3m" with the age of the last successful send. It is empty when
+// there is nothing to say (no pending events and no recorded success).
+func syncSegment(pending int, lastSuccessAt string, now time.Time) string {
+	if pending > 0 {
+		return fmt.Sprintf("sync %d pending", pending)
+	}
+	t, err := time.Parse(time.RFC3339, lastSuccessAt)
+	if err != nil {
+		return ""
+	}
+	age := now.Sub(t)
+	switch {
+	case age < time.Minute:
+		return "sync ok now"
+	case age < time.Hour:
+		return fmt.Sprintf("sync ok %dm", int(age.Minutes()))
+	case age < 48*time.Hour:
+		return fmt.Sprintf("sync ok %dh", int(age.Hours()))
+	default:
+		return fmt.Sprintf("sync ok %dd", int(age.Hours()/24))
+	}
 }
 
 // ---- today's cost, incrementally ----
