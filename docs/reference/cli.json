@@ -475,6 +475,7 @@
       "subcommands": [
         "blocks",
         "history",
+        "pace",
         "plan",
         "plan-fit",
         "refresh-card",
@@ -552,6 +553,26 @@
           "name": "json",
           "type": "bool",
           "usage": "emit JSON instead of a table"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost pace",
+      "usage": "promptconduit cost pace [flags]",
+      "short": "Daily budget for what's left of your weekly plan limit",
+      "long": "Turn your saved weekly plan limit into a daily budget.\n\nReads the plan saved with 'promptconduit cost plan' (weekly limit and reset\ntime) and the local event log, then prints the API-equivalent USD used this\nweek, USD remaining, days left until the reset, a recommended daily budget\n(remaining divided by days left, with at least one day), and today's spend\nagainst it. Status is \"ahead\" when today is under budget, \"on_pace\" within 10%\nof it, and \"behind\" when over.\n\nLimits are estimates. Only Claude Code requests count by default (--tool all\ncounts every tool). Local only: no network.",
+      "example": "promptconduit cost pace\npromptconduit cost pace --json",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a summary"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "default": "claude-code",
+          "usage": "capture tool to count, or \"all\""
         }
       ]
     },
