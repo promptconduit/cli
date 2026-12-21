@@ -29,8 +29,12 @@ type costDay struct {
 	Output       int64   `json:"output"`
 	CacheRead    int64   `json:"cache_read"`
 	CacheWrite   int64   `json:"cache_write"`
-	Requests     int     `json:"requests"`
-	Unpriced     int     `json:"unpriced"`
+	// CacheWrite5mTokens + CacheWrite1hTokens equal CacheWrite; requests with
+	// no TTL data count as 5m.
+	CacheWrite5mTokens int64 `json:"cache_write_5m_tokens"`
+	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens"`
+	Requests           int   `json:"requests"`
+	Unpriced           int   `json:"unpriced"`
 	// MissingUsage counts requests with no token usage (not estimated).
 	MissingUsage   int            `json:"missing_usage_requests"`
 	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
@@ -321,6 +325,9 @@ func (d *costDay) addTokens(t cost.Tokens) {
 	d.Output += t.Output
 	d.CacheRead += t.CacheRead
 	d.CacheWrite += t.CacheWrite
+	w5, w1 := t.CacheWriteSplit()
+	d.CacheWrite5mTokens += w5
+	d.CacheWrite1hTokens += w1
 }
 
 // addUnpriced records n requests (at least one) on a model missing from the

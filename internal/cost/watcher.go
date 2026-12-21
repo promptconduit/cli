@@ -464,6 +464,9 @@ func (w *Watcher) applyLine(ev CostEvent) (fresh, toolsAdded bool) {
 	mt.Tokens.CacheRead += ev.Tokens.CacheRead
 	mt.Tokens.CacheWrite += ev.Tokens.CacheWrite
 	mt.CostTotal += ev.Cost.Total
+	w5, w1 := ev.Tokens.CacheWriteSplit()
+	mt.CacheWrite5mTokens += w5
+	mt.CacheWrite1hTokens += w1
 
 	// Min/max, not first/last: a session is seeded file by file (main
 	// transcript, then each subagent transcript), so the last event applied is

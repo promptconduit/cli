@@ -358,6 +358,10 @@ func renderSessionHuman(out io.Writer, s cost.SessionSummary) {
 		}
 		_, _ = fmt.Fprintf(out, "    %-22s %-10s  in %d · out %d · cache-read %d · cache-write %d\n",
 			m.Model, costStr, m.Tokens.Input, m.Tokens.Output, m.Tokens.CacheRead, m.Tokens.CacheWrite)
+		if m.CacheWrite1hTokens > 0 {
+			_, _ = fmt.Fprintf(out, "    %-22s %-10s  cache-write split: 5m %d · 1h %d\n",
+				"", "", m.CacheWrite5mTokens, m.CacheWrite1hTokens)
+		}
 	}
 	if s.Tools.Total > 0 {
 		_, _ = fmt.Fprintf(out, "  Tools: %d call(s)%s\n", s.Tools.Total, formatToolBreakdown(s.Tools.ByName))

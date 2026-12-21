@@ -43,6 +43,20 @@ type Tokens struct {
 	Output     int64 `json:"output"`
 	CacheRead  int64 `json:"cache_read"`
 	CacheWrite int64 `json:"cache_write"` // total cache-creation (5m + 1h)
+	// CacheWrite5m and CacheWrite1h split CacheWrite by cache TTL. Both are
+	// zero (and omitted) when the transcript carries no TTL data.
+	CacheWrite5m int64 `json:"cache_write_5m_tokens,omitempty"`
+	CacheWrite1h int64 `json:"cache_write_1h_tokens,omitempty"`
+}
+
+// CacheWriteSplit returns the cache-write tokens by TTL. Without TTL data the
+// whole total counts as 5m (the rate it is priced at), so the two always sum to
+// CacheWrite.
+func (t Tokens) CacheWriteSplit() (fiveMin, oneHour int64) {
+	if t.CacheWrite5m == 0 && t.CacheWrite1h == 0 {
+		return t.CacheWrite, 0
+	}
+	return t.CacheWrite5m, t.CacheWrite1h
 }
 
 // Cost is the dollar breakdown for one turn (or a session total). Each field
@@ -330,6 +344,10 @@ type ModelTotal struct {
 	ModelPriced bool    `json:"model_priced"`
 	Tokens      Tokens  `json:"tokens"`
 	CostTotal   float64 `json:"cost_total"`
+	// CacheWrite5mTokens + CacheWrite1hTokens equal Tokens.CacheWrite. Each
+	// portion is priced at its own TTL rate; with no TTL data everything is 5m.
+	CacheWrite5mTokens int64 `json:"cache_write_5m_tokens"`
+	CacheWrite1hTokens int64 `json:"cache_write_1h_tokens"`
 }
 
 // SessionSummary is the rolling per-session aggregate — the "session cost" the
