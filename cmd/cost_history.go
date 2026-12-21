@@ -38,7 +38,11 @@ type costDay struct {
 	// MissingUsage counts requests with no token usage (not estimated).
 	MissingUsage   int            `json:"missing_usage_requests"`
 	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
-	Currency       string         `json:"currency"`
+	// Fallback counts requests priced at another model's rates because theirs
+	// has no row in the rate table; FallbackModels maps each to that model.
+	Fallback       int               `json:"fallback_priced,omitempty"`
+	FallbackModels map[string]string `json:"fallback_models,omitempty"`
+	Currency       string            `json:"currency"`
 	// UsdPerMillionTokens is CostTotal per 1M tokens of priced requests only
 	// (unpriced models are left out of both sides); null when there are none.
 	UsdPerMillionTokens *float64 `json:"usd_per_million_tokens"`
@@ -90,6 +94,7 @@ type historyEnvelope struct {
 				Timestamp   string      `json:"ts"`
 				Model       string      `json:"model"`
 				ModelPriced bool        `json:"model_priced"`
+				PricedAs    string      `json:"priced_as"`
 				Tokens      cost.Tokens `json:"tokens"`
 				USD         cost.Cost   `json:"usd"`
 			} `json:"requests"`
@@ -112,6 +117,9 @@ type historySubagent struct {
 	ModelPriced      *bool        `json:"model_priced"`
 	UnpricedRequests int          `json:"unpriced_requests"`
 	UnpricedModel    string       `json:"unpriced_model"`
+	FallbackRequests int          `json:"fallback_requests"`
+	FallbackModel    string       `json:"fallback_model"`
+	PricedAs         string       `json:"priced_as"`
 }
 
 // costEnrichmentKey and subagentEnrichmentKey cheaply pre-filter event-log
@@ -247,6 +255,9 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 			} else {
 				d.addUnpriced(req.Model, 1)
 			}
+			if req.PricedAs != "" {
+				d.addFallback(req.Model, req.PricedAs, 1)
+			}
 		}
 	}
 
@@ -272,6 +283,9 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 	}
 	d.CostTotal += usd
 	d.SubagentCost += usd
+	if sa.PricedAs != "" {
+		d.addFallback(sa.FallbackModel, sa.PricedAs, sa.FallbackRequests)
+	}
 	switch {
 	case sa.ModelPriced != nil:
 		if *sa.ModelPriced {
@@ -344,6 +358,37 @@ func (d *costDay) addUnpriced(model string, n int) {
 		d.UnpricedModels = map[string]int{}
 	}
 	d.UnpricedModels[model] += n
+}
+
+// addFallback records n requests on a model priced at another model's rates.
+func (d *costDay) addFallback(model, pricedAs string, n int) {
+	d.Fallback += n
+	if d.FallbackModels == nil {
+		d.FallbackModels = map[string]string{}
+	}
+	d.FallbackModels[model] = pricedAs
+}
+
+// mergeFallbacks sums the per-day borrowed-rate counts and models.
+func mergeFallbacks(days []costDay) (n int, models map[string]string) {
+	models = map[string]string{}
+	for _, d := range days {
+		n += d.Fallback
+		for m, as := range d.FallbackModels {
+			models[m] = as
+		}
+	}
+	return n, models
+}
+
+// formatFallbacks renders {"a": "b"} as "a at b rates", sorted.
+func formatFallbacks(models map[string]string) string {
+	parts := make([]string, 0, len(models))
+	for m, as := range models {
+		parts = append(parts, fmt.Sprintf("%s at %s rates", m, as))
+	}
+	sort.Strings(parts)
+	return strings.Join(parts, ", ")
 }
 
 func tokenSum(t cost.Tokens) int64 {
@@ -534,6 +579,9 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if unpriced > 0 {
 		_, _ = fmt.Fprintf(out, "%d request(s) used a model not in the rate table (%s): tokens are counted, cost is not.\n",
 			unpriced, formatModelCounts(mergeModelCounts(days)))
+	}
+	if n, models := mergeFallbacks(days); n > 0 {
+		_, _ = fmt.Fprintf(out, "%d request(s) used a model with no rates of its own, so their cost is a guess (%s).\n", n, formatFallbacks(models))
 	}
 	printMissingUsageNote(out, missing, requests)
 	maybeTeamNudge(out)

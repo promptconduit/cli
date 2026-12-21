@@ -333,6 +333,7 @@ func parseClaudeCodeLine(line []byte, table *PriceTable, sessionFallback string)
 		Timestamp:   l.Timestamp,
 		Model:       l.Message.Model,
 		ModelPriced: priced,
+		PricedAs:    table.FallbackKey(l.Message.Model),
 		Source:      SourceExact,
 		Tokens:      tokens,
 		Cost:        c,

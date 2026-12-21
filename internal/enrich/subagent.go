@@ -37,6 +37,12 @@ type SubagentEnrichment struct {
 	ModelPriced      *bool  `json:"model_priced,omitempty"`
 	UnpricedRequests int    `json:"unpriced_requests,omitempty"`
 	UnpricedModel    string `json:"unpriced_model,omitempty"`
+	// FallbackRequests (stop only) counts requests priced at another model's
+	// rates because theirs has no row; FallbackModel names one such model and
+	// PricedAs the model it borrowed from.
+	FallbackRequests int    `json:"fallback_requests,omitempty"`
+	FallbackModel    string `json:"fallback_model,omitempty"`
+	PricedAs         string `json:"priced_as,omitempty"`
 }
 
 type subagentEnricher struct{}
@@ -180,6 +186,10 @@ func sumAgentTranscript(path string, out *SubagentEnrichment) {
 		if !ev.ModelPriced {
 			out.UnpricedRequests++
 			out.UnpricedModel = ev.Model
+		}
+		if ev.PricedAs != "" {
+			out.FallbackRequests++
+			out.FallbackModel, out.PricedAs = ev.Model, ev.PricedAs
 		}
 	}
 	if out.Requests == 0 {

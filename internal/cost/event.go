@@ -254,7 +254,8 @@ type CostEvent struct {
 	RequestID   string      `json:"request_id"`
 	Timestamp   string      `json:"ts"`
 	Model       string      `json:"model"`
-	ModelPriced bool        `json:"model_priced"` // false => unknown model, cost is 0
+	ModelPriced bool        `json:"model_priced"`        // false => unknown model, cost is 0
+	PricedAs    string      `json:"priced_as,omitempty"` // model whose rates were borrowed (see PriceTable.FallbackKey)
 	Source      string      `json:"source"`
 	Tokens      Tokens      `json:"tokens"`
 	Cost        Cost        `json:"cost"`
@@ -340,10 +341,13 @@ func (s *ToolSummary) add(src ToolSummary) {
 // are still exact, but the cost is 0 and the UI should say "unpriced" rather
 // than imply the work was free.
 type ModelTotal struct {
-	Model       string  `json:"model"`
-	ModelPriced bool    `json:"model_priced"`
-	Tokens      Tokens  `json:"tokens"`
-	CostTotal   float64 `json:"cost_total"`
+	Model       string `json:"model"`
+	ModelPriced bool   `json:"model_priced"`
+	// PricedAs names the model whose rates were borrowed because this one has
+	// no row of its own; its cost is a guess. Empty otherwise.
+	PricedAs  string  `json:"priced_as,omitempty"`
+	Tokens    Tokens  `json:"tokens"`
+	CostTotal float64 `json:"cost_total"`
 	// CacheWrite5mTokens + CacheWrite1hTokens equal Tokens.CacheWrite. Each
 	// portion is priced at its own TTL rate; with no TTL data everything is 5m.
 	CacheWrite5mTokens int64 `json:"cache_write_5m_tokens"`

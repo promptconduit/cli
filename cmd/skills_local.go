@@ -25,15 +25,18 @@ import (
 // ============================================================================
 
 const (
-	localSkillsStateFile      = "local_skills_state.json"
-	localMinConversations     = 5
-	localMaxConversations     = 50
-	anthropicMessagesURL      = "https://api.anthropic.com/v1/messages"
-	anthropicVersion          = "2023-06-01"
-	openAIChatURL             = "https://api.openai.com/v1/chat/completions"
-	localSkillsHaikuModel     = "claude-haiku-4-5-20251001"
-	localSkillsOpenAIModel    = "gpt-4o-mini"
-	localSkillsMaxTokens      = 8000
+	localSkillsStateFile   = "local_skills_state.json"
+	localMinConversations  = 5
+	localMaxConversations  = 50
+	anthropicMessagesURL   = "https://api.anthropic.com/v1/messages"
+	anthropicVersion       = "2023-06-01"
+	openAIChatURL          = "https://api.openai.com/v1/chat/completions"
+	localSkillsHaikuModel  = "claude-haiku-5-5"
+	localSkillsOpenAIModel = "gpt-4o-mini"
+	localSkillsMaxTokens   = 8000
+	// Haiku 5.5 thinks by default and that counts toward max_tokens, so its cap
+	// is higher than the answer needs.
+	localSkillsHaikuMaxTokens = 16000
 	localSkillsTemperature    = 0.2
 	localSkillsHTTPTimeoutSec = 120
 )
@@ -481,18 +484,23 @@ func callViaClaudeCLI(systemPrompt, userPrompt string) (string, error) {
 
 // callViaAnthropicAPI calls the Anthropic Messages API directly.
 func callViaAnthropicAPI(apiKey, systemPrompt, userPrompt string) (string, error) {
+	return doAnthropicRequest(apiKey, anthropicBody(systemPrompt, userPrompt))
+}
+
+// anthropicBody builds the Messages request. Haiku 5.5 rejects a non-default
+// temperature, so none is sent; low effort keeps thinking short.
+func anthropicBody(systemPrompt, userPrompt string) map[string]interface{} {
 	type message struct {
 		Role    string `json:"role"`
 		Content string `json:"content"`
 	}
-	body := map[string]interface{}{
-		"model":       localSkillsHaikuModel,
-		"max_tokens":  localSkillsMaxTokens,
-		"temperature": localSkillsTemperature,
-		"system":      systemPrompt,
-		"messages":    []message{{Role: "user", Content: userPrompt}},
+	return map[string]interface{}{
+		"model":         localSkillsHaikuModel,
+		"max_tokens":    localSkillsHaikuMaxTokens,
+		"output_config": map[string]string{"effort": "low"},
+		"system":        systemPrompt,
+		"messages":      []message{{Role: "user", Content: userPrompt}},
 	}
-	return doAnthropicRequest(apiKey, body)
 }
 
 func doAnthropicRequest(apiKey string, body interface{}) (string, error) {
@@ -531,7 +539,8 @@ func doAnthropicRequest(apiKey string, body interface{}) (string, error) {
 			Type string `json:"type"`
 			Text string `json:"text"`
 		} `json:"content"`
-		Error *struct {
+		StopReason string `json:"stop_reason"`
+		Error      *struct {
 			Type    string `json:"type"`
 			Message string `json:"message"`
 		} `json:"error"`
@@ -541,6 +550,9 @@ func doAnthropicRequest(apiKey string, body interface{}) (string, error) {
 	}
 	if result.Error != nil {
 		return "", fmt.Errorf("anthropic API error (%s): %s", result.Error.Type, result.Error.Message)
+	}
+	if result.StopReason == "refusal" {
+		return "", fmt.Errorf("the model declined this request")
 	}
 	for _, c := range result.Content {
 		if c.Type == "text" {

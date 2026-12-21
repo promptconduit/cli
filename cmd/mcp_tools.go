@@ -256,7 +256,7 @@ func mcpTools() []*mcp.Tool {
 				"scope":       strProp("What the budget covers.", "org", "repo", "member"),
 				"target":      strProp("Repo name (e.g. acme/api) for scope=repo, or member email for scope=member. Omit for scope=org."),
 				"monthly_usd": map[string]interface{}{"type": "number", "description": "Monthly budget in USD.", "exclusiveMinimum": 0},
-				"enforce": map[string]interface{}{"type": "boolean", "description": "Block agents at the cap (the hook warns at 80% and blocks prompts and tool calls at 100%; anyone can override for an hour with `promptconduit budget allow`). Omit to keep the current setting."},
+				"enforce":     map[string]interface{}{"type": "boolean", "description": "Block agents at the cap (the hook warns at 80% and blocks prompts and tool calls at 100%; anyone can override for an hour with `promptconduit budget allow`). Omit to keep the current setting."},
 			}, "scope", "monthly_usd"),
 			Annotations: teamWrite("Set a team budget", false, true),
 			Handler:     toolTeamSetBudget,
@@ -397,6 +397,9 @@ func withCI(out map[string]interface{}, s cost.SessionSummary) map[string]interf
 	return out
 }
 
+// fallbackNote explains fallback_models in tool results.
+const fallbackNote = "These models have no rates of their own yet and were priced at the listed model's rates, so their cost is a guess."
+
 // withUnpriced names the session's unpriced models at the top level so an
 // agent can't read a partial total as the whole cost.
 func withUnpriced(out map[string]interface{}, s cost.SessionSummary) map[string]interface{} {
@@ -409,6 +412,10 @@ func withUnpriced(out map[string]interface{}, s cost.SessionSummary) map[string]
 	if len(models) > 0 {
 		out["unpriced_models"] = models
 		out["unpriced_note"] = "These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound."
+	}
+	if fb := sessionFallbacks(s); len(fb) > 0 {
+		out["fallback_models"] = fb
+		out["fallback_note"] = fallbackNote
 	}
 	return out
 }
@@ -478,6 +485,11 @@ func toolCostHistory(_ context.Context, raw json.RawMessage) (interface{}, error
 		"unpriced_requests": unpriced,
 		"unpriced_models":   mergeModelCounts(days),
 		"window_days":       a.Days,
+	}
+	if n, models := mergeFallbacks(days); n > 0 {
+		out["fallback_priced"] = n
+		out["fallback_models"] = models
+		out["fallback_note"] = fallbackNote
 	}
 	if unpriced > 0 {
 		out["unpriced_note"] = "Requests on models missing from the rate table count tokens but no cost, so total_usd is a lower bound."

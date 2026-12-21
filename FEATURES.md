@@ -49,6 +49,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit statusline`** — one line for Claude Code's status bar: session cost, today's cost on this machine and the team's org-wide budget left (cached, refreshed in the background); with a saved plan, the 5-hour block forecast ("block 62% · runs out ~16:40"); a cloud sync segment when an API key is set (`sync ok 3m`, or `sync 42 pending` for events still spooled or queued for retry), read from local files only, with no network call, and hidden in local-only mode or with `--no-sync`; `--json`. Today's total reads only what was appended to the event log since the last run.
 - **`promptconduit statusline install|uninstall`** — points Claude Code's `statusLine` setting at it (keeps an existing statusline unless `--force`), or removes it.
 - **Unpriced model flagging** — models missing from the rate table report exact tokens and are flagged unpriced instead of guessed.
+- **Guessed-price flag** — a new model version with no rates of its own yet (say `claude-opus-5-99`) is priced at the closest known version's rates, and `cost`, `cost history` and the MCP cost tools now say so. `--json` adds `priced_as` per model, and `fallback_priced` / `fallback_models` per history day.
 - **`promptconduit insights spend`** — your synced spend across all machines: total, change vs previous period, cache savings, models (needs login).
 
 ## Insights
