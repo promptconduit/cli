@@ -342,6 +342,7 @@ func runCostSession(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	renderSessionHuman(out, summary)
+	printMissingUsageNote(out, summary.MissingUsageRequests, summary.Requests+summary.MissingUsageRequests)
 	maybeTeamNudge(out)
 	return nil
 }

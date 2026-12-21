@@ -42,6 +42,9 @@ type Watcher struct {
 	// out so their later lines (which repeat the usage) are skipped too.
 	from, to time.Time
 	excluded map[string]bool
+	// usageless holds, per session, the request keys of assistant lines that
+	// carried no token usage. Nothing is priced or estimated for them.
+	usageless map[string]map[string]bool
 }
 
 type sessionState struct {
@@ -58,13 +61,14 @@ type sessionState struct {
 // (e.g. `cost session`), true for the live `cost watch` stream.
 func NewWatcher(table *PriceTable, store *Store, out io.Writer, emitEvents bool) *Watcher {
 	return &Watcher{
-		table:    table,
-		store:    store,
-		out:      out,
-		emit:     emitEvents,
-		seen:     make(map[string]bool),
-		excluded: make(map[string]bool),
-		sessions: make(map[string]*sessionState),
+		table:     table,
+		store:     store,
+		out:       out,
+		emit:      emitEvents,
+		seen:      make(map[string]bool),
+		excluded:  make(map[string]bool),
+		usageless: make(map[string]map[string]bool),
+		sessions:  make(map[string]*sessionState),
 	}
 }
 
@@ -299,6 +303,7 @@ func (w *Watcher) seedFile(path string) {
 	for scanner.Scan() {
 		ev, _, ok := parseClaudeCodeLine(scanner.Bytes(), w.table, sessionFallback)
 		if !ok {
+			w.noteUsageless(scanner.Bytes(), sessionFallback)
 			continue
 		}
 		if w.apply(ev) && w.store != nil {
@@ -356,6 +361,7 @@ func (w *Watcher) streamCostEventLine(line []byte) {
 func (w *Watcher) streamLine(line []byte, sessionFallback string) {
 	ev, _, ok := parseClaudeCodeLine(line, w.table, sessionFallback)
 	if !ok {
+		w.noteUsageless(line, sessionFallback)
 		return
 	}
 	fresh, toolsAdded := w.applyLine(ev)
@@ -522,6 +528,36 @@ func (w *Watcher) SummaryFor(sessionID string) (SessionSummary, bool) {
 	return w.summaryLocked(sessionID), true
 }
 
+// noteUsageless remembers an assistant line with no token usage, so the session
+// summary can report it as a request with missing usage (never priced).
+func (w *Watcher) noteUsageless(line []byte, sessionFallback string) {
+	sessionID, key, ts, ok := parseUsagelessLine(line, sessionFallback)
+	if !ok {
+		return
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if !w.inWindow(ts) {
+		return
+	}
+	if w.usageless[sessionID] == nil {
+		w.usageless[sessionID] = make(map[string]bool)
+	}
+	w.usageless[sessionID][key] = true
+}
+
+// missingUsageLocked counts the session's usage-less requests, leaving out any
+// request whose other lines did carry usage. Caller holds w.mu.
+func (w *Watcher) missingUsageLocked(id string) int {
+	n := 0
+	for key := range w.usageless[id] {
+		if !w.seen[key] {
+			n++
+		}
+	}
+	return n
+}
+
 // summaryLocked snapshots a known session's summary. Caller holds w.mu.
 func (w *Watcher) summaryLocked(id string) SessionSummary {
 	st := w.sessions[id]
@@ -534,6 +570,7 @@ func (w *Watcher) summaryLocked(id string) SessionSummary {
 		return summary.ByModel[i].CostTotal > summary.ByModel[j].CostTotal
 	})
 	summary.Signals = sessionSignals(summary, st.cost)
+	summary.MissingUsageRequests = w.missingUsageLocked(id)
 	return summary
 }
 

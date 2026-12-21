@@ -26,6 +26,10 @@ type costSessionRow struct {
 	USD       float64 `json:"usd"`
 	Tokens    int64   `json:"tokens"`
 	Unpriced  bool    `json:"unpriced"`
+	// Requests counts the session's requests; MissingUsageRequests those with
+	// no token usage (never estimated).
+	Requests             int `json:"requests"`
+	MissingUsageRequests int `json:"missing_usage_requests"`
 
 	last   time.Time
 	priced int // priced requests; 0 with Unpriced means an unpriced-only session
@@ -161,6 +165,10 @@ func sessionLine(line []byte, start, nowLocal time.Time, loc *time.Location, too
 			}
 			seen[req.RequestID] = true
 			s := row(t)
+			s.Requests++
+			if req.Tokens.Input+req.Tokens.Output+req.Tokens.CacheRead+req.Tokens.CacheWrite == 0 {
+				s.MissingUsageRequests++
+			}
 			s.Tokens += req.Tokens.Input + req.Tokens.Output + req.Tokens.CacheRead + req.Tokens.CacheWrite
 			if req.ModelPriced {
 				s.USD += req.USD.Total
@@ -181,6 +189,7 @@ func sessionLine(line []byte, start, nowLocal time.Time, loc *time.Location, too
 	}
 	seen["subagent:"+sa.AgentID] = true
 	s := row(t)
+	s.Requests += sa.Requests
 	s.Tokens += tokenSum(*sa.Tokens)
 	usd := 0.0
 	if sa.USD != nil {
@@ -283,7 +292,10 @@ func runCostSessions(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	_, _ = fmt.Fprintf(out, "%-9s %-12s %-28s %-10s %12s %14s %s\n", "SESSION", "TOOL", "REPO / BRANCH", "DATE", "COST (USD)", "TOKENS", "")
+	var reqs, missing int
 	for _, s := range rows {
+		reqs += s.Requests
+		missing += s.MissingUsageRequests
 		rb := s.Repo
 		if s.Branch != "" {
 			rb += "@" + s.Branch
@@ -294,6 +306,7 @@ func runCostSessions(cmd *cobra.Command, args []string) error {
 		}
 		_, _ = fmt.Fprintf(out, "%-9s %-12s %-28.28s %-10s %12.4f %14d %s\n", shortSessionID(s.SessionID), s.Tool, rb, s.Date, s.USD, s.Tokens, flag)
 	}
+	printMissingUsageNote(out, missing, reqs)
 	_, _ = fmt.Fprintln(out, "Resume one with `promptconduit resume <session>`. \"unpriced\": a model missing from the rate table, so its cost is not counted.")
 	return nil
 }
