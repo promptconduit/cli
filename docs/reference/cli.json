@@ -475,6 +475,7 @@
       "subcommands": [
         "blocks",
         "history",
+        "models",
         "pace",
         "plan",
         "plan-fit",
@@ -558,6 +559,31 @@
           "name": "json",
           "type": "bool",
           "usage": "emit JSON instead of a table"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost models",
+      "usage": "promptconduit cost models [flags]",
+      "short": "Model mix per day: requests, tokens, USD and share, with surprises flagged",
+      "long": "Show, for each of the last N days, which models handled your requests: requests,\ntokens and USD per model, plus each model's share of that day's requests.\n\nA model is marked SURPRISE when it took at least 5% of a day's requests but was\nnot that day's top model, and NEW when it did not appear in the N days before\nthe window (nothing is marked NEW when those days have no data).\n\n--days sets the window in local calendar days (default 7). --tool limits the\nreport to one capture tool. Reads only the local event log: no network.",
+      "example": "promptconduit cost models\npromptconduit cost models --days 14 --tool claude-code --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "7",
+          "usage": "number of local days to include (1-365)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "usage": "only this capture tool (e.g. claude-code, cursor)"
         }
       ]
     },
