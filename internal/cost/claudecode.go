@@ -224,6 +224,32 @@ func ParseTranscriptLine(line []byte, table *PriceTable, sessionFallback string)
 	return parseClaudeCodeLine(line, table, sessionFallback)
 }
 
+// parseUsagelessLine reports an assistant transcript line that carries no token
+// usage: its session, request key (requestId, falling back to uuid) and
+// timestamp. Lines with usage, other line types and keyless lines are not ok.
+func parseUsagelessLine(line []byte, sessionFallback string) (sessionID, key, ts string, ok bool) {
+	var l ccLine
+	if err := json.Unmarshal(line, &l); err != nil || l.Type != "assistant" {
+		return "", "", "", false
+	}
+	u := l.Message.Usage
+	if u.InputTokens != 0 || u.OutputTokens != 0 || u.CacheReadInputTokens != 0 || u.CacheCreationInputTokens != 0 {
+		return "", "", "", false
+	}
+	key = l.RequestID
+	if key == "" {
+		key = l.UUID
+	}
+	sessionID = l.SessionID
+	if sessionID == "" {
+		sessionID = sessionFallback
+	}
+	if key == "" || sessionID == "" {
+		return "", "", "", false
+	}
+	return sessionID, key, l.Timestamp, true
+}
+
 // parseClaudeCodeLine turns one transcript line into a priced CostEvent. The
 // returned dedupKey (requestId, falling back to uuid) lets the caller skip
 // re-reads. ok is false for non-assistant lines, lines without usage, or
