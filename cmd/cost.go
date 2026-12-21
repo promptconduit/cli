@@ -17,15 +17,16 @@ import (
 )
 
 var (
-	costCwd     string
-	costJSON    bool
-	costDays    int
-	costHourly  bool
-	costBy      string
-	costCompare bool
-	costSession string
-	costFrom    string
-	costTo      string
+	costCwd       string
+	costJSON      bool
+	costDays      int
+	costHourly    bool
+	costBy        string
+	costCompare   bool
+	costAnomalies bool
+	costSession   string
+	costFrom      string
+	costTo        string
 )
 
 var costCmd = &cobra.Command{
@@ -127,6 +128,7 @@ func init() {
 	costHistoryCmd.Flags().BoolVar(&costHourly, "hourly", false, "group by local hour of day instead of by day")
 	costHistoryCmd.Flags().StringVar(&costBy, "by", "", "split each day by capture tool (value: tool)")
 	costHistoryCmd.Flags().BoolVar(&costCompare, "compare", false, "also total the N days before the window and show the percent change")
+	costHistoryCmd.Flags().BoolVar(&costAnomalies, "anomalies", false, "flag days whose USD per request is at least 1.5x the median of the preceding 14 days (needs 20+ requests that day and 7+ prior days of data)")
 	costHistoryCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a table")
 	costRepriceCmd.Flags().BoolVar(&costRepriceDryRun, "dry-run", false, "show what would change without writing")
 
