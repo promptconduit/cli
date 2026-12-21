@@ -529,6 +529,11 @@
       "example": "promptconduit cost history\npromptconduit cost history --days 30 --json\npromptconduit cost history --hourly --json\npromptconduit cost history --by tool --days 365",
       "flags": [
         {
+          "name": "anomalies",
+          "type": "bool",
+          "usage": "flag days whose USD per request is at least 1.5x the median of the preceding 14 days (needs 20+ requests that day and 7+ prior days of data)"
+        },
+        {
           "name": "by",
           "type": "string",
           "usage": "split each day by capture tool (value: tool)"
