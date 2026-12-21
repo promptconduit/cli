@@ -478,6 +478,7 @@
         "pace",
         "plan",
         "plan-fit",
+        "prompts",
         "refresh-card",
         "refresh-pricing",
         "reprice",
@@ -663,6 +664,37 @@
           "type": "int",
           "default": "8",
           "usage": "how many weeks to look back (1-52)"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit cost prompts",
+      "usage": "promptconduit cost prompts [flags]",
+      "short": "Costliest single turns first, from the local event log",
+      "long": "Rank individual turns (one prompt and everything it triggered) by cost in the\nlast --days days, highest first. Each row shows the session id (short), the\ntime, the first 60 characters of the prompt, the model that cost the most, tokens, cost\nin USD and the turn's share of the window's total. Subagent spend is included.\n\nPrompt text comes from the local event log, where secret-looking strings are\nalready redacted. Reads the local event log only: no network.",
+      "example": "promptconduit cost prompts\npromptconduit cost prompts --days 30 --limit 3 --tool claude-code --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "7",
+          "usage": "number of days to include (1-365)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "limit",
+          "type": "int",
+          "default": "10",
+          "usage": "maximum turns to list"
+        },
+        {
+          "name": "tool",
+          "type": "string",
+          "usage": "only this capture tool (e.g. claude-code, cursor)"
         }
       ]
     },
