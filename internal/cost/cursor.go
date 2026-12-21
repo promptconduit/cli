@@ -135,6 +135,7 @@ func ParseCursorHookPayload(raw []byte, table *PriceTable) (ev CostEvent, cwd st
 		RequestID:      dedupKey,
 		Model:          p.Model,
 		ModelPriced:    priced,
+		PricedAs:       table.FallbackKey(p.Model),
 		Source:         SourceExact,
 		Tokens:         tokens,
 		Cost:           c,

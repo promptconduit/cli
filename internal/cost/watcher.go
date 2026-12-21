@@ -456,7 +456,7 @@ func (w *Watcher) applyLine(ev CostEvent) (fresh, toolsAdded bool) {
 
 	mt := st.byModel[ev.Model]
 	if mt == nil {
-		mt = &ModelTotal{Model: ev.Model, ModelPriced: ev.ModelPriced}
+		mt = &ModelTotal{Model: ev.Model, ModelPriced: ev.ModelPriced, PricedAs: ev.PricedAs}
 		st.byModel[ev.Model] = mt
 	}
 	mt.Tokens.Input += ev.Tokens.Input

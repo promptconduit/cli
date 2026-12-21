@@ -366,7 +366,21 @@ func renderSessionHuman(out io.Writer, s cost.SessionSummary) {
 	if s.Tools.Total > 0 {
 		_, _ = fmt.Fprintf(out, "  Tools: %d call(s)%s\n", s.Tools.Total, formatToolBreakdown(s.Tools.ByName))
 	}
+	if models := sessionFallbacks(s); len(models) > 0 {
+		_, _ = fmt.Fprintf(out, "  Guessed price: %s. Run `promptconduit cost refresh-card` for the latest rates.\n", formatFallbacks(models))
+	}
 	renderSignalsHuman(out, s.Signals)
+}
+
+// sessionFallbacks maps each model priced at another model's rates to that model.
+func sessionFallbacks(s cost.SessionSummary) map[string]string {
+	models := map[string]string{}
+	for _, m := range s.ByModel {
+		if m.PricedAs != "" {
+			models[m.Model] = m.PricedAs
+		}
+	}
+	return models
 }
 
 // renderSignalsHuman prints the derived cost-reduction signals as percentages.

@@ -40,9 +40,12 @@ type CostRequest struct {
 	Model          string `json:"model"`
 	// ModelPriced is false when the model isn't in the rate table: tokens are
 	// exact but USD is zero-because-unknown, not free.
-	ModelPriced bool   `json:"model_priced"`
-	Source      string `json:"source"` // exact | estimate | reconciled
-	Timestamp   string `json:"ts,omitempty"`
+	ModelPriced bool `json:"model_priced"`
+	// PricedAs names the model whose rates were borrowed because this one has
+	// no row of its own in the rate table; USD is then a guess.
+	PricedAs  string `json:"priced_as,omitempty"`
+	Source    string `json:"source"` // exact | estimate | reconciled
+	Timestamp string `json:"ts,omitempty"`
 
 	Tokens cost.Tokens `json:"tokens"`
 	USD    cost.Cost   `json:"usd"`
@@ -349,6 +352,7 @@ func toRequest(ev cost.CostEvent) CostRequest {
 		ConversationID: ev.ConversationID,
 		Model:          ev.Model,
 		ModelPriced:    ev.ModelPriced,
+		PricedAs:       ev.PricedAs,
 		Source:         ev.Source,
 		Timestamp:      ev.Timestamp,
 		Tokens:         ev.Tokens,

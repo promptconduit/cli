@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -236,6 +237,34 @@ func (t *PriceTable) ResolvePriceForSpeed(model, speed string) (ModelPrice, bool
 		return fast, true
 	}
 	return mp, true
+}
+
+// variantSuffix matches trimmed suffixes that don't change a model's rates: a
+// date, an effort or thinking level, or a release label. "-fast" is left out on
+// purpose, because fast modes bill at a premium.
+var variantSuffix = regexp.MustCompile(`^(-(\d{8}|\d{4}-\d{2}-\d{2}|latest|preview|thinking|none|minimal|low|medium|high|xhigh|max))+$`)
+
+// FallbackKey returns the table key whose rates a model borrows when it has no
+// row of its own and the part trimmed off its id could mean a different price:
+// "claude-opus-5-9" borrowing "claude-opus-5". It returns "" for exact and
+// aliased ids, for plain variants (dates, effort levels), and for unpriced
+// models. Callers show it so a new model's borrowed price is never silent.
+func (t *PriceTable) FallbackKey(model string) string {
+	key, _, ok := t.resolve(model)
+	if !ok {
+		return ""
+	}
+	id := model
+	if !strings.HasPrefix(id, key) {
+		id = "cursor-" + model // resolve's retry for short Grok slugs
+	}
+	if id == key || modelAliases[model] == key || modelAliases[id] == key {
+		return ""
+	}
+	if variantSuffix.MatchString(strings.TrimPrefix(id, key)) {
+		return ""
+	}
+	return key
 }
 
 // resolve returns the table key a model id resolved to along with its rates.
