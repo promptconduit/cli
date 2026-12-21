@@ -357,6 +357,10 @@ type usageWindow struct {
 	RunsOutAt   *time.Time `json:"runs_out_at,omitempty"`
 	// LimitReached is true once usage is at or over the estimated limit.
 	LimitReached bool `json:"limit_reached,omitempty"`
+	// Sessions and NonPrompt are filled by --explain / --by session for the
+	// current and previous block only.
+	Sessions  []blockSession  `json:"sessions,omitempty"`
+	NonPrompt *blockNonPrompt `json:"non_prompt,omitempty"`
 }
 
 // blocksReport is what `cost blocks --json`, the MCP tool and the extension get.
@@ -492,6 +496,8 @@ var (
 	blocksWeekUSD   float64
 	blocksWeekReset string
 	blocksTool      string
+	blocksExplain   bool
+	blocksBy        string
 	planClear       bool
 	calibratePct    float64
 	calibrateWeek   bool
@@ -514,9 +520,16 @@ API-equivalent USD (the same requests priced at API rates). Pick a plan with
 your own numbers with --block-usd / --week-usd once you know where yours bite.
 
 Only Claude Code requests count by default (--tool all counts every tool).
+
+--explain (or --by session) adds, for the current and the previous block, the
+top sessions by spend with tool, repo, USD, requests and share of the block,
+plus the spend that no user prompt started (subagents, background activity).
+With --json every block gets a "sessions" array (session_id, usd, requests,
+share as a 0 to 1 fraction) and a "non_prompt" object.
 Everything is computed locally.`,
 	Example: `  promptconduit cost blocks --plan max5
   promptconduit cost blocks --json
+  promptconduit cost blocks --explain
   promptconduit cost plan max20 --week-reset "thu 18:00"`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
@@ -562,6 +575,8 @@ func init() {
 	costBlocksCmd.Flags().Float64Var(&blocksBlockUSD, "block-usd", 0, "5-hour limit in API-equivalent USD (overrides the plan)")
 	costBlocksCmd.Flags().Float64Var(&blocksWeekUSD, "week-usd", 0, "weekly limit in API-equivalent USD (overrides the plan)")
 	costBlocksCmd.Flags().StringVar(&blocksTool, "tool", defaultBlocksTool, "capture tool to count, or \"all\"")
+	costBlocksCmd.Flags().BoolVar(&blocksExplain, "explain", false, "show which sessions drove the current and previous block, and spend outside any prompt")
+	costBlocksCmd.Flags().StringVar(&blocksBy, "by", "", "attribute block spend to \"session\" (same as --explain; adds sessions to --json)")
 	costBlocksCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a summary")
 
 	costPlanCmd.Flags().Float64Var(&blocksBlockUSD, "block-usd", 0, "5-hour limit in API-equivalent USD")
@@ -593,15 +608,28 @@ func runCostBlocks(cmd *cobra.Command, args []string) error {
 	if blocksWeekUSD > 0 {
 		cfg.WeekUSD = blocksWeekUSD
 	}
-	rep, err := loadBlocksReport(time.Now(), blocksTool, cfg)
+	if blocksBy != "" && blocksBy != "session" {
+		return fmt.Errorf("--by takes \"session\" (got %q)", blocksBy)
+	}
+	explain := blocksExplain || blocksBy == "session"
+	now := time.Now()
+	rep, err := loadBlocksReport(now, blocksTool, cfg)
 	if err != nil {
 		return err
+	}
+	if explain {
+		if err := attachExplanations(&rep, eventlog.EventsJSONLPath(), now); err != nil {
+			return err
+		}
 	}
 	out := cmd.OutOrStdout()
 	if costJSON {
 		return printMemoryJSON(out, rep)
 	}
-	renderBlocksHuman(out, rep, time.Now())
+	renderBlocksHuman(out, rep, now)
+	if explain {
+		renderExplainHuman(out, rep, now)
+	}
 	return nil
 }
 

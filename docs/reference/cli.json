@@ -492,13 +492,23 @@
       "path": "promptconduit cost blocks",
       "usage": "promptconduit cost blocks [flags]",
       "short": "5-hour and weekly plan usage, burn rate and when you'll hit the limit",
-      "long": "Forecast your subscription limits from the local event log.\n\nClaude Pro and Max plans cap usage per 5-hour window and per week. This groups\nyour requests into 5-hour blocks (a block starts at the hour of its first\nrequest) and into the current week, then shows what each has used, the burn\nrate per hour, and when the current block or week runs out at that rate.\n\nVendors don't publish exact caps, so the limits are estimates in\nAPI-equivalent USD (the same requests priced at API rates). Pick a plan with\n--plan (pro, max5, max20) or save one with 'promptconduit cost plan', and set\nyour own numbers with --block-usd / --week-usd once you know where yours bite.\n\nOnly Claude Code requests count by default (--tool all counts every tool).\nEverything is computed locally.",
-      "example": "promptconduit cost blocks --plan max5\npromptconduit cost blocks --json\npromptconduit cost plan max20 --week-reset \"thu 18:00\"",
+      "long": "Forecast your subscription limits from the local event log.\n\nClaude Pro and Max plans cap usage per 5-hour window and per week. This groups\nyour requests into 5-hour blocks (a block starts at the hour of its first\nrequest) and into the current week, then shows what each has used, the burn\nrate per hour, and when the current block or week runs out at that rate.\n\nVendors don't publish exact caps, so the limits are estimates in\nAPI-equivalent USD (the same requests priced at API rates). Pick a plan with\n--plan (pro, max5, max20) or save one with 'promptconduit cost plan', and set\nyour own numbers with --block-usd / --week-usd once you know where yours bite.\n\nOnly Claude Code requests count by default (--tool all counts every tool).\n\n--explain (or --by session) adds, for the current and the previous block, the\ntop sessions by spend with tool, repo, USD, requests and share of the block,\nplus the spend that no user prompt started (subagents, background activity).\nWith --json every block gets a \"sessions\" array (session_id, usd, requests,\nshare as a 0 to 1 fraction) and a \"non_prompt\" object.\nEverything is computed locally.",
+      "example": "promptconduit cost blocks --plan max5\npromptconduit cost blocks --json\npromptconduit cost blocks --explain\npromptconduit cost plan max20 --week-reset \"thu 18:00\"",
       "flags": [
         {
           "name": "block-usd",
           "type": "float64",
           "usage": "5-hour limit in API-equivalent USD (overrides the plan)"
+        },
+        {
+          "name": "by",
+          "type": "string",
+          "usage": "attribute block spend to \"session\" (same as --explain; adds sessions to --json)"
+        },
+        {
+          "name": "explain",
+          "type": "bool",
+          "usage": "show which sessions drove the current and previous block, and spend outside any prompt"
         },
         {
           "name": "json",
