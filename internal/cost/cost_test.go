@@ -1003,3 +1003,38 @@ func TestParseCursorHookPayload_InputIncludesCacheWrites(t *testing.T) {
 		t.Fatalf("cost = %v, want %v", ev.Cost.Total, want)
 	}
 }
+
+// TestCacheWriteTTLSplit covers a usage record with a 5m/1h split and one
+// without: the model entry carries both portions, they sum to the total, and
+// the unsplit record falls back to the whole total as 5m without error.
+func TestCacheWriteTTLSplit(t *testing.T) {
+	tbl := mustTable(t)
+	split := []byte(`{"type":"assistant","requestId":"r1","sessionId":"s","timestamp":"2026-06-13T12:00:00Z","message":{"model":"claude-opus-4-8","usage":{"input_tokens":1,"output_tokens":1,"cache_creation_input_tokens":1000,"cache_creation":{"ephemeral_1h_input_tokens":700,"ephemeral_5m_input_tokens":300}}}}`)
+	plain := []byte(`{"type":"assistant","requestId":"r2","sessionId":"s","timestamp":"2026-06-13T12:00:01Z","message":{"model":"claude-opus-4-8","usage":{"input_tokens":1,"output_tokens":1,"cache_creation_input_tokens":500}}}`)
+
+	w := NewWatcher(nil, nil, nil, false)
+	for _, line := range [][]byte{split, plain} {
+		ev, _, ok := parseClaudeCodeLine(line, tbl, "fb")
+		if !ok {
+			t.Fatal("line should parse")
+		}
+		w.apply(ev)
+	}
+	s, ok := w.LatestSummary()
+	if !ok || len(s.ByModel) != 1 {
+		t.Fatalf("want one model entry, got %+v", s.ByModel)
+	}
+	m := s.ByModel[0]
+	if m.CacheWrite5mTokens != 800 || m.CacheWrite1hTokens != 700 {
+		t.Fatalf("split = 5m %d / 1h %d, want 800 / 700", m.CacheWrite5mTokens, m.CacheWrite1hTokens)
+	}
+	if m.CacheWrite5mTokens+m.CacheWrite1hTokens != m.Tokens.CacheWrite || m.Tokens.CacheWrite != 1500 {
+		t.Fatalf("split must sum to total 1500, got %d (total %d)", m.CacheWrite5mTokens+m.CacheWrite1hTokens, m.Tokens.CacheWrite)
+	}
+	data, _ := json.Marshal(m)
+	for _, k := range []string{`"cache_write_5m_tokens":800`, `"cache_write_1h_tokens":700`} {
+		if !strings.Contains(string(data), k) {
+			t.Fatalf("model JSON %s missing %s", data, k)
+		}
+	}
+}

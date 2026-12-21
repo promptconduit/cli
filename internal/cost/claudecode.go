@@ -292,6 +292,10 @@ func parseClaudeCodeLine(line []byte, table *PriceTable, sessionFallback string)
 		CacheRead:  u.CacheReadInputTokens,
 		CacheWrite: cacheWriteTokens,
 	}
+	if usage.Ephemeral5mTokens > 0 || usage.Ephemeral1hTokens > 0 {
+		tokens.CacheWrite5m = usage.Ephemeral5mTokens
+		tokens.CacheWrite1h = usage.Ephemeral1hTokens
+	}
 	tools := summarizeToolNames(toolNames)
 
 	ev = CostEvent{

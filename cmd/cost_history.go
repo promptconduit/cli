@@ -22,17 +22,21 @@ import (
 // subagent to its own transcript, priced on SubagentStop); SubagentCost is
 // that share. UnpricedModels names the models behind Unpriced, with counts.
 type costDay struct {
-	Day            string         `json:"day"`
-	CostTotal      float64        `json:"cost_total"`
-	SubagentCost   float64        `json:"subagent_cost"`
-	Input          int64          `json:"input"`
-	Output         int64          `json:"output"`
-	CacheRead      int64          `json:"cache_read"`
-	CacheWrite     int64          `json:"cache_write"`
-	Requests       int            `json:"requests"`
-	Unpriced       int            `json:"unpriced"`
-	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
-	Currency       string         `json:"currency"`
+	Day          string  `json:"day"`
+	CostTotal    float64 `json:"cost_total"`
+	SubagentCost float64 `json:"subagent_cost"`
+	Input        int64   `json:"input"`
+	Output       int64   `json:"output"`
+	CacheRead    int64   `json:"cache_read"`
+	CacheWrite   int64   `json:"cache_write"`
+	// CacheWrite5mTokens + CacheWrite1hTokens equal CacheWrite; requests with
+	// no TTL data count as 5m.
+	CacheWrite5mTokens int64          `json:"cache_write_5m_tokens"`
+	CacheWrite1hTokens int64          `json:"cache_write_1h_tokens"`
+	Requests           int            `json:"requests"`
+	Unpriced           int            `json:"unpriced"`
+	UnpricedModels     map[string]int `json:"unpriced_models,omitempty"`
+	Currency           string         `json:"currency"`
 	// UsdPerMillionTokens is CostTotal per 1M tokens of priced requests only
 	// (unpriced models are left out of both sides); null when there are none.
 	UsdPerMillionTokens *float64 `json:"usd_per_million_tokens"`
@@ -316,6 +320,9 @@ func (d *costDay) addTokens(t cost.Tokens) {
 	d.Output += t.Output
 	d.CacheRead += t.CacheRead
 	d.CacheWrite += t.CacheWrite
+	w5, w1 := t.CacheWriteSplit()
+	d.CacheWrite5mTokens += w5
+	d.CacheWrite1hTokens += w1
 }
 
 // addUnpriced records n requests (at least one) on a model missing from the
