@@ -346,8 +346,12 @@ type SessionSummary struct {
 	Totals    SessionTotal `json:"totals"`
 	// Requests counts the priced API requests (deduped by request id) in the
 	// summary, subagents included.
-	Requests int          `json:"requests"`
-	ByModel  []ModelTotal `json:"by_model"`
+	Requests int `json:"requests"`
+	// MissingUsageRequests counts requests, on top of Requests, that carried
+	// no token usage at all. Nothing is estimated for them, so the totals are a
+	// lower bound when this is above 0.
+	MissingUsageRequests int          `json:"missing_usage_requests"`
+	ByModel              []ModelTotal `json:"by_model"`
 	// Tools is the session's running tool-call total, summed across its cost
 	// events (names only; schema v2+). Empty for Cursor sessions, whose cost
 	// events don't carry tool names — see cursor.go.

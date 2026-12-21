@@ -22,15 +22,17 @@ import (
 // subagent to its own transcript, priced on SubagentStop); SubagentCost is
 // that share. UnpricedModels names the models behind Unpriced, with counts.
 type costDay struct {
-	Day            string         `json:"day"`
-	CostTotal      float64        `json:"cost_total"`
-	SubagentCost   float64        `json:"subagent_cost"`
-	Input          int64          `json:"input"`
-	Output         int64          `json:"output"`
-	CacheRead      int64          `json:"cache_read"`
-	CacheWrite     int64          `json:"cache_write"`
-	Requests       int            `json:"requests"`
-	Unpriced       int            `json:"unpriced"`
+	Day          string  `json:"day"`
+	CostTotal    float64 `json:"cost_total"`
+	SubagentCost float64 `json:"subagent_cost"`
+	Input        int64   `json:"input"`
+	Output       int64   `json:"output"`
+	CacheRead    int64   `json:"cache_read"`
+	CacheWrite   int64   `json:"cache_write"`
+	Requests     int     `json:"requests"`
+	Unpriced     int     `json:"unpriced"`
+	// MissingUsage counts requests with no token usage (not estimated).
+	MissingUsage   int            `json:"missing_usage_requests"`
 	UnpricedModels map[string]int `json:"unpriced_models,omitempty"`
 	Currency       string         `json:"currency"`
 	// UsdPerMillionTokens is CostTotal per 1M tokens of priced requests only
@@ -231,6 +233,9 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 			seen[req.RequestID] = true
 			d := dayFor(key)
 			d.Requests++
+			if tokenSum(req.Tokens) == 0 {
+				d.MissingUsage++
+			}
 			d.addTokens(req.Tokens)
 			if req.ModelPriced {
 				d.CostTotal += req.USD.Total
@@ -506,12 +511,14 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	}
 	_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s %12s %10s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ", "USD/1M tok", "Cache hit")
 	var total, subagent float64
-	unpriced := 0
+	unpriced, requests, missing := 0, 0, 0
 	for _, d := range days {
 		_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d %12s %10s\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead, fmtUSDPerMillion(d.UsdPerMillionTokens), fmtCacheHit(d.CacheHitRate))
 		total += d.CostTotal
 		subagent += d.SubagentCost
 		unpriced += d.Unpriced
+		requests += d.Requests
+		missing += d.MissingUsage
 	}
 	_, _ = fmt.Fprintf(out, "%-12s %12.4f\n", "TOTAL", total)
 	if subagent > 0 {
@@ -521,8 +528,22 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		_, _ = fmt.Fprintf(out, "%d request(s) used a model not in the rate table (%s): tokens are counted, cost is not.\n",
 			unpriced, formatModelCounts(mergeModelCounts(days)))
 	}
+	printMissingUsageNote(out, missing, requests)
 	maybeTeamNudge(out)
 	return nil
+}
+
+// printMissingUsageNote says how many requests had no token usage. It prints
+// nothing when there are none.
+func printMissingUsageNote(out io.Writer, missing, requests int) {
+	if missing <= 0 {
+		return
+	}
+	share := 0.0
+	if requests > 0 {
+		share = float64(missing) / float64(requests) * 100
+	}
+	_, _ = fmt.Fprintf(out, "%d request(s) (%.1f%%) had no usage data; total is a lower bound.\n", missing, share)
 }
 
 // printHourly renders the 24 local-hour buckets as JSON or a table.
