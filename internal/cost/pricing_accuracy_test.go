@@ -38,6 +38,31 @@ func TestResolvePrice_ClaudeFiveFive(t *testing.T) {
 	}
 }
 
+// TestResolvePrice_December2026Models pins the models added on 2026-12-21.
+// Without their own rows, claude-opus-5-6 and claude-sonnet-5-6 trim to
+// claude-opus-5 and claude-sonnet-5 and read high, and the rest go unpriced.
+func TestResolvePrice_December2026Models(t *testing.T) {
+	tbl := mustTable(t)
+	for _, tc := range []struct {
+		model            string
+		in, out, cacheRd float64
+	}{
+		{"claude-opus-5-6", 4e-6, 20e-6, 0.2e-6},
+		{"claude-sonnet-5-6", 2e-6, 10e-6, 0.1e-6},
+		{"gemini-helium", 1.5e-6, 7.5e-6, 0.075e-6},
+		{"muse-ember-1.1", 0.07e-6, 0.35e-6, 0.002e-6},
+		{"amazon-ergo", 1.1e-6, 3.3e-6, 0.033e-6},
+	} {
+		key, mp, ok := tbl.resolve(tc.model)
+		if !ok || key != tc.model || !near(mp.Input, tc.in) || !near(mp.Output, tc.out) || !near(mp.CacheRead, tc.cacheRd) {
+			t.Errorf("%s: resolved to %q ok=%v, rates %+v", tc.model, key, ok, mp)
+		}
+	}
+	if mp, ok := tbl.ResolvePriceForSpeed("claude-opus-5-6", SpeedFast); !ok || !near(mp.Input, 8e-6) || !near(mp.Output, 40e-6) {
+		t.Errorf("claude-opus-5-6 fast mode: ok=%v rates %+v", ok, mp)
+	}
+}
+
 // TestCostForUsage_HaikuLongContext checks Haiku 5.5's two rate cards: a
 // prompt (input + cache read + cache write) of 100K tokens or fewer uses the
 // standard card; above that the whole request bills at the 5x card.

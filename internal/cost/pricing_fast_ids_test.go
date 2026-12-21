@@ -12,6 +12,7 @@ func TestResolvePrice_CursorFastIDs(t *testing.T) {
 		model, wantKey                     string
 		in, out, write5m, write1h, cacheRd float64
 	}{
+		{"claude-opus-5-6-fast", "claude-opus-5-6-fast", 8e-6, 40e-6, 10e-6, 16e-6, 0.4e-6},
 		{"claude-opus-5-5-fast", "claude-opus-5-5-fast", 8e-6, 40e-6, 10e-6, 16e-6, 0.4e-6},
 		{"claude-opus-5-fast", "claude-opus-5-fast", 10e-6, 50e-6, 12.5e-6, 20e-6, 1e-6},
 		{"claude-opus-4-8-fast", "claude-opus-4-8-fast", 10e-6, 50e-6, 12.5e-6, 20e-6, 1e-6},
@@ -44,6 +45,10 @@ func TestResolvePrice_DottedClaudeIDs(t *testing.T) {
 		"claude-opus-5.5":   "claude-opus-5-5",
 		"claude-sonnet-5.5": "claude-sonnet-5-5",
 		"claude-haiku-5.5":  "claude-haiku-5-5",
+		"claude-fable-5.2":  "claude-fable-5-2",
+		"claude-mythos-5.2": "claude-mythos-5-2",
+		"claude-opus-5.6":   "claude-opus-5-6",
+		"claude-sonnet-5.6": "claude-sonnet-5-6",
 	} {
 		if key, _, ok := tbl.resolve(dotted); !ok || key != want {
 			t.Errorf("%s: resolved to %q ok=%v, want %q", dotted, key, ok, want)
