@@ -5,6 +5,8 @@ import (
 	"io"
 	"math"
 	"path/filepath"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/promptconduit/cli/internal/cost"
@@ -36,7 +38,11 @@ type paceReport struct {
 	RemainingUSD   float64   `json:"remaining_usd"`
 	DaysLeft       float64   `json:"days_left"`
 	DailyBudgetUSD float64   `json:"daily_budget_usd"`
-	TodayUSD       float64   `json:"today_usd"`
+	// WorkDays and WorkDaysLeft are set only when working days are
+	// configured; the daily budget is then remaining / max(WorkDaysLeft, 1).
+	WorkDays     []string `json:"work_days,omitempty"`
+	WorkDaysLeft *int     `json:"work_days_left,omitempty"`
+	TodayUSD     float64  `json:"today_usd"`
 	// Status is "ahead" (today is under budget), "on_pace" (within 10%) or
 	// "behind" (over budget).
 	Status   string `json:"status"`
@@ -52,6 +58,12 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 	if err != nil {
 		return paceReport{}, err
 	}
+	var workDays []time.Weekday
+	if cfg.WorkDays != "" {
+		if workDays, err = parseWorkDays(cfg.WorkDays); err != nil {
+			return paceReport{}, err
+		}
+	}
 	lim := cfg.limits()
 	ws := weekStart(now, wd, h, m)
 	rep := paceReport{
@@ -64,6 +76,9 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 		Estimate:     true,
 		Currency:     cost.Currency,
 		Note:         paceNote,
+	}
+	if v := formatWorkDays(workDays); v != "" {
+		rep.WorkDays = strings.Split(v, ",")
 	}
 	if lim.WeekUSD <= 0 {
 		return rep, nil
@@ -90,6 +105,11 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 	rep.DaysLeft = math.Max(0, rep.WeekResetsAt.Sub(now).Hours()/24)
 	// Under a day left, the whole remainder is what's left to spend today.
 	rep.DailyBudgetUSD = rep.RemainingUSD / math.Max(rep.DaysLeft, 1)
+	if rep.WorkDays != nil {
+		n := workDaysLeft(now, rep.WeekResetsAt, workDays)
+		rep.WorkDaysLeft = &n
+		rep.DailyBudgetUSD = rep.RemainingUSD / float64(max(n, 1))
+	}
 
 	switch {
 	case rep.TodayUSD > rep.DailyBudgetUSD*(1+paceTolerant):
@@ -105,6 +125,64 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 	return rep, nil
 }
 
+// weekdayNames are the names --work-days takes, Monday first.
+var weekdayNames = []struct {
+	day         time.Weekday
+	short, long string
+}{
+	{time.Monday, "mon", "monday"},
+	{time.Tuesday, "tue", "tuesday"},
+	{time.Wednesday, "wed", "wednesday"},
+	{time.Thursday, "thu", "thursday"},
+	{time.Friday, "fri", "friday"},
+	{time.Saturday, "sat", "saturday"},
+	{time.Sunday, "sun", "sunday"},
+}
+
+// parseWorkDays parses "mon,tue,fri" (short or full names).
+func parseWorkDays(s string) ([]time.Weekday, error) {
+	var days []time.Weekday
+next:
+	for _, f := range strings.Split(s, ",") {
+		f = strings.ToLower(strings.TrimSpace(f))
+		for _, n := range weekdayNames {
+			if f == n.short || f == n.long {
+				days = append(days, n.day)
+				continue next
+			}
+		}
+		return nil, fmt.Errorf("work days %q: unknown day %q (use mon,tue,wed,thu,fri,sat,sun)", s, f)
+	}
+	return days, nil
+}
+
+// formatWorkDays is the saved form: short names, Monday first, no repeats.
+// All seven days (the default) and none both give "".
+func formatWorkDays(days []time.Weekday) string {
+	var out []string
+	for _, n := range weekdayNames {
+		if slices.Contains(days, n.day) {
+			out = append(out, n.short)
+		}
+	}
+	if len(out) == len(weekdayNames) {
+		return ""
+	}
+	return strings.Join(out, ",")
+}
+
+// workDaysLeft counts the working calendar days from today up to the reset,
+// including today and a reset day whose reset is after midnight.
+func workDaysLeft(now, reset time.Time, days []time.Weekday) int {
+	n := 0
+	for d := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()); d.Before(reset); d = d.AddDate(0, 0, 1) {
+		if slices.Contains(days, d.Weekday()) {
+			n++
+		}
+	}
+	return n
+}
+
 var paceTool string
 
 var costPaceCmd = &cobra.Command{
@@ -116,7 +194,9 @@ Reads the plan saved with 'promptconduit cost plan' (weekly limit and reset
 time) and the local event log, then prints the API-equivalent USD used this
 week, USD remaining, days left until the reset, a recommended daily budget
 (remaining divided by days left, with at least one day), and today's spend
-against it. Status is "ahead" when today is under budget, "on_pace" within 10%
+against it. With working days saved ('cost plan --work-days'), the remainder
+is divided by the working days left before the reset (today included, at least
+one) instead. Status is "ahead" when today is under budget, "on_pace" within 10%
 of it, and "behind" when over.
 
 Limits are estimates. Only Claude Code requests count by default (--tool all
@@ -166,6 +246,9 @@ func renderPaceHuman(out io.Writer, r paceReport) {
 	_, _ = fmt.Fprintf(out, "  used this week  %s of %s\n", fmtUSD(r.WeekUsedUSD), fmtUSD(r.WeekLimitUSD))
 	_, _ = fmt.Fprintf(out, "  remaining       %s\n", fmtUSD(r.RemainingUSD))
 	_, _ = fmt.Fprintf(out, "  days left       %.1f (resets %s)\n", r.DaysLeft, r.WeekResetsAt.Format("Mon Jan 2 15:04"))
+	if r.WorkDaysLeft != nil {
+		_, _ = fmt.Fprintf(out, "  work days       %s (%d left)\n", strings.Join(r.WorkDays, ","), *r.WorkDaysLeft)
+	}
 	_, _ = fmt.Fprintf(out, "  daily budget    %s\n", fmtUSD(r.DailyBudgetUSD))
 	_, _ = fmt.Fprintf(out, "  today           %s (%s)\n", fmtUSD(r.TodayUSD), paceLabel(r.Status))
 }

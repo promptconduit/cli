@@ -91,6 +91,9 @@ type planConfig struct {
 	BlockUSD  float64 `json:"block_usd,omitempty"`
 	WeekUSD   float64 `json:"week_usd,omitempty"`
 	WeekReset string  `json:"week_reset,omitempty"`
+	// WorkDays is the days `cost pace` spreads the weekly budget over
+	// ("mon,tue,wed,thu,fri"); empty means all seven.
+	WorkDays string `json:"work_days,omitempty"`
 	// CalibratePrev is the plan as it was before the last --calibrate, for
 	// --calibrate-undo.
 	CalibratePrev *planBackup `json:"calibrate_prev,omitempty"`
@@ -539,6 +542,8 @@ Everything is computed locally.`,
 	RunE:         runCostBlocks,
 }
 
+var planWorkDays string
+
 var costPlanCmd = &cobra.Command{
 	Use:   "plan [pro|max5|max20|custom]",
 	Short: "Save your subscription plan and its estimated 5-hour and weekly limits",
@@ -554,7 +559,9 @@ The built-in limits are estimates (vendors don't publish caps):
 
 in API-equivalent USD. --block-usd and --week-usd override either; "custom"
 uses only your numbers. --week-reset sets when your weekly window restarts
-(local time, default "mon 00:00"). --clear removes the saved plan.
+(local time, default "mon 00:00"). --work-days sets the days 'cost pace'
+spreads the weekly budget over (default all seven; list all seven to go back).
+--clear removes the saved plan.
 
 --calibrate <percent> derives the limit from your vendor's own meter: pass the
 percent its UI shows right now and the limit becomes the API-equivalent USD
@@ -565,6 +572,7 @@ lists how the implied limit changed across calibrations. Local only.`,
 	Example: `  promptconduit cost plan max5
   promptconduit cost plan custom --block-usd 50 --week-usd 400
   promptconduit cost plan --week-reset "thu 18:00"
+  promptconduit cost plan --work-days mon,tue,wed,thu,fri
   promptconduit cost plan --calibrate 40
   promptconduit cost plan --calibrate 25 --week
   promptconduit cost plan --calibrate-undo
@@ -586,6 +594,7 @@ func init() {
 	costPlanCmd.Flags().Float64Var(&blocksBlockUSD, "block-usd", 0, "5-hour limit in API-equivalent USD")
 	costPlanCmd.Flags().Float64Var(&blocksWeekUSD, "week-usd", 0, "weekly limit in API-equivalent USD")
 	costPlanCmd.Flags().StringVar(&blocksWeekReset, "week-reset", "", "when the weekly window restarts, e.g. \"mon 09:00\" (local time)")
+	costPlanCmd.Flags().StringVar(&planWorkDays, "work-days", "", "days 'cost pace' budgets over, e.g. \"mon,tue,wed,thu,fri\" (default: all seven)")
 	costPlanCmd.Flags().BoolVar(&planClear, "clear", false, "remove the saved plan")
 	costPlanCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON")
 	costPlanCmd.Flags().Float64Var(&calibratePct, "calibrate", 0, "percent your vendor's UI shows for the current 5-hour block; saves the limit it implies")
@@ -755,6 +764,9 @@ func runCostPlan(cmd *cobra.Command, args []string) error {
 	}
 	c := readPlanConfig(path)
 	if cmd.Flags().Changed("calibrate") || calibrateUndo {
+		if cmd.Flags().Changed("work-days") {
+			return fmt.Errorf("--work-days can't be used with --calibrate or --calibrate-undo")
+		}
 		return runCalibrate(cmd, path, c)
 	}
 	changed := false
@@ -776,6 +788,13 @@ func runCostPlan(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		c.WeekReset, changed = strings.ToLower(strings.TrimSpace(blocksWeekReset)), true
+	}
+	if cmd.Flags().Changed("work-days") {
+		days, err := parseWorkDays(planWorkDays)
+		if err != nil {
+			return err
+		}
+		c.WorkDays, changed = formatWorkDays(days), true
 	}
 	if changed {
 		if c.Plan == "" {
@@ -806,6 +825,9 @@ func runCostPlan(cmd *cobra.Command, args []string) error {
 	}
 	_, _ = fmt.Fprintf(out, "%s: %s · ~%s per 5 hours · ~%s per week · week resets %s\n",
 		verb, lim.Label, limitStr(lim.BlockUSD), limitStr(lim.WeekUSD), reset)
+	if c.WorkDays != "" {
+		_, _ = fmt.Fprintf(out, "Work days: %s\n", c.WorkDays)
+	}
 	_, _ = fmt.Fprintln(out, "Limits are estimates in API-equivalent USD; vendors don't publish exact caps.")
 	return nil
 }
