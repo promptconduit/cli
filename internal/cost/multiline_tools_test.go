@@ -37,7 +37,7 @@ func TestSessionCountsEveryToolUseAcrossLines(t *testing.T) {
 	}
 
 	w := NewWatcher(tbl, nil, nil, false)
-	w.seedFile(path)
+	w.seedFile(path, false)
 	s, ok := w.LatestSummary()
 	if !ok {
 		t.Fatal("no session summary")

@@ -68,7 +68,13 @@ var costSessionCmd = &cobra.Command{
 By default it prices the newest session in the workspace (--cwd, or the
 current directory). With --session <id> it prices that Claude Code session
 wherever its transcript lives, subagents included, and --from/--to (RFC3339)
-keep only the requests stamped inside that window, both ends inclusive.`,
+keep only the requests stamped inside that window, both ends inclusive.
+
+A Claude Code session with 30 or more main-thread requests also compares the
+median per request of the latest 10 with the first 10 (subagents excluded).
+When input tokens, cache reads and writes included, have grown 3x or more, one
+line shows the input and USD figures and suggests a fresh session. --json has
+context_growth, null when there is too little data.`,
 	SilenceUsage: true,
 	RunE:         runCostSession,
 }
@@ -370,6 +376,21 @@ func renderSessionHuman(out io.Writer, s cost.SessionSummary) {
 		_, _ = fmt.Fprintf(out, "  Guessed price: %s. Run `promptconduit cost refresh-card` for the latest rates.\n", formatFallbacks(models))
 	}
 	renderSignalsHuman(out, s.Signals)
+	renderContextGrowthHuman(out, s.ContextGrowth)
+}
+
+// renderContextGrowthHuman prints one line when the latest requests carry far
+// more input than the first ones did.
+func renderContextGrowthHuman(out io.Writer, g *cost.ContextGrowth) {
+	if g == nil || !g.Warning {
+		return
+	}
+	usd := ""
+	if g.FirstMedianUSD != nil && g.LatestMedianUSD != nil {
+		usd = fmt.Sprintf(" and $%.4f → $%.4f", *g.FirstMedianUSD, *g.LatestMedianUSD)
+	}
+	_, _ = fmt.Fprintf(out, "  Context growth: median per request, first 10 → latest 10: %.0f → %.0f input tokens (%.1fx)%s. Consider starting a fresh session.\n",
+		g.FirstMedianInputTokens, g.LatestMedianInputTokens, g.Ratio, usd)
 }
 
 // sessionFallbacks maps each model priced at another model's rates to that model.
