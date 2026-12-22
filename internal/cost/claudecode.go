@@ -185,7 +185,9 @@ type ccLine struct {
 	SessionID string `json:"sessionId"`
 	Timestamp string `json:"timestamp"`
 	Cwd       string `json:"cwd"`
-	Message   struct {
+	// IsSidechain is true on subagent turns.
+	IsSidechain bool `json:"isSidechain"`
+	Message     struct {
 		Model string `json:"model"`
 		// Content holds the assistant turn's blocks. We read only the `type`
 		// and (for tool_use) the `name` of each — never the `input`, which
@@ -341,6 +343,7 @@ func parseClaudeCodeLine(line []byte, table *PriceTable, sessionFallback string)
 		Tools:       tools,
 		Signals:     computeSignals(tokens, c, l.Message.Model, priced, tools.Total),
 		toolCalls:   calls,
+		sidechain:   l.IsSidechain,
 	}
 	return ev, dedupKey, true
 }

@@ -266,6 +266,8 @@ type CostEvent struct {
 	// toolCalls keys each tool call in Tools (never serialized) so ToolCounter
 	// can union calls across the several transcript lines of one request.
 	toolCalls []toolCall
+	// sidechain marks a subagent request (never serialized).
+	sidechain bool
 }
 
 // toolCall is one tool_use block: a dedup key (its tool_use id) and its name.
@@ -384,6 +386,9 @@ type SessionSummary struct {
 	// Tier here is the dominant model's tier (the costliest in ByModel). Numbers
 	// only — see Signals.
 	Signals Signals `json:"signals"`
+	// ContextGrowth compares the latest main-thread requests with the first
+	// ones. Null when there is too little data. Set on one-shot summaries only.
+	ContextGrowth *ContextGrowth `json:"context_growth"`
 }
 
 // SessionTotal is the flattened token+cost total for a session.

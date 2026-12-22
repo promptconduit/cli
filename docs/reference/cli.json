@@ -763,7 +763,7 @@
       "path": "promptconduit cost session",
       "usage": "promptconduit cost session [flags]",
       "short": "Print the current session's cost summary",
-      "long": "Print a session's cost summary.\n\nBy default it prices the newest session in the workspace (--cwd, or the\ncurrent directory). With --session <id> it prices that Claude Code session\nwherever its transcript lives, subagents included, and --from/--to (RFC3339)\nkeep only the requests stamped inside that window, both ends inclusive.",
+      "long": "Print a session's cost summary.\n\nBy default it prices the newest session in the workspace (--cwd, or the\ncurrent directory). With --session <id> it prices that Claude Code session\nwherever its transcript lives, subagents included, and --from/--to (RFC3339)\nkeep only the requests stamped inside that window, both ends inclusive.\n\nA Claude Code session with 30 or more main-thread requests also compares the\nmedian per request of the latest 10 with the first 10 (subagents excluded).\nWhen input tokens, cache reads and writes included, have grown 3x or more, one\nline shows the input and USD figures and suggests a fresh session. --json has\ncontext_growth, null when there is too little data.",
       "example": "promptconduit cost session\npromptconduit cost session --cwd ~/code/my-repo --json\npromptconduit cost session --session <id> --from 2026-11-26T15:16:28Z --to 2026-11-26T15:48:22Z --json",
       "flags": [
         {

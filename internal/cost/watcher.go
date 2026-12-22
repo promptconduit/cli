@@ -55,6 +55,8 @@ type sessionState struct {
 	// (cache-miss cost share) need the Input/CacheWrite components, so we sum
 	// them here as turns are applied.
 	cost Cost
+	// main holds the Claude Code main-thread requests, for context growth.
+	main []mainRequest
 }
 
 // NewWatcher builds a watcher. Pass emitEvents=false for one-shot summaries
@@ -157,7 +159,7 @@ func (w *Watcher) Run(ctx context.Context, dirs []string, cursorFeeds []string, 
 		if len(files) == 0 {
 			continue
 		}
-		w.seedFile(files[0])
+		w.seedFile(files[0], false)
 		ccNewest = append(ccNewest, files[0])
 	}
 	for _, feed := range cursorFeeds {
@@ -237,9 +239,9 @@ func (w *Watcher) SeedNewest(dirs []string) {
 		}
 	}
 	if newest != "" {
-		w.seedFile(newest)
+		w.seedFile(newest, false)
 		for _, sub := range SubagentTranscripts(newest) {
-			w.seedFile(sub)
+			w.seedFile(sub, true)
 		}
 	}
 }
@@ -247,9 +249,9 @@ func (w *Watcher) SeedNewest(dirs []string) {
 // SeedSession seeds one session's transcript (and its subagent transcripts)
 // by path, for `cost session --session <id>`.
 func (w *Watcher) SeedSession(path string) {
-	w.seedFile(path)
+	w.seedFile(path, false)
 	for _, sub := range SubagentTranscripts(path) {
-		w.seedFile(sub)
+		w.seedFile(sub, true)
 	}
 }
 
@@ -289,7 +291,8 @@ func (w *Watcher) SeedCursorFeeds(feeds []string) {
 
 // seedFile fully parses one transcript, accumulating its turns into the session
 // aggregate without emitting per-turn events, then emits one SessionSummary.
-func (w *Watcher) seedFile(path string) {
+// subagent marks every request in the file as off the main thread.
+func (w *Watcher) seedFile(path string, subagent bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return
@@ -306,6 +309,7 @@ func (w *Watcher) seedFile(path string) {
 			w.noteUsageless(scanner.Bytes(), sessionFallback)
 			continue
 		}
+		ev.sidechain = ev.sidechain || subagent
 		if w.apply(ev) && w.store != nil {
 			_ = w.store.AppendEvent(ev)
 		}
@@ -448,6 +452,17 @@ func (w *Watcher) applyLine(ev CostEvent) (fresh, toolsAdded bool) {
 	st.cost.CacheWrite += ev.Cost.CacheWrite
 	st.cost.Total += ev.Cost.Total
 
+	// Cursor reports one total per generation, not per API request, so its
+	// input counts say nothing about context size.
+	if ev.Tool == ToolClaudeCode && !ev.sidechain {
+		st.main = append(st.main, mainRequest{
+			ts:     ev.Timestamp,
+			input:  ev.Tokens.Input + ev.Tokens.CacheRead + ev.Tokens.CacheWrite,
+			usd:    ev.Cost.Total,
+			priced: ev.ModelPriced,
+		})
+	}
+
 	if ev.toolCalls != nil {
 		w.tools.Fold(&st.summary.Tools, ev) // transcript line: keyed calls
 	} else {
@@ -571,6 +586,7 @@ func (w *Watcher) summaryLocked(id string) SessionSummary {
 	})
 	summary.Signals = sessionSignals(summary, st.cost)
 	summary.MissingUsageRequests = w.missingUsageLocked(id)
+	summary.ContextGrowth = contextGrowth(st.main)
 	return summary
 }
 
