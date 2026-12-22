@@ -104,6 +104,9 @@ type planBackup struct {
 	Plan     string  `json:"plan,omitempty"`
 	BlockUSD float64 `json:"block_usd,omitempty"`
 	WeekUSD  float64 `json:"week_usd,omitempty"`
+	// RecordAt is the time of the history record that calibration added, so
+	// undo removes that one.
+	RecordAt string `json:"record_at,omitempty"`
 }
 
 // planLimits are the resolved limits (0 = none).
@@ -564,7 +567,8 @@ spreads the weekly budget over (default all seven; list all seven to go back).
 percent its UI shows right now and the limit becomes the API-equivalent USD
 used in the current 5-hour block divided by that percent (--week uses the
 current week instead). It prints the new and the prior limit. --calibrate-undo
-restores what the plan was before the last calibration. Local only.`,
+restores what the plan was before the last calibration. 'cost plan history'
+lists how the implied limit changed across calibrations. Local only.`,
 	Example: `  promptconduit cost plan max5
   promptconduit cost plan custom --block-usd 50 --week-usd 400
   promptconduit cost plan --week-reset "thu 18:00"
@@ -901,6 +905,8 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 	}
 	before := c.limits()
 	var after planConfig
+	var record calibrationRecord
+	var undone string // history record to remove
 	var err error
 	what := "5-hour"
 	if calibrateWeek {
@@ -910,6 +916,7 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 		if after, err = undoCalibration(c); err != nil {
 			return err
 		}
+		undone = c.CalibratePrev.RecordAt
 	} else {
 		if calibratePct <= 0 || calibratePct > 100 {
 			if _, err := calibrateLimit(1, calibratePct); err != nil {
@@ -932,9 +939,25 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 			return err
 		}
 		after = applyCalibration(c, limit, calibrateWeek)
+		window := "block"
+		if calibrateWeek {
+			window = "week"
+		}
+		record = calibrationRecord{Time: time.Now().UTC().Format(time.RFC3339Nano), Window: window,
+			Tool: defaultBlocksTool, Percent: calibratePct, UsedUSD: round4(used), LimitUSD: limit}
+		after.CalibratePrev.RecordAt = record.Time
 	}
 	if err := writePlanConfig(path, after); err != nil {
 		return err
+	}
+	// The plan is saved at this point, so a history failure only warns.
+	if record.Time != "" {
+		err = appendPlanHistory(planHistoryPath(), record)
+	} else if undone != "" {
+		err = removePlanHistory(planHistoryPath(), undone)
+	}
+	if err != nil {
+		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "warning: couldn't update the calibration history: %v\n", err)
 	}
 	now := after.limits()
 	pick := func(l planLimits) float64 {
