@@ -348,3 +348,31 @@ func runGit(t *testing.T, dir string, args ...string) {
 		t.Fatalf("git %v: %v\n%s", args, err, out)
 	}
 }
+
+// Keys pasted into a prompt or printed by a tool are masked in everything sent.
+func TestPiSyncMasksSecrets(t *testing.T) {
+	_, cloud := piCloudEnv(t)
+	secret := "ghp_" + strings.Repeat("a1B2", 9)
+	path := savePiSession(t, os.Getenv("HOME"), "original")
+	data := readTestFile(t, path)
+	var prompts []string
+	for _, line := range strings.Split(strings.TrimSpace(data), "\n") {
+		if strings.Contains(line, `"role":"user"`) {
+			line = strings.Replace(line, `"text":"`, `"text":"`+secret+` `, 1)
+			prompts = append(prompts, line)
+		}
+	}
+	if len(prompts) == 0 || !strings.Contains(prompts[0], secret) {
+		t.Fatalf("no prompt carries the key: %v", prompts)
+	}
+	first := strings.SplitN(data, "\n", 2)[0]
+	writeTestFile(t, path, first+"\n"+strings.Join(prompts, "\n")+"\n")
+	syncPi(t)
+	sent, _ := json.Marshal([]interface{}{cloud.events, cloud.transcripts})
+	if len(cloud.events) == 0 || len(cloud.transcripts) == 0 {
+		t.Fatal("nothing was sent")
+	}
+	if strings.Contains(string(sent), secret) || !strings.Contains(string(sent), "REDACTED") {
+		t.Errorf("the key was sent as typed: %s", sent)
+	}
+}
