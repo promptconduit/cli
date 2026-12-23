@@ -36,11 +36,6 @@ jobs:
           name=$(node -p 'require("./package.json").name')
           version=$(node -p 'require("./package.json").version')
           status=$(curl -s -o packument.json -w '%{http_code}' "https://registry.npmjs.org/$name")
-          if [ "$status" = 404 ]; then
-            # npm only accepts a trusted publisher for a package that exists.
-            echo "::notice::$name isn't on npm yet; its first version is published by hand."
-            exit 0
-          fi
           [ "$status" = 200 ] || { echo "::error::npm answered $status"; exit 1; }
           if V="$version" node -e 'process.exit(require("./packument.json").versions[process.env.V] ? 0 : 1)'; then
             echo "::notice::$name@$version is already on npm."

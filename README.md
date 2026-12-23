@@ -59,8 +59,10 @@ promptconduit install codex --experimental
 #### Pi (experimental)
 
 ```bash
-pi install git:github.com/promptconduit/cli
+pi install npm:pi-promptconduit
 ```
+
+or from git: `pi install git:github.com/promptconduit/cli`.
 
 That adds our [Pi package](docs/pi-package.md): shared memory, the MCP server
 and a skill. It needs the `promptconduit` command, and says so if it's missing.
@@ -106,7 +108,7 @@ with, so everything is read from its own session files:
 
 `promptconduit uninstall pi` removes what `install pi` wrote and the skill links
 (kept while the package is still there), and nothing else.
-Remove the package with `pi remove git:github.com/promptconduit/cli`.
+Remove the package with `pi remove npm:pi-promptconduit` (or the git source).
 
 **Local skill generation** (no account required):
 
