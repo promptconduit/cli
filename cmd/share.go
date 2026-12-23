@@ -355,8 +355,8 @@ func writeShareFile(path string, doc *share.Doc) error {
 	if err != nil {
 		return err
 	}
-	if old, err := os.ReadFile(path); err == nil && !bytes.Contains(old, []byte("promptconduit")) && !shareYes {
-		return fmt.Errorf("%s exists and wasn't made by this command. Pick another name, or add --yes to replace it", path)
+	if old, err := os.ReadFile(path); err == nil && !bytes.Contains(old, []byte("promptconduit")) {
+		return fmt.Errorf("%s exists and wasn't made by this command. Pick another name, or remove it first", path)
 	}
 	return os.WriteFile(path, data, 0o644)
 }
