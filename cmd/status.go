@@ -211,7 +211,8 @@ type toolInstallStatus struct {
 	Experimental bool   `json:"experimental"`
 	Installed    bool   `json:"installed"`
 	Hooks        int    `json:"hooks"`
-	// Detail explains a not-installed state ("no settings file") or an
+	// Detail explains a not-installed state ("no settings file"), how it was
+	// installed when that isn't `promptconduit install` ("Pi package"), or an
 	// error reading the tool's config.
 	Detail string `json:"detail,omitempty"`
 	Error  bool   `json:"error,omitempty"`
@@ -223,6 +224,8 @@ func (t toolInstallStatus) describe() string {
 		return t.Detail
 	case t.Installed && t.Hooks > 0:
 		return fmt.Sprintf("Installed (%d hooks)", t.Hooks)
+	case t.Installed && t.Detail != "":
+		return "Installed (" + t.Detail + ")"
 	case t.Installed:
 		return "Installed"
 	case t.Detail != "":
@@ -354,7 +357,7 @@ func buildMCPStatus(home string, state mcpState) mcpStatusReport {
 		s := mcpToolStatus{
 			Tool:           t.Tool,
 			Label:          t.Label,
-			Registered:     t.registered(home),
+			Registered:     t.available(home, state),
 			HooksInstalled: t.hooksInstalled(home),
 			TurnedOff:      state.disabledFor(t.Tool),
 		}

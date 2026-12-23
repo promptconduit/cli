@@ -257,6 +257,16 @@ extension file (`cmd/pi_extension.ts`, embedded) that runs
 result as a hidden message. It never blocks Pi for more than 3 seconds and
 swallows every error.
 
+The same file is also a Pi package: `package.json` at the repo root points Pi
+at `cmd/pi_extension.ts` and `internal/agentskill/SKILL.md`, so `pi install
+git:github.com/promptconduit/cli` loads them from the clone. Loaded that way,
+the binary placeholder is unfilled: the extension looks for `promptconduit` on
+PATH and registers the MCP server itself. Copies loaded side by side agree
+through a `globalThis` entry on which one adds memory to a session.
+`scripts/pi-package.sh` stages the npm package (`pi-promptconduit`), and
+`.github/workflows/pi-package.yml` publishes it when `version` in
+`package.json` changes. The package has its own version, not the CLI's.
+
 Cost is read, never captured: `internal/cost/pi.go` parses Pi's session files
 when a report runs, and `openCostLog` appends the result to the event log
 stream in memory as `tool: "pi"` lines, so each report counts Pi with the code

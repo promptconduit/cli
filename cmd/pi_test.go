@@ -207,3 +207,39 @@ func TestReconcilePiExtensionRefreshes(t *testing.T) {
 		t.Error("extension not refreshed")
 	}
 }
+
+func TestPiPackageCountsAsInstalled(t *testing.T) {
+	home := isolatedHome(t)
+	settings := filepath.Join(home, ".pi", "agent", "settings.json")
+	for source, want := range map[string]bool{
+		`"npm:pi-promptconduit"`:                                   true,
+		`"npm:pi-promptconduit@0.1.0"`:                             true,
+		`"git:github.com/promptconduit/cli"`:                       true,
+		`"https://github.com/promptconduit/cli.git@v1"`:            true,
+		`{"source":"git:git@github.com:promptconduit/cli@v1"}`:     true,
+		`"npm:pi-promptconduit-other"`:                             false,
+		`"git:github.com/promptconduit/client"`:                    false,
+		`{"source":"npm:@example/pi-tools","extensions":["a.ts"]}`: false,
+	} {
+		writeTestFile(t, settings, `{"packages":["npm:x",`+source+`]}`)
+		if got := piActive(home); got != want {
+			t.Errorf("%s: active = %v, want %v", source, got, want)
+		}
+	}
+
+	writeTestFile(t, settings, `{"packages":["npm:pi-promptconduit"]}`)
+	piSessionFile(t, home, "01a2a14b-0000-7000-8000-0000000000aa", "/work/demo", time.Now())
+	if piSpendToday(time.Now(), time.Local) <= 0 {
+		t.Error("cost ignores the Pi package")
+	}
+	if s := inspectPi(home); !s.Installed || s.Detail != "Pi package" {
+		t.Errorf("status = %+v", s)
+	}
+	target, _ := mcpTargetFor("pi")
+	if !target.available(home, mcpState{}) || target.available(home, mcpState{DisabledTools: []string{"pi"}}) {
+		t.Error("MCP status ignores the Pi package or the opt-out")
+	}
+	if err := uninstallPi(); err != nil || !piPackageInstalled(home) {
+		t.Errorf("uninstall touched Pi's settings (%v)", err)
+	}
+}

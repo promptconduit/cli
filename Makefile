@@ -1,4 +1,4 @@
-.PHONY: build test clean install release snapshot lint refresh-extension refresh-graph docs docs-check
+.PHONY: build test clean install release snapshot lint refresh-extension refresh-graph docs docs-check pi-test
 
 # Build configuration
 BINARY_NAME := promptconduit
@@ -36,6 +36,10 @@ docs-check:
 # Run tests
 test:
 	$(GOTEST) -v ./...
+
+# Test the Pi package (package.json, cmd/pi_extension.ts). Needs Node 24+.
+pi-test:
+	node --test scripts/pi-package.test.mjs
 
 # Clean build artifacts
 clean:

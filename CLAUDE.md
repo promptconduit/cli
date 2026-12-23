@@ -30,6 +30,7 @@ No dev server and no e2e suite: this is a CLI.
 - `internal/graph/` tail-and-serve shell for `promptconduit graph`
 - `internal/mcp/` hand-rolled MCP server for `promptconduit mcp`; `cmd/team.go` team commands
 - `internal/updater/` release check + self-replace upgrade
+- `package.json`, `cmd/pi_extension.ts` the Pi package (`pi install`), also embedded for `install pi`; bump `version` in `package.json` when the extension, the skill or `docs/pi-package.md` changes
 - `scripts/` install script; `main.go` entry point
 
 ## Deploy & release

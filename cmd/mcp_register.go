@@ -122,6 +122,13 @@ func (t mcpTarget) registered(home string) bool {
 	return ok
 }
 
+// available reports whether the tool's agent gets our server: from its config,
+// or from our Pi package, which registers it while Pi runs.
+func (t mcpTarget) available(home string, state mcpState) bool {
+	return t.registered(home) ||
+		t.Tool == cost.ToolPi && piPackageInstalled(home) && !state.disabledFor(t.Tool)
+}
+
 // upToDate reports whether our entry already runs `<exe> mcp`.
 func (t mcpTarget) upToDate(home, exe string) bool {
 	e, ok := t.entry(home)

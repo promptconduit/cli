@@ -1,0 +1,51 @@
+name: Pi package
+
+# Publishes pi-promptconduit to npm when package.json's version is new.
+# Uses npm trusted publishing (OIDC): there is no npm token to store or leak.
+on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
+      - .github/workflows/pi-package.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency: pi-package
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Test
+        run: make pi-test
+
+      - name: Publish if the version is new
+        run: |
+          name=$(node -p 'require("./package.json").name')
+          version=$(node -p 'require("./package.json").version')
+          status=$(curl -s -o packument.json -w '%{http_code}' "https://registry.npmjs.org/$name")
+          if [ "$status" = 404 ]; then
+            # npm only accepts a trusted publisher for a package that exists.
+            echo "::notice::$name isn't on npm yet; its first version is published by hand."
+            exit 0
+          fi
+          [ "$status" = 200 ] || { echo "::error::npm answered $status"; exit 1; }
+          if V="$version" node -e 'process.exit(require("./packument.json").versions[process.env.V] ? 0 : 1)'; then
+            echo "::notice::$name@$version is already on npm."
+            exit 0
+          fi
+          npm install -g npm@11
+          cd "$(scripts/pi-package.sh)"
+          npm publish

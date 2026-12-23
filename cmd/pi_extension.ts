@@ -1,13 +1,59 @@
 // PromptConduit extension for Pi.
-// Written by `promptconduit install pi --experimental` and refreshed on
-// upgrade, so edits are lost. Remove it with `promptconduit uninstall pi`.
 //
-// Adds this project's saved memory to the session, once. If promptconduit is
-// missing, slow or fails, Pi carries on without it.
+// One source, two ways in: the Pi package (`pi install`, package.json at the
+// root of this repo) loads this file as it is, and `promptconduit install pi
+// --experimental` writes a copy with the binary's path filled in. That copy is
+// refreshed on upgrade, so edits to it are lost.
+//
+// Adds this project's saved memory to the session, once, however many copies
+// are loaded. If promptconduit is missing, slow or fails, Pi carries on.
+
+import { accessSync, constants, readFileSync, statSync } from "node:fs";
+import { homedir } from "node:os";
+import { delimiter, isAbsolute, join } from "node:path";
 
 const BIN = "__PROMPTCONDUIT_BIN__";
 const MESSAGE_TYPE = "promptconduit-memory";
 const TIMEOUT_MS = 3000;
+const MISSING =
+  "PromptConduit: the promptconduit command isn't installed, so this session has no shared memory. " +
+  "Install it with: curl -fsSL https://promptconduit.dev/install | bash";
+
+// Shared by every copy in this process, which each load as their own module:
+// which copy adds memory to a session, and whether MISSING was shown.
+const shared: { owners: Map<string, object>; warned: boolean } = ((globalThis as any)[
+  Symbol.for("promptconduit.pi")
+] ??= { owners: new Map(), warned: false });
+
+function isExecutable(path: string): boolean {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+}
+
+// The path `promptconduit install pi` filled in, else the first one on PATH or
+// in the usual install folders. "" when there is none.
+function findBinary(): string {
+  if (isAbsolute(BIN) && isExecutable(BIN)) return BIN;
+  const name = process.platform === "win32" ? "promptconduit.exe" : "promptconduit";
+  const dirs = (process.env.PATH ?? "").split(delimiter).filter(isAbsolute);
+  dirs.push("/usr/local/bin", join(homedir(), ".local", "bin"));
+  return dirs.map((dir) => join(dir, name)).find(isExecutable) ?? "";
+}
+
+// `promptconduit mcp uninstall` and `install --no-mcp` record the choice here.
+function mcpTurnedOff(): boolean {
+  try {
+    const path = join(homedir(), ".config", "promptconduit", "mcp.json");
+    const state = JSON.parse(readFileSync(path, "utf8"));
+    return state.disabled === true || (state.disabled_tools ?? []).includes("pi");
+  } catch {
+    return false;
+  }
+}
 
 // Whether the model still sees the block: it is on the current branch and no
 // later compaction dropped it. A resumed, cloned or reloaded session keeps it.
@@ -18,13 +64,13 @@ function hasMemory(branch: any[]): boolean {
   return branch.slice(from).some((e) => e.type === "custom_message" && e.customType === MESSAGE_TYPE);
 }
 
-async function loadMemory(pi: any, cwd: string): Promise<string> {
+async function loadMemory(pi: any, bin: string, cwd: string): Promise<string> {
   let timer: any;
   const giveUp = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), TIMEOUT_MS);
   });
   try {
-    const run = pi.exec(BIN, ["memory", "context", "--dir", cwd, "--json"], { cwd, timeout: TIMEOUT_MS });
+    const run = pi.exec(bin, ["memory", "context", "--dir", cwd, "--json"], { cwd, timeout: TIMEOUT_MS });
     run.catch(() => {}); // a failure after we gave up must not surface
     const result: any = await Promise.race([run, giveUp]);
     if (!result || result.code !== 0) return "";
@@ -38,16 +84,41 @@ async function loadMemory(pi: any, cwd: string): Promise<string> {
 }
 
 export default function (pi: any) {
+  const me = {};
+  const bin = findBinary();
   // Set when there was nothing to add, so a failing or empty lookup isn't
   // repeated on every prompt.
   let nothingToAdd = false;
-  pi.on("session_start", () => {
+
+  // The package brings its own MCP server; `install pi` writes one to Pi's
+  // mcp.json, which wins over this one. Throws when another copy registered it.
+  if (bin && !isAbsolute(BIN) && !mcpTurnedOff()) {
+    try {
+      pi.registerMcpServer("promptconduit", { command: bin, args: ["mcp"] });
+    } catch {}
+  }
+
+  pi.on("session_start", (_event: any, ctx: any) => {
     nothingToAdd = false;
+    try {
+      // Copies loaded before a /reload are gone, so let a live one claim it.
+      shared.owners.delete(ctx.sessionManager.getSessionId());
+      if (bin || shared.warned) return;
+      shared.warned = true;
+      if (ctx.hasUI) ctx.ui.notify(MISSING, "warning");
+      else console.error(MISSING);
+    } catch {}
   });
+
   pi.on("before_agent_start", async (_event: any, ctx: any) => {
     try {
-      if (nothingToAdd || hasMemory(ctx.sessionManager.getBranch())) return;
-      const content = await loadMemory(pi, ctx.cwd);
+      if (!bin || nothingToAdd) return;
+      const session = ctx.sessionManager.getSessionId();
+      const owner = shared.owners.get(session) ?? me;
+      if (owner !== me) return;
+      shared.owners.set(session, me);
+      if (hasMemory(ctx.sessionManager.getBranch())) return;
+      const content = await loadMemory(pi, bin, ctx.cwd);
       if (!content) {
         nothingToAdd = true;
         return;
