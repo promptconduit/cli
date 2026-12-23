@@ -1,0 +1,35 @@
+{
+  "original": {
+    "sessionId": "01a2a14b-f550-756e-81ac-eb81f05cac70",
+    "tokens": {
+      "input": 3302,
+      "output": 2370,
+      "cacheRead": 66118,
+      "cacheWrite": 12894,
+      "total": 84684
+    },
+    "cost": 0.1245565
+  },
+  "fork": {
+    "sessionId": "01a2a14b-f78a-756e-81ac-eb89ab865c28",
+    "tokens": {
+      "input": 327,
+      "output": 627,
+      "cacheRead": 15027,
+      "cacheWrite": 3270,
+      "total": 19251
+    },
+    "cost": 0.0246469
+  },
+  "clone": {
+    "sessionId": "01a2a14b-f7ad-756e-81ac-eb8af6f87d6a",
+    "tokens": {
+      "input": 441,
+      "output": 841,
+      "cacheRead": 20041,
+      "cacheWrite": 4410,
+      "total": 25733
+    },
+    "cost": 0.0372486
+  }
+}

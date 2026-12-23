@@ -251,6 +251,7 @@ func detectInstalledTools() []string {
 		{"codex", []string{".codex/hooks.json"}},
 		{"copilot", []string{".copilot/hooks"}},
 		{"grok", []string{".grok/hooks", ".grok"}},
+		{"pi", []string{".pi/agent"}},
 	}
 
 	var detected []string

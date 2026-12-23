@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/promptconduit/cli/internal/client"
+	"github.com/promptconduit/cli/internal/cost"
 	"github.com/promptconduit/cli/internal/envelope"
 	"github.com/promptconduit/cli/internal/extension"
 	"github.com/spf13/cobra"
@@ -37,11 +38,15 @@ but cost tracking and the dashboard aren't verified for them yet):
   - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)
   - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)
   - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts "grok-build")
+  - pi:          Pi                         (~/.pi/agent/extensions/promptconduit.ts)
+
+Pi is different: it gets shared memory, the MCP server and local cost (read
+from Pi's own session files), but no events are captured or uploaded.
 
   promptconduit install codex --experimental # one experimental tool
   promptconduit install all --experimental   # supported + experimental
 
-Claude Code, Cursor and Gemini CLI also get the PromptConduit MCP server, so
+Claude Code, Cursor, Gemini CLI and Pi also get the PromptConduit MCP server, so
 your agent can answer cost and budget questions itself (skip with --no-mcp).
 
 The hooks capture events locally and realtime cost tracking works immediately.
@@ -71,12 +76,12 @@ var installNoMCP bool
 // supported tools, and naming an experimental tool is an error.
 var allowExperimental bool
 
-const experimentalFlagHelp = "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build)"
+const experimentalFlagHelp = "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build, Pi)"
 
 func init() {
 	installCmd.Flags().BoolVar(&allowExperimental, "experimental", false, experimentalFlagHelp)
 	installCmd.Flags().BoolVar(&installNoMCP, "no-mcp", false,
-		"Don't register the PromptConduit MCP server (Claude Code, Cursor, Gemini CLI)")
+		"Don't register the PromptConduit MCP server (Claude Code, Cursor, Gemini CLI, Pi)")
 	installCmd.Flags().BoolVar(&installLocalOnly, "local-only", false,
 		"Free / local-only mode: capture events locally, never send to the cloud")
 	installCmd.Flags().BoolVar(&installNoExtension, "no-extension", false,
@@ -125,6 +130,7 @@ var installableTools = []installableTool{
 	{"codex", "OpenAI Codex", true},
 	{"copilot", "GitHub Copilot", true},
 	{"grok", "Grok Build", true},
+	{"pi", "Pi", true},
 }
 
 // offeredTools is installableTools minus the experimental ones unless
@@ -150,6 +156,9 @@ func isExperimentalTool(name string) bool {
 
 // checkExperimental rejects an experimental tool unless --experimental is set.
 func checkExperimental(name string) error {
+	if name == cost.ToolPi && !allowExperimental {
+		return fmt.Errorf("pi is experimental: it adds memory, the MCP server and local cost, but captures no events. Re-run with --experimental to install it anyway")
+	}
 	if isExperimentalTool(name) && !allowExperimental {
 		return fmt.Errorf("%s is experimental: its hooks install and capture events, but cost tracking and the dashboard aren't verified for it yet. Re-run with --experimental to install it anyway", name)
 	}
@@ -241,6 +250,8 @@ func installToolHooks(name, exePath string) error {
 		return installCopilot(exePath)
 	case "grok", "grok-build":
 		return installGrok(exePath)
+	case "pi":
+		return installPi(exePath)
 	default:
 		return fmt.Errorf("installation not implemented for: %s", name)
 	}

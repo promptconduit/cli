@@ -51,8 +51,9 @@ Subcommands:
   refresh-card    Download the PromptConduit rate card (also runs once a day)
 
 Cost tracking is part of the standard setup: 'promptconduit install cursor'
-wires the hooks that capture Cursor's exact token usage, and Claude Code cost
-comes from its local transcripts automatically. Models not in the rate table are
+wires the hooks that capture Cursor's exact token usage, Claude Code cost
+comes from its local transcripts automatically, and with 'promptconduit install
+pi --experimental' Pi's cost comes from its own session files. Models not in the rate table are
 reported with exact tokens but flagged unpriced rather than guessed.`,
 	SilenceUsage: true,
 	// Errors are printed (main exits silently), so a bad --session or window
@@ -66,8 +67,8 @@ var costSessionCmd = &cobra.Command{
 	Long: `Print a session's cost summary.
 
 By default it prices the newest session in the workspace (--cwd, or the
-current directory). With --session <id> it prices that Claude Code session
-wherever its transcript lives, subagents included, and --from/--to (RFC3339)
+current directory). With --session <id> it prices that Claude Code (or Pi)
+session wherever its transcript lives, subagents included, and --from/--to (RFC3339)
 keep only the requests stamped inside that window, both ends inclusive.
 
 A Claude Code session with 30 or more main-thread requests also compares the
@@ -87,7 +88,7 @@ included). Days are local calendar days; --days accepts 1 to 365, though the
 log only keeps its retention window.
 
   --hourly   group by local hour of day (24 buckets) over the whole window
-  --by tool  one row per day and capture tool (e.g. claude-code, cursor)
+  --by tool  one row per day and capture tool (e.g. claude-code, cursor, pi)
 
 Everything is computed locally. --json works with every form.`,
 	SilenceUsage: true,
@@ -251,6 +252,13 @@ func sessionCostIn(cwd string, all bool) (summary cost.SessionSummary, ok bool, 
 	w.SeedCursorFeeds(cost.CursorFeedPaths(cwd, all))
 
 	summary, ok = w.LatestSummary()
+	pi, piOK, err := newestPiSession(cwd, all)
+	if err != nil {
+		return summary, ok, err
+	}
+	if piOK && (!ok || newerSummary(pi, summary)) {
+		return pi, true, nil
+	}
 	return summary, ok, nil
 }
 
@@ -266,14 +274,17 @@ func parseWindowBound(flag, v string) (time.Time, error) {
 	return t, nil
 }
 
-// sessionCostByID prices one Claude Code session found by id in any project
-// folder, keeping only requests in [from, to]. found is false when no
+// sessionCostByID prices one Claude Code or Pi session found by id in any
+// project folder, keeping only requests in [from, to]. found is false when no
 // transcript exists for the id. A session with no request in the window
 // returns a zero summary (requests: 0), not an error.
 func sessionCostByID(sessionID string, from, to time.Time) (summary cost.SessionSummary, found bool, err error) {
 	path, found, err := cost.FindTranscript(sessionID)
-	if err != nil || !found {
+	if err != nil {
 		return summary, found, err
+	}
+	if !found {
+		return piSessionByID(sessionID, from, to)
 	}
 	table, err := cost.LoadPriceTable()
 	if err != nil {
@@ -321,7 +332,7 @@ func runCostSession(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		if !found {
-			return fmt.Errorf("no Claude Code transcript found for session %s under ~/.claude/projects", costSession)
+			return fmt.Errorf("no transcript found for session %s (looked for Claude Code sessions under ~/.claude/projects, and Pi sessions if PromptConduit is installed for Pi)", costSession)
 		}
 		ok = true
 	} else {

@@ -488,6 +488,9 @@ func blocksForecast(ms []usageMinute, now time.Time, tool string, cfg planConfig
 // loadBlocksReport reads the event log through the cache and forecasts.
 func loadBlocksReport(now time.Time, tool string, cfg planConfig) (blocksReport, error) {
 	ms, err := usageSince(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), blocksCacheFile), now)
+	if err == nil {
+		ms, err = withPiUsage(ms, tool, now.Add(-blocksKeepDays*24*time.Hour), now)
+	}
 	if err != nil {
 		return blocksReport{}, fmt.Errorf("read event log: %w", err)
 	}
@@ -631,7 +634,7 @@ func runCostBlocks(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if explain {
-		if err := attachExplanations(&rep, eventlog.EventsJSONLPath(), now); err != nil {
+		if err := attachExplanations(&rep, now); err != nil {
 			return err
 		}
 	}

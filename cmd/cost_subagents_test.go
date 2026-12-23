@@ -133,10 +133,11 @@ func TestCostSubagentsCommandJSONLocalOnly(t *testing.T) {
 	http.DefaultClient.Transport = failTransport{&hit}
 	t.Cleanup(func() { http.DefaultTransport, http.DefaultClient.Transport = oldT, oldC })
 
-	// Rebase the fixture onto today so the default one-day window includes it.
-	today := time.Now().UTC().Format("2006-01-02")
-	log := strings.ReplaceAll(subagentFixture(), "2026-12-19", today)
-	log = strings.ReplaceAll(log, "2026-12-16", time.Now().UTC().AddDate(0, 0, -3).Format("2006-01-02"))
+	// Rebase the fixture onto yesterday, inside a three-day window: today's
+	// 09:00 UTC may still be in the future.
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	log := strings.ReplaceAll(subagentFixture(), "2026-12-19", yesterday)
+	log = strings.ReplaceAll(log, "2026-12-16", time.Now().UTC().AddDate(0, 0, -10).Format("2006-01-02"))
 	if err := os.MkdirAll(filepath.Dir(eventlog.EventsJSONLPath()), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -146,8 +147,8 @@ func TestCostSubagentsCommandJSONLocalOnly(t *testing.T) {
 
 	var buf bytes.Buffer
 	costSubagentsCmd.SetOut(&buf)
-	subagentsDays, subagentsThreshold, costJSON = 1, defaultRereadThreshold, true
-	t.Cleanup(func() { costJSON = false })
+	subagentsDays, subagentsThreshold, costJSON = 3, defaultRereadThreshold, true
+	t.Cleanup(func() { subagentsDays, costJSON = 1, false })
 	if err := runCostSubagents(costSubagentsCmd, nil); err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +172,7 @@ func TestCostSubagentsEmptyLog(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	var buf bytes.Buffer
 	costSubagentsCmd.SetOut(&buf)
-	subagentsDays, subagentsThreshold, costJSON = 1, defaultRereadThreshold, false
+	subagentsDays, subagentsThreshold, costJSON = 3, defaultRereadThreshold, false
 	if err := runCostSubagents(costSubagentsCmd, nil); err != nil {
 		t.Fatal(err)
 	}

@@ -191,14 +191,14 @@ func explainWindows(rep blocksReport) []int {
 }
 
 // attachExplanations fills Sessions and NonPrompt on the chosen blocks (and on
-// rep.Current, a copy of the active one) from the event log at logPath. A
-// missing log leaves them empty.
-func attachExplanations(rep *blocksReport, logPath string, now time.Time) error {
+// rep.Current, a copy of the active one) from the event log
+// and Pi's sessions. With neither they stay empty.
+func attachExplanations(rep *blocksReport, now time.Time) error {
 	idx := explainWindows(*rep)
 	if len(idx) == 0 {
 		return nil
 	}
-	f, err := os.Open(logPath)
+	f, err := openCostLog(rep.Blocks[idx[0]].Start)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
@@ -253,7 +253,7 @@ func renderExplainHuman(out io.Writer, r blocksReport, now time.Time) {
 			if repo == "" {
 				repo = "-"
 			}
-			_, _ = fmt.Fprintf(out, "  %-9s %-12s %-28s %10.2f %9d %5.0f%%\n", shortSessionID(s.SessionID), s.Tool, truncateString(repo, 28), s.USD, s.Requests, s.Share*100)
+			_, _ = fmt.Fprintf(out, "  %-9s %-12s %-28s %10.2f %9d %5.0f%%\n", sessionLabel(s.SessionID, s.Tool), s.Tool, truncateString(repo, 28), s.USD, s.Requests, s.Share*100)
 		}
 		if np := b.NonPrompt; np != nil {
 			_, _ = fmt.Fprintf(out, "  outside any prompt (subagents, background): %s · %d requests · %.0f%% of the block\n", fmtUSD(np.USD), np.Requests, np.Share*100)

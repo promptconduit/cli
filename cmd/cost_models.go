@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/cost"
-	"github.com/promptconduit/cli/internal/eventlog"
 	"github.com/spf13/cobra"
 )
 
@@ -200,7 +199,7 @@ func runCostModels(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--days must be between 1 and %d, got %d", maxCostDays, modelsDays)
 	}
 	var r io.Reader = bytes.NewReader(nil)
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := openCostLog(costWindowStart(2 * modelsDays))
 	if err == nil {
 		defer func() { _ = f.Close() }()
 		r = f

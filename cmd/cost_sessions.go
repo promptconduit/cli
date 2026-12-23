@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/promptconduit/cli/internal/eventlog"
+	"github.com/promptconduit/cli/internal/cost"
 	"github.com/spf13/cobra"
 )
 
@@ -251,6 +251,15 @@ func shortSessionID(id string) string {
 	return id
 }
 
+// sessionLabel is the id a table row shows. Pi's ids start with the time, so
+// sessions started close together share a prefix: its rows show the end.
+func sessionLabel(id, tool string) string {
+	if tool == cost.ToolPi && len(id) > shortSessionIDLen {
+		return id[len(id)-shortSessionIDLen:]
+	}
+	return shortSessionID(id)
+}
+
 func runCostSessions(cmd *cobra.Command, args []string) error {
 	out := cmd.OutOrStdout()
 	if costSessionsDays < 1 || costSessionsDays > maxCostDays {
@@ -260,7 +269,7 @@ func runCostSessions(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--limit must be at least 1, got %d", costSessionsLimit)
 	}
 	var rows []costSessionRow
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := openCostLog(costWindowStart(costSessionsDays))
 	switch {
 	case os.IsNotExist(err):
 	case err != nil:
@@ -293,8 +302,10 @@ func runCostSessions(cmd *cobra.Command, args []string) error {
 	}
 	_, _ = fmt.Fprintf(out, "%-9s %-12s %-28s %-10s %12s %14s %s\n", "SESSION", "TOOL", "REPO / BRANCH", "DATE", "COST (USD)", "TOKENS", "")
 	var reqs, missing int
+	hasPi := false
 	for _, s := range rows {
 		reqs += s.Requests
+		hasPi = hasPi || s.Tool == cost.ToolPi
 		missing += s.MissingUsageRequests
 		rb := s.Repo
 		if s.Branch != "" {
@@ -304,9 +315,12 @@ func runCostSessions(cmd *cobra.Command, args []string) error {
 		if s.Unpriced {
 			flag = "unpriced"
 		}
-		_, _ = fmt.Fprintf(out, "%-9s %-12s %-28.28s %-10s %12.4f %14d %s\n", shortSessionID(s.SessionID), s.Tool, rb, s.Date, s.USD, s.Tokens, flag)
+		_, _ = fmt.Fprintf(out, "%-9s %-12s %-28.28s %-10s %12.4f %14d %s\n", sessionLabel(s.SessionID, s.Tool), s.Tool, rb, s.Date, s.USD, s.Tokens, flag)
 	}
 	printMissingUsageNote(out, missing, reqs)
+	if hasPi {
+		_, _ = fmt.Fprintln(out, "Pi rows show the end of the session id: reopen one with `pi --session <full id>` (ids are in --json).")
+	}
 	_, _ = fmt.Fprintln(out, "Resume one with `promptconduit resume <session>`. \"unpriced\": a model missing from the rate table, so its cost is not counted.")
 	return nil
 }

@@ -139,6 +139,17 @@
       "description": "GitHub token for `ci audit` and `ci sync`, used when `GITHUB_TOKEN` is unset."
     },
     {
+      "name": "PI_CODING_AGENT_DIR",
+      "scope": "cli",
+      "default": "~/.pi/agent",
+      "description": "Pi's own variable for its user folder: where `install pi` writes the extension and MCP entry, and where Pi's sessions and settings are read."
+    },
+    {
+      "name": "PI_CODING_AGENT_SESSION_DIR",
+      "scope": "cli",
+      "description": "Pi's own variable for its session folder, read for cost along with the default folder and Pi's `sessionDir` setting."
+    },
+    {
       "name": "XDG_CONFIG_HOME",
       "scope": "cli",
       "default": "~/.config",

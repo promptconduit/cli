@@ -29,7 +29,7 @@ the PromptConduit API for analysis and insights.
 
 Supported tools: Claude Code and Cursor.
 Experimental (install with --experimental): Gemini CLI, Codex,
-GitHub Copilot and Grok Build.
+GitHub Copilot, Grok Build and Pi.
 
 Get started:
   1. Install: curl -fsSL https://promptconduit.dev/install | bash
@@ -147,6 +147,7 @@ func maybeBackgroundUpdateCheck(cmd *cobra.Command) {
 			notice := func(format string, a ...interface{}) { _, _ = fmt.Fprintf(cmd.ErrOrStderr(), format, a...) }
 			reconcileMCP(notice)
 			reconcileAgentSkill(notice)
+			reconcilePiExtension()
 		}
 	}
 
@@ -305,6 +306,9 @@ func spawnBackgroundUpgrade() {
 func skipUpdateCheckFor(cmd *cobra.Command) bool {
 	if os.Getenv("PROMPTCONDUIT_AUTO_UPDATE_CHILD") == "1" {
 		return true
+	}
+	if cmd == memoryContextCmd {
+		return true // the Pi extension runs it while the user waits
 	}
 	name := commandPathRoot(cmd)
 	switch name {

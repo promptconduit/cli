@@ -18,11 +18,11 @@ var mcpCmd = &cobra.Command{
 	Use:   "mcp",
 	Short: "Run the PromptConduit MCP server so AI agents can use your cost data",
 	Long: `Run the PromptConduit Model Context Protocol server over stdio. Agents that
-speak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can
+speak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can
 then answer "what has this session cost?" or "are we on track for this
 month's AI budget?" on their own.
 
-'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.
+'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.
 To manage the registration yourself:
   promptconduit mcp install [tool...]     # default: every tool with hooks installed
   promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades
@@ -43,7 +43,7 @@ Usage events (which agent app, which tool) are off unless you run
 
 var mcpInstallCmd = &cobra.Command{
 	Use:          "install [tool...]",
-	Short:        "Register the MCP server with Claude Code, Cursor or Gemini CLI",
+	Short:        "Register the MCP server with Claude Code, Cursor, Gemini CLI or Pi",
 	SilenceUsage: true,
 	RunE:         runMCPInstall,
 }
@@ -136,7 +136,7 @@ func mcpInstallTools(args []string, home string) ([]mcpTarget, error) {
 	for _, a := range args {
 		t, ok := mcpTargetFor(normalizeToolName(a))
 		if !ok {
-			return nil, fmt.Errorf("%s doesn't support MCP registration here; supported: claude-code, cursor, gemini-cli", a)
+			return nil, fmt.Errorf("%s doesn't support MCP registration here; supported: claude-code, cursor, gemini-cli, pi", a)
 		}
 		out = append(out, t)
 	}

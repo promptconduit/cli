@@ -213,7 +213,7 @@ func TestStatusJSONAndExitCode(t *testing.T) {
 	if jerr := json.Unmarshal([]byte(out), &r); jerr != nil {
 		t.Fatalf("status --json isn't JSON: %v\n%s", jerr, out)
 	}
-	if r.Ready || r.Mode != "local-only" || len(r.Tools) != 6 {
+	if r.Ready || r.Mode != "local-only" || len(r.Tools) != 7 {
 		t.Fatalf("unexpected report: %+v", r)
 	}
 	if r.Tools[0].Tool != "claude-code" || r.Tools[0].Experimental {

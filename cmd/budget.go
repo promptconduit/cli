@@ -261,7 +261,7 @@ func guardBudget(cfg *client.Config, sessionID, repo string, now time.Time) budg
 	}
 	if s.Caps.any() {
 		c, _ := spendSoFar(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), statuslineTodayFile), now, time.Local)
-		s.TodayUSD = c.Total
+		s.TodayUSD = c.Total + piSpendToday(now, time.Local)
 		s.SessionUSD = c.Sessions[sessionID].USD
 	}
 	s.AllowUntil = readBudgetAllow(budgetAllowPath()).Until
@@ -429,7 +429,7 @@ func runBudgetShow(cmd *cobra.Command, args []string) error {
 	now := time.Now()
 	caps := readLocalCaps(budgetCapsPath())
 	c, _ := spendSoFar(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), statuslineTodayFile), now, time.Local)
-	v := budgetView{SessionCapUSD: caps.SessionUSD, DayCapUSD: caps.DayUSD, Hard: caps.Hard, TodayUSD: c.Total}
+	v := budgetView{SessionCapUSD: caps.SessionUSD, DayCapUSD: caps.DayUSD, Hard: caps.Hard, TodayUSD: c.Total + piSpendToday(now, time.Local)}
 	if a := readBudgetAllow(budgetAllowPath()); now.Before(a.Until) {
 		v.AllowUntil = &a.Until
 	}
@@ -511,7 +511,7 @@ func runBudgetSet(cmd *cobra.Command, args []string) error {
 	// Bring the incremental scan up to date now, so the first hook check
 	// after setting a cap reads only what's new.
 	c, _ := spendSoFar(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), statuslineTodayFile), time.Now(), time.Local)
-	writeBudgetView(cmd.OutOrStdout(), budgetView{SessionCapUSD: caps.SessionUSD, DayCapUSD: caps.DayUSD, Hard: caps.Hard, TodayUSD: c.Total})
+	writeBudgetView(cmd.OutOrStdout(), budgetView{SessionCapUSD: caps.SessionUSD, DayCapUSD: caps.DayUSD, Hard: caps.Hard, TodayUSD: c.Total + piSpendToday(time.Now(), time.Local)})
 	return nil
 }
 

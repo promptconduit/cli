@@ -443,7 +443,7 @@
       "path": "promptconduit cost",
       "usage": "promptconduit cost [flags]",
       "short": "Real-time AI token cost for your sessions (100% local)",
-      "long": "Compute what your AI coding sessions cost, in real time, entirely on\nyour machine. The cost feature reads local transcripts/hook payloads, prices\neach turn against a bundled rate table, and never sends any of your data to the\nPromptConduit platform or anywhere else.\n\nRun with no subcommand to see the current session's cost.\n\nThe live per-request feed the editor extension renders comes from the cost\nenrichment on ~/.promptconduit/events.jsonl (the old 'cost watch' stream was\nretired with the v2 envelope).\n\nSubcommands:\n  (none)          Show the current session's cost summary\n  session         Same as running 'cost' with no subcommand\n  history         Aggregate cost over the last N days\n  refresh-pricing Fetch the latest public model-price table (opt-in)\n  refresh-card    Download the PromptConduit rate card (also runs once a day)\n\nCost tracking is part of the standard setup: 'promptconduit install cursor'\nwires the hooks that capture Cursor's exact token usage, and Claude Code cost\ncomes from its local transcripts automatically. Models not in the rate table are\nreported with exact tokens but flagged unpriced rather than guessed.",
+      "long": "Compute what your AI coding sessions cost, in real time, entirely on\nyour machine. The cost feature reads local transcripts/hook payloads, prices\neach turn against a bundled rate table, and never sends any of your data to the\nPromptConduit platform or anywhere else.\n\nRun with no subcommand to see the current session's cost.\n\nThe live per-request feed the editor extension renders comes from the cost\nenrichment on ~/.promptconduit/events.jsonl (the old 'cost watch' stream was\nretired with the v2 envelope).\n\nSubcommands:\n  (none)          Show the current session's cost summary\n  session         Same as running 'cost' with no subcommand\n  history         Aggregate cost over the last N days\n  refresh-pricing Fetch the latest public model-price table (opt-in)\n  refresh-card    Download the PromptConduit rate card (also runs once a day)\n\nCost tracking is part of the standard setup: 'promptconduit install cursor'\nwires the hooks that capture Cursor's exact token usage, Claude Code cost\ncomes from its local transcripts automatically, and with 'promptconduit install\npi --experimental' Pi's cost comes from its own session files. Models not in the rate table are\nreported with exact tokens but flagged unpriced rather than guessed.",
       "example": "promptconduit cost                 # current session in this directory\npromptconduit cost --json\npromptconduit cost history --days 30",
       "flags": [
         {
@@ -537,7 +537,7 @@
       "path": "promptconduit cost history",
       "usage": "promptconduit cost history [flags]",
       "short": "Daily cost over recent days, from the local event log",
-      "long": "Aggregate priced AI requests from the local event log (subagent spend\nincluded). Days are local calendar days; --days accepts 1 to 365, though the\nlog only keeps its retention window.\n\n  --hourly   group by local hour of day (24 buckets) over the whole window\n  --by tool  one row per day and capture tool (e.g. claude-code, cursor)\n\nEverything is computed locally. --json works with every form.",
+      "long": "Aggregate priced AI requests from the local event log (subagent spend\nincluded). Days are local calendar days; --days accepts 1 to 365, though the\nlog only keeps its retention window.\n\n  --hourly   group by local hour of day (24 buckets) over the whole window\n  --by tool  one row per day and capture tool (e.g. claude-code, cursor, pi)\n\nEverything is computed locally. --json works with every form.",
       "example": "promptconduit cost history\npromptconduit cost history --days 30 --json\npromptconduit cost history --hourly --json\npromptconduit cost history --by tool --days 365",
       "flags": [
         {
@@ -785,7 +785,7 @@
       "path": "promptconduit cost session",
       "usage": "promptconduit cost session [flags]",
       "short": "Print the current session's cost summary",
-      "long": "Print a session's cost summary.\n\nBy default it prices the newest session in the workspace (--cwd, or the\ncurrent directory). With --session <id> it prices that Claude Code session\nwherever its transcript lives, subagents included, and --from/--to (RFC3339)\nkeep only the requests stamped inside that window, both ends inclusive.\n\nA Claude Code session with 30 or more main-thread requests also compares the\nmedian per request of the latest 10 with the first 10 (subagents excluded).\nWhen input tokens, cache reads and writes included, have grown 3x or more, one\nline shows the input and USD figures and suggests a fresh session. --json has\ncontext_growth, null when there is too little data.",
+      "long": "Print a session's cost summary.\n\nBy default it prices the newest session in the workspace (--cwd, or the\ncurrent directory). With --session <id> it prices that Claude Code (or Pi)\nsession wherever its transcript lives, subagents included, and --from/--to (RFC3339)\nkeep only the requests stamped inside that window, both ends inclusive.\n\nA Claude Code session with 30 or more main-thread requests also compares the\nmedian per request of the latest 10 with the first 10 (subagents excluded).\nWhen input tokens, cache reads and writes included, have grown 3x or more, one\nline shows the input and USD figures and suggests a fresh session. --json has\ncontext_growth, null when there is too little data.",
       "example": "promptconduit cost session\npromptconduit cost session --cwd ~/code/my-repo --json\npromptconduit cost session --session <id> --from 2026-11-26T15:16:28Z --to 2026-11-26T15:48:22Z --json",
       "flags": [
         {
@@ -998,7 +998,7 @@
         {
           "name": "experimental",
           "type": "bool",
-          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build)"
+          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build, Pi)"
         },
         {
           "name": "local-only",
@@ -1236,12 +1236,12 @@
       "path": "promptconduit install",
       "usage": "promptconduit install [tool...] [flags]",
       "short": "Set up PromptConduit for one or more AI tools",
-      "long": "Set up PromptConduit hooks for your AI coding assistants.\n\nRun with no arguments to pick interactively, or name one or more tools:\n  promptconduit install                      # interactive multi-select\n  promptconduit install cursor               # a single tool\n  promptconduit install cursor claude-code   # several at once\n  promptconduit install all                  # every supported tool\n\nSupported tools:\n  - claude-code: Claude Code CLI            (~/.claude/settings.json)\n  - cursor:      Cursor IDE                 (~/.cursor/hooks.json)\n\nExperimental tools (need --experimental; hooks install and capture events,\nbut cost tracking and the dashboard aren't verified for them yet):\n  - gemini-cli:  Gemini CLI                 (~/.gemini/settings.json; also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)\n  - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)\n  - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts \"grok-build\")\n\n  promptconduit install codex --experimental # one experimental tool\n  promptconduit install all --experimental   # supported + experimental\n\nClaude Code, Cursor and Gemini CLI also get the PromptConduit MCP server, so\nyour agent can answer cost and budget questions itself (skip with --no-mcp).\n\nThe hooks capture events locally and realtime cost tracking works immediately.\nThis is the Free tier: 100% local — every event is captured to\n~/.promptconduit/events.jsonl and nothing is sent anywhere. Sign in\n(promptconduit login) only if you also want to sync events to\nthe PromptConduit platform. To stay local-only even after signing in, pass\n--local-only.",
+      "long": "Set up PromptConduit hooks for your AI coding assistants.\n\nRun with no arguments to pick interactively, or name one or more tools:\n  promptconduit install                      # interactive multi-select\n  promptconduit install cursor               # a single tool\n  promptconduit install cursor claude-code   # several at once\n  promptconduit install all                  # every supported tool\n\nSupported tools:\n  - claude-code: Claude Code CLI            (~/.claude/settings.json)\n  - cursor:      Cursor IDE                 (~/.cursor/hooks.json)\n\nExperimental tools (need --experimental; hooks install and capture events,\nbut cost tracking and the dashboard aren't verified for them yet):\n  - gemini-cli:  Gemini CLI                 (~/.gemini/settings.json; also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)\n  - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)\n  - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts \"grok-build\")\n  - pi:          Pi                         (~/.pi/agent/extensions/promptconduit.ts)\n\nPi is different: it gets shared memory, the MCP server and local cost (read\nfrom Pi's own session files), but no events are captured or uploaded.\n\n  promptconduit install codex --experimental # one experimental tool\n  promptconduit install all --experimental   # supported + experimental\n\nClaude Code, Cursor, Gemini CLI and Pi also get the PromptConduit MCP server, so\nyour agent can answer cost and budget questions itself (skip with --no-mcp).\n\nThe hooks capture events locally and realtime cost tracking works immediately.\nThis is the Free tier: 100% local — every event is captured to\n~/.promptconduit/events.jsonl and nothing is sent anywhere. Sign in\n(promptconduit login) only if you also want to sync events to\nthe PromptConduit platform. To stay local-only even after signing in, pass\n--local-only.",
       "flags": [
         {
           "name": "experimental",
           "type": "bool",
-          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build)"
+          "usage": "Also offer experimental tools (Gemini CLI, Codex, Copilot, Grok Build, Pi)"
         },
         {
           "name": "local-only",
@@ -1256,7 +1256,7 @@
         {
           "name": "no-mcp",
           "type": "bool",
-          "usage": "Don't register the PromptConduit MCP server (Claude Code, Cursor, Gemini CLI)"
+          "usage": "Don't register the PromptConduit MCP server (Claude Code, Cursor, Gemini CLI, Pi)"
         }
       ]
     },
@@ -1314,7 +1314,7 @@
       "path": "promptconduit mcp",
       "usage": "promptconduit mcp [flags]",
       "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
-      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor and Gemini CLI.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
       "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
       "flags": [
         {
@@ -1333,7 +1333,7 @@
     {
       "path": "promptconduit mcp install",
       "usage": "promptconduit mcp install [tool...]",
-      "short": "Register the MCP server with Claude Code, Cursor or Gemini CLI"
+      "short": "Register the MCP server with Claude Code, Cursor, Gemini CLI or Pi"
     },
     {
       "path": "promptconduit mcp status",
@@ -2929,7 +2929,7 @@
       "path": "promptconduit uninstall",
       "usage": "promptconduit uninstall <tool>",
       "short": "Uninstall PromptConduit hooks from an AI tool",
-      "long": "Remove PromptConduit hooks from the specified AI coding assistant.\n\nSupported tools:\n  - claude-code: Claude Code CLI\n  - cursor:      Cursor IDE\n\nExperimental tools (no --experimental needed to remove them):\n  - gemini-cli:  Gemini CLI (also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI\n  - copilot:     GitHub Copilot CLI\n  - grok:        Grok Build (xAI) (also accepts \"grok-build\")",
+      "long": "Remove PromptConduit hooks from the specified AI coding assistant.\n\nSupported tools:\n  - claude-code: Claude Code CLI\n  - cursor:      Cursor IDE\n\nExperimental tools (no --experimental needed to remove them):\n  - gemini-cli:  Gemini CLI (also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI\n  - copilot:     GitHub Copilot CLI\n  - grok:        Grok Build (xAI) (also accepts \"grok-build\")\n  - pi:          Pi (removes our extension and MCP entry only)",
       "example": "promptconduit uninstall cursor\npromptconduit uninstall claude-code"
     },
     {

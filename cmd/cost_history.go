@@ -13,7 +13,6 @@ import (
 
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/promptconduit/cli/internal/cost"
-	"github.com/promptconduit/cli/internal/eventlog"
 	"github.com/spf13/cobra"
 )
 
@@ -429,7 +428,7 @@ func formatModelCounts(m map[string]int) string {
 // loadCostHistory aggregates the last n days of priced requests from the
 // local event log. A missing log is an empty history, not an error.
 func loadCostHistory(n int, bucket bucketFunc) ([]costDay, error) {
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := openCostLog(costWindowStart(n))
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

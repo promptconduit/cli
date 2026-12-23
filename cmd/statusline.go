@@ -171,6 +171,7 @@ func runStatusline(cmd *cobra.Command, args []string) error {
 		fig.SessionUSD = &v
 	}
 	fig.TodayUSD, _ = todayCost(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), statuslineTodayFile), now, time.Local)
+	fig.TodayUSD += piSpendToday(now, time.Local)
 
 	if pc := readPlanConfig(planPath()); pc.limits().BlockUSD > 0 {
 		if rep, err := loadBlocksReport(now, defaultBlocksTool, pc); err == nil && rep.Current != nil {
