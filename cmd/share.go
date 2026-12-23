@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -354,6 +355,9 @@ func writeShareFile(path string, doc *share.Doc) error {
 	if err != nil {
 		return err
 	}
+	if old, err := os.ReadFile(path); err == nil && !bytes.Contains(old, []byte("promptconduit")) && !shareYes {
+		return fmt.Errorf("%s exists and wasn't made by this command. Pick another name, or add --yes to replace it", path)
+	}
 	return os.WriteFile(path, data, 0o644)
 }
 
@@ -376,6 +380,9 @@ func printShareSummary(w io.Writer, doc *share.Doc) {
 		prompts += fmt.Sprintf(" (%d typed in another folder)", s.OutsidePrompts)
 	}
 	row("Includes", prompts)
+	if len(s.Folders) > 0 {
+		row("Started in", strings.Join(s.Folders, ", "))
+	}
 	row("Work", fmt.Sprintf("%s, %s changed", fmtPlural(float64(s.ToolCalls), "tool call"), fmtPlural(float64(s.FilesChanged), "file")))
 	if doc.Outputs {
 		row("Tool output", "included, shortened")

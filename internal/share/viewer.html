@@ -229,8 +229,12 @@ footer .wrap { padding-top: 1.75rem; padding-bottom: 3rem; color: var(--graphite
       if (para.length) { var p = el('p'); inline(p, para.join('\n')); box.appendChild(p); para = []; }
     }
     String(text).split('\n').forEach(function (line) {
-      if (/^\s*```/.test(line)) {
-        if (code) { box.appendChild(el('pre', '', code.join('\n'))); code = null; } else { flush(); code = []; }
+      var fence = /^\s*`{3,}([^`]*)$/.exec(line), info = fence && fence[1].trim();
+      if (fence && code && !info) { box.appendChild(el('pre', '', code.join('\n'))); code = null; return; }
+      if (fence && !code) {
+        flush();
+        // Only a plain language name is dropped: the author must see the rest.
+        code = /^[\w+#.-]{0,16}$/.test(info) ? [] : [info];
         return;
       }
       if (code) { code.push(line); return; }

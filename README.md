@@ -310,8 +310,8 @@ promptconduit share revoke <link>          # take it down and delete the page
   after 30 days by default.
 - The page is built on your machine. Access tokens, passwords, private keys,
   email addresses and your account name are masked; files that usually hold
-  credentials and edits outside the project are left out. Tool output is left
-  out unless you pass `--outputs`.
+  credentials, prompts typed in another folder and edits outside the project are
+  left out. Tool output is left out unless you pass `--outputs`.
 - No filter catches everything. The preview is the exact page a reader gets:
   read it before you say yes.
 - Links are unlisted, not indexed, and expire after 90 days (`--expires 30d`,

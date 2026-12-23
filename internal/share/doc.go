@@ -14,6 +14,8 @@ const Schema = 1
 
 // Doc is one shareable record of how a project was built.
 type Doc struct {
+	folders []string // see startFolders; not part of the page
+
 	Schema    int    `json:"schema"`
 	Title     string `json:"title"`
 	Author    string `json:"author,omitempty"`
@@ -105,18 +107,20 @@ type Stats struct {
 	Prompts       int `json:"prompts"`
 	HiddenPrompts int `json:"hidden_prompts"`
 	// OutsidePrompts are hidden ones typed while in another directory.
-	OutsidePrompts int    `json:"outside_prompts"`
-	ToolCalls      int    `json:"tool_calls"`
-	FilesChanged   int    `json:"files_changed"`
-	Withheld       int    `json:"withheld"`
-	Redacted       int    `json:"redacted"`
-	FirstAt        string `json:"first_at,omitempty"`
-	LastAt         string `json:"last_at,omitempty"`
+	OutsidePrompts int `json:"outside_prompts"`
+	// Folders the sessions started in, when there are several.
+	Folders      []string `json:"folders,omitempty"`
+	ToolCalls    int      `json:"tool_calls"`
+	FilesChanged int      `json:"files_changed"`
+	Withheld     int      `json:"withheld"`
+	Redacted     int      `json:"redacted"`
+	FirstAt      string   `json:"first_at,omitempty"`
+	LastAt       string   `json:"last_at,omitempty"`
 }
 
 // Stats counts what a reader of the document will see.
 func (d *Doc) Stats() Stats {
-	s := Stats{Sessions: len(d.Sessions)}
+	s := Stats{Sessions: len(d.Sessions), Folders: d.folders}
 	files := map[string]bool{}
 	for _, ses := range d.Sessions {
 		if ses.StartedAt != "" && (s.FirstAt == "" || ses.StartedAt < s.FirstAt) {

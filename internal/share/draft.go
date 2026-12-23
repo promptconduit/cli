@@ -142,6 +142,10 @@ func CheckNumbers(dir string) func(keys []string, hide []int) error {
 				moved = append(moved, fmt.Sprintf("%d is no longer included", n))
 			}
 		}
+		if len(moved) > 0 {
+			// The remembered numbers stay, so the same command fails again.
+			return fmt.Errorf("prompt numbers changed since your last preview: %s. Nothing was built. Look at a new preview without --hide, then use its numbers", strings.Join(moved, ", "))
+		}
 		b, err := json.Marshal(keys)
 		if err != nil {
 			return err
@@ -149,13 +153,7 @@ func CheckNumbers(dir string) func(keys []string, hide []int) error {
 		if err := os.MkdirAll(draftDir(), 0o700); err != nil {
 			return err
 		}
-		if err := os.WriteFile(file, b, 0o600); err != nil {
-			return err
-		}
-		if len(moved) > 0 {
-			return fmt.Errorf("prompt numbers changed since your last preview: %s. Nothing was built; run it again with the new numbers", strings.Join(moved, ", "))
-		}
-		return nil
+		return os.WriteFile(file, b, 0o600)
 	}
 }
 

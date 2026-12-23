@@ -73,6 +73,7 @@ func Build(o Options) (*Doc, error) {
 	}
 
 	d := &Doc{
+		folders:   startFolders(roots, picked),
 		Schema:    Schema,
 		Title:     o.Title,
 		Author:    o.Author,
@@ -234,6 +235,35 @@ func oneProject(roots []string, sessions []Session) error {
 	return fmt.Errorf("%s holds %d projects with sessions (%s). Run this in one of them, or pick sessions with --session", filepath.Base(roots[0]), len(names), strings.Join(names, ", "))
 }
 
+// startFolders names the parts of the project that sessions started in, when
+// there are several, so that the author notices work that doesn't belong.
+func startFolders(roots []string, sessions []Session) []string {
+	set := map[string]bool{}
+	for _, s := range sessions {
+		if len(s.cwds) == 0 {
+			continue
+		}
+		best := "" // the longest: worktrees can sit inside the project
+		for _, r := range roots {
+			if underAny([]string{r}, s.cwds[0]) && len(r) > len(best) {
+				best = r
+			}
+		}
+		if rel, err := filepath.Rel(best, s.cwds[0]); best != "" && err == nil {
+			set[strings.Split(filepath.ToSlash(rel), "/")[0]] = true
+		}
+	}
+	if len(set) < 2 {
+		return nil
+	}
+	out := make([]string, 0, len(set))
+	for f := range set {
+		out = append(out, f)
+	}
+	sort.Strings(out)
+	return out
+}
+
 // repoOf returns the repository dir is in, looking no higher than top.
 func repoOf(dir, top string) string {
 	for {
@@ -294,11 +324,26 @@ func withhold(d *Doc, roots []string, outputs bool) {
 			}
 			return
 		}
-		if st.Output != "" && st.Kind == "shell" && runsOutside(st, roots) {
-			st.Withheld = "outside_project"
+		if out, dropped := dropSensitiveLines(st.Output); dropped {
+			st.Withheld = "sensitive_file"
+			st.Output = out
+		}
+		if st.Kind == "shell" && runsOutside(st, roots) {
+			// A heredoc may write a file there; its first line says which.
+			long := strings.Contains(strings.TrimSpace(st.Body), "\n")
+			if long || st.Output != "" {
+				st.Withheld = "outside_project"
+			}
+			if long {
+				st.Body = firstLine(st.Body)
+			}
 			st.Output = ""
 		}
-		if st.path != "" && (filepath.IsAbs(st.path) || st.path[0] == '~') && !underAny(roots, st.path) {
+		p := st.path
+		if p != "" && p[0] != '~' && !filepath.IsAbs(p) && st.cwd != "" {
+			p = filepath.Join(st.cwd, p)
+		}
+		if p != "" && (filepath.IsAbs(p) || p[0] == '~') && !underAny(roots, p) {
 			switch {
 			case st.Kind == "edit" || st.Kind == "write" || st.Kind == "other":
 				st.Withheld = "outside_project"

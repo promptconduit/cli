@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/promptconduit/cli/internal/share"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -202,5 +203,22 @@ func TestShareExpiryAndSince(t *testing.T) {
 	}
 	if _, err := parseShareSince("yesterday", now); err == nil {
 		t.Error("must fail")
+	}
+}
+
+func TestShareOutKeepsFilesItDidNotMake(t *testing.T) {
+	doc := &share.Doc{Title: "x"}
+	f := filepath.Join(t.TempDir(), "NOTES.md")
+	if err := os.WriteFile(f, []byte("my notes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeShareFile(f, doc); err == nil {
+		t.Fatal("overwrote a file it didn't make")
+	}
+	f = filepath.Join(t.TempDir(), "PROMPTS.md")
+	for i := 0; i < 2; i++ {
+		if err := writeShareFile(f, doc); err != nil {
+			t.Fatalf("run %d: %v", i, err)
+		}
 	}
 }

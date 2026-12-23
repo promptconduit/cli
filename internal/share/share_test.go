@@ -80,6 +80,47 @@ func TestRedact(t *testing.T) {
 		{"ps owner", "ada      812  0.0 node", "user      812  0.0 node"},
 		{"lsof owner", "node  812 ada   21u IPv4", "node  812 user   21u IPv4"},
 		{"encoded folder stays", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12"},
+		{"k8s", "- name: DB_PASSWORD\n  value: Hunter22pass", "- name: DB_PASSWORD\n  value: [redacted:secret_value]"},
+		{"ecs", "{\"name\":\"DB_PASSWORD\",\"value\":\"Hunter22pass\"}", "{\"name\":\"DB_PASSWORD\",\"value\":\"[redacted:secret_value]\"}"},
+		{"terraform default", "variable \"db_password\" {\n  default = \"Hunter22pass\"\n}", "variable \"db_password\" {\n  default = \"[redacted:secret_value]\"\n}"},
+		{"index", "os.environ[\"API_KEY\"]=\"abc123def\"", "os.environ[\"API_KEY\"]=\"[redacted:secret_value]\""},
+		{"header index", "headers[\"X-Api-Key\"] = \"abc123def\"", "headers[\"X-Api-Key\"] = \"[redacted:secret_value]\""},
+		{"fallback", "process.env.JWT_SECRET || \"hardcoded-secret-9\"", "process.env.JWT_SECRET || \"[redacted:secret_value]\""},
+		{"sql", "CREATE USER a WITH PASSWORD 'hunter2pass'", "CREATE USER a WITH PASSWORD '[redacted:secret_value]'"},
+		{"spaced name", "API key: abc123def456", "API key: [redacted:secret_value]"},
+		{"bold name", "**Password:** hunter2pass", "**Password:** [redacted:secret_value]"},
+		{"prose value", "my password is hunter2pass", "my password is [redacted:secret_value]"},
+		{"docker login", "docker login -u ada -p hunter2pass", "docker login -u ada -p [redacted:secret_value]"},
+		{"gh secret", "gh secret set DB_PASSWORD --body hunter2pass", "gh secret set DB_PASSWORD --body [redacted:secret_value]"},
+		{"curl -su", "curl -su ada:hunter2pass https://x.test", "curl -su ada:[redacted:secret_value] https://x.test"},
+		{"piped secret", "echo hunter2pass | wrangler secret put X", "echo [redacted:secret_value] | wrangler secret put X"},
+		{"Dockerfile", "ENV JWT_SECRET supersecretvalue99", "ENV JWT_SECRET [redacted:secret_value]"},
+		{"env bracket", "DB_PASSWORD=x9(Kp2vQ!m", "DB_PASSWORD=[redacted:secret_value]"},
+		{"env secret word", "JWT_SECRET=supersecret", "JWT_SECRET=[redacted:secret_value]"},
+		{"env dotted words", "DB_PASSWORD=monkey.banana", "DB_PASSWORD=[redacted:secret_value]"},
+		{"connection string", "Password=horsebattery;Database=y", "Password=[redacted:secret_value];Database=y"},
+		{"query string", "?user=a&password=horsebattery&x=y", "?user=a&password=[redacted:secret_value]&x=y"},
+		{"header flag", "-H 'x-api-key: abcdefghij'", "-H 'x-api-key: [redacted:secret_value]'"},
+		{"deep escapes", "{\\\\\"password\\\\\":\\\\\"hunter2pass\\\\\"}", "{\\\\\"password\\\\\":\\\\\"[redacted:secret_value]\\\\\"}"},
+		{"yaml block", "password: |\n  hunter2pass", "password: |\n  [redacted:secret_value]"},
+		{"stays: href=\"/home/about\"", "href=\"/home/about\"", "href=\"/home/about\""},
+		{"stays: src/Users/list.tsx", "src/Users/list.tsx", "src/Users/list.tsx"},
+		{"stays: logo@2x.png", "logo@2x.png", "logo@2x.png"},
+		{"stays: input_tokens: 12345678", "input_tokens: 12345678", "input_tokens: 12345678"},
+		{"stays: TOKEN_EXPIRY=3600", "TOKEN_EXPIRY=3600", "TOKEN_EXPIRY=3600"},
+		{"stays: tokenizer: \"cl100k_base\"", "tokenizer: \"cl100k_base\"", "tokenizer: \"cl100k_base\""},
+		{"stays: type Token = 'access'", "type Token = 'access'", "type Token = 'access'"},
+		{"stays: password: \"Password must be 8 characters\"", "password: \"Password must be 8 characters\"", "password: \"Password must be 8 characters\""},
+		{"stays: docker run -u node:node app", "docker run -u node:node app", "docker run -u node:node app"},
+		{"stays: sort -u a:b", "sort -u a:b", "sort -u a:b"},
+		{"stays: API_KEY = os.environ[\"API_KEY\"]", "API_KEY = os.environ[\"API_KEY\"]", "API_KEY = os.environ[\"API_KEY\"]"},
+		{"stays: API_KEY=settings.API_KEY", "API_KEY=settings.API_KEY", "API_KEY=settings.API_KEY"},
+		{"stays: TOKEN=$(gcloud auth print-access-token)", "TOKEN=$(gcloud auth print-access-token)", "TOKEN=$(gcloud auth print-access-token)"},
+		{"stays: TOKEN=$1", "TOKEN=$1", "TOKEN=$1"},
+		{"stays: if (password === confirmation) {", "if (password === confirmation) {", "if (password === confirmation) {"},
+		{"stays: const token = params.token || null", "const token = params.token || null", "const token = params.token || null"},
+		{"stays: The password is 12 characters", "The password is 12 characters", "The password is 12 characters"},
+		{"stays: passwordField: \"main-form\"", "passwordField: \"main-form\"", "passwordField: \"main-form\""},
 		{"docker ids stay", "docker run -u 1000:1000 app", "docker run -u 1000:1000 app"},
 		{"pwd stays", "PWD=/srv/app", "PWD=/srv/app"},
 		{"variable stays", "DB_PASSWORD=$DB_PASSWORD npm test", "DB_PASSWORD=$DB_PASSWORD npm test"},
@@ -428,6 +469,10 @@ func TestHideRefusesNumbersThatMoved(t *testing.T) {
 	if _, err := p.tryBuild(opt(2)); err == nil || !strings.Contains(err.Error(), "2 is now 3") {
 		t.Fatalf("err = %v", err)
 	}
+	if _, err := p.tryBuild(opt(2)); err == nil {
+		t.Fatal("asking again must not hide another prompt")
+	}
+	p.build(opt())
 	if got := prompts(p.build(opt(3))); got != "first|added later" {
 		t.Errorf("prompts: %s", got)
 	}
@@ -460,6 +505,54 @@ func TestCursorTwinFolder(t *testing.T) {
 	}
 	if got := prompts(p.build(Options{Dir: a})); got != "in a|unclear" {
 		t.Errorf("without a twin: %s", got)
+	}
+}
+
+func TestShellWritesOutsideStayOut(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	lines := []string{line("user", "1", p.dir, at, "go", nil)}
+	for i, cmd := range []string{
+		"cat > ~/code/other-client/notes.md <<EOF\nCONFIDENTIAL one\nEOF",
+		"cd ../other-client && python3 - <<EOF\nCONFIDENTIAL two\nEOF",
+		"cat > a.md <<EOF\nkept body\nEOF",
+	} {
+		lines = append(lines, line("assistant", "c"+js(i), p.dir, at, call(js(i), "Bash", m{"command": cmd}), nil))
+	}
+	lines = append(lines, line("assistant", "w", p.dir, at, call("w", "mcp__fs__write", m{"path": "../other-client/x.txt", "content": "CONFIDENTIAL three"}), nil))
+	p.claude(p.dir, "a", lines...)
+	raw := js(p.build(Options{}))
+	if strings.Contains(raw, "CONFIDENTIAL") || !strings.Contains(raw, "kept body") {
+		t.Errorf("document: %s", raw)
+	}
+}
+
+func TestSearchDoesNotPrintCredentialFiles(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	p.claude(p.dir, "a", line("user", "1", p.dir, at, "go", nil),
+		line("assistant", "2", p.dir, at, call("x", "Bash", m{"command": "grep -rn MAPS ."}), nil),
+		line("user", "3", p.dir, at, result("x", "./.env:1:MAPS=zebra\n.env-2-OTHER=zebra\nsrc/a.ts:4:use(MAPS)"), nil),
+		line("assistant", "4", p.dir, at, call("y", "Bash", m{"command": "cat .e*"}), nil),
+		line("user", "5", p.dir, at, result("y", "FOO=zebra"), nil))
+	raw := js(p.build(Options{Outputs: true}))
+	if strings.Contains(raw, "zebra") || !strings.Contains(raw, "src/a.ts:4:use(MAPS)") {
+		t.Errorf("document: %s", raw)
+	}
+}
+
+func TestStatsNameTheFoldersSessionsStartedIn(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	for _, f := range []string{"clientA", "clientB"} {
+		d := filepath.Join(p.dir, f)
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p.claude(d, f, line("user", f, d, at, "in "+f, nil))
+	}
+	if got := strings.Join(p.build(Options{}).Stats().Folders, ","); got != "clientA,clientB" {
+		t.Errorf("folders: %q", got)
 	}
 }
 

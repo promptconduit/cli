@@ -114,7 +114,7 @@ func toolStep(name string, input json.RawMessage, cwd string) Step {
 			if isSensitivePath(v) || touchesSensitivePath(v) {
 				st.sensitive = true
 			}
-			if st.path == "" && rePathKey.MatchString(key) && (filepath.IsAbs(v) || strings.HasPrefix(v, "~")) {
+			if st.path == "" && rePathKey.MatchString(key) && !strings.Contains(v, "://") {
 				st.path = v
 			}
 		})
