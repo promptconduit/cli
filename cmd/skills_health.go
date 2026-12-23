@@ -3,6 +3,7 @@ package cmd
 import (
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/spf13/cobra"
@@ -105,8 +106,8 @@ var skillsRetireCmd = &cobra.Command{
 	Use:   "retire [name|uuid]",
 	Short: "Archive a skill on the platform (for one that may be outdated)",
 	Long: `Archive a skill so it leaves your skill lists. Use it for a skill flagged
-"may be outdated" that you no longer want. Installed SKILL.md files are not
-touched; remove them with 'promptconduit skills uninstall <name>'.`,
+"may be outdated" that you no longer want. Copies installed on this machine
+are removed too, except a SKILL.md you edited.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runSkillHealthAction(args[0], true)
@@ -150,6 +151,9 @@ func runSkillHealthAction(identifier string, retire bool) error {
 		name = identifier
 	}
 	fmt.Printf("%s %s\n", done, name)
+	if retire {
+		reportRemovedSkill(os.Stdout, id)
+	}
 	return nil
 }
 

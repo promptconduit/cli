@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -11,11 +12,14 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
 	"github.com/promptconduit/cli/internal/client"
+	"github.com/promptconduit/cli/internal/cost"
 	"github.com/promptconduit/cli/internal/git"
+	skillspkg "github.com/promptconduit/cli/internal/skills"
 	intsync "github.com/promptconduit/cli/internal/sync"
 	"github.com/spf13/cobra"
 )
@@ -188,13 +192,14 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 
 	// 3. Collect transcripts from all requested parsers
 	parsers := getActiveParsers(skillsTool)
+	if len(parsers) == 0 && skillsTool == cost.ToolPi {
+		return fmt.Errorf("no Pi sessions read: they are only used once Pi is set up, so run promptconduit install pi --experimental")
+	}
 	if len(parsers) == 0 {
 		return fmt.Errorf("no AI coding tool transcripts found\n\nInstall one of: Claude Code, OpenAI Codex CLI, GitHub Copilot CLI")
 	}
 
 	var allConvos []*intsync.ParsedConversation
-	toolCounts := map[string]int{}
-
 	for _, p := range parsers {
 		paths, err := p.GetTranscriptPaths()
 		if err != nil || len(paths) == 0 {
@@ -207,7 +212,6 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 			}
 			allConvos = append(allConvos, conv)
 		}
-		toolCounts[p.GetToolName()] = len(paths)
 	}
 
 	if len(allConvos) == 0 {
@@ -228,6 +232,10 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("no transcripts found for repo %q (found %d global transcripts)\n\nUse --repo='' to analyze all transcripts globally", repo, globalCount)
 		}
 	}
+
+	// Transcripts arrive tool by tool, newest first. Pi comes last, so a full
+	// Claude Code history would leave it no room under the cap.
+	newestFirstWithPi(allConvos)
 
 	// Cap at max
 	if len(allConvos) > localMaxConversations {
@@ -276,12 +284,8 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 	} else {
 		fmt.Printf("Analyzing %d local transcripts (global)...\n", len(toAnalyze))
 	}
-	if len(toolCounts) > 1 {
-		for tool, count := range toolCounts {
-			if count > 0 {
-				fmt.Printf("  %s: %d sessions\n", tool, count)
-			}
-		}
+	for _, line := range transcriptSources(toAnalyze) {
+		fmt.Printf("  %s\n", line)
 	}
 	fmt.Printf("Using %s.\n\n", providerLabel(provider))
 
@@ -381,7 +385,44 @@ func getActiveParsers(tool string) []intsync.Parser {
 		}
 	}
 
+	if all || tool == cost.ToolPi {
+		if home, err := os.UserHomeDir(); err == nil && piActive(home) {
+			cwd, _ := os.Getwd()
+			parsers = append(parsers, intsync.NewPiParser(cost.PiSessionDirs(home, cwd)))
+		}
+	}
+
 	return parsers
+}
+
+// newestFirstWithPi orders transcripts by last write when Pi is among them.
+// Without Pi the order is left as the parsers gave it.
+func newestFirstWithPi(convos []*intsync.ParsedConversation) {
+	pi := false
+	written := map[*intsync.ParsedConversation]time.Time{}
+	for _, c := range convos {
+		pi = pi || c.Tool == cost.ToolPi
+		if info, err := os.Stat(c.SourceFilePath); err == nil {
+			written[c] = info.ModTime()
+		}
+	}
+	if pi {
+		sort.SliceStable(convos, func(i, j int) bool { return written[convos[i]].After(written[convos[j]]) })
+	}
+}
+
+// transcriptSources counts the transcripts being analyzed per tool.
+func transcriptSources(convos []*intsync.ParsedConversation) []string {
+	counts := map[string]int{}
+	for _, c := range convos {
+		counts[c.Tool]++
+	}
+	var lines []string
+	for tool, n := range counts {
+		lines = append(lines, fmt.Sprintf("%s: %d session%s", tool, n, pluralS(n)))
+	}
+	sort.Strings(lines)
+	return lines
 }
 
 // ============================================================================
@@ -653,14 +694,21 @@ func parseLocalSkillResponse(text string) ([]localDetectedSkill, error) {
 	}
 
 	validTypes := map[string]bool{"workflow": true, "command": true, "template": true, "checklist": true}
-	kebabRe := regexp.MustCompile(`[^a-z0-9-]`)
+	kebabRe := regexp.MustCompile(`[^a-z0-9]+`)
 
 	var out []localDetectedSkill
 	for _, s := range parsed.Skills {
 		if s.Name == "" || s.DisplayName == "" || s.Description == "" || s.CommandContent == "" {
 			continue
 		}
+		// The Agent Skills spec allows single hyphens inside the name only.
 		s.Name = kebabRe.ReplaceAllString(strings.ToLower(s.Name), "-")
+		if len(s.Name) > 64 {
+			s.Name = s.Name[:64]
+		}
+		if s.Name = strings.Trim(s.Name, "-"); s.Name == "" {
+			continue
+		}
 		if !validTypes[s.SkillType] {
 			s.SkillType = "workflow"
 		}
@@ -682,6 +730,10 @@ func parseLocalSkillResponse(text string) ([]localDetectedSkill, error) {
 // SKILL FILE WRITER
 // ============================================================================
 
+// localSkillEntryID marks manifest entries written by local generation, so
+// 'skills uninstall' can remove them.
+const localSkillEntryID = "local"
+
 // writeLocalSkills writes each skill as a SKILL.md file in the new skills/ format.
 // Global skills → ~/.claude/skills/<name>/SKILL.md
 // Project skills → <gitRoot>/.claude/skills/<name>/SKILL.md
@@ -694,21 +746,44 @@ func writeLocalSkills(skills []localDetectedSkill, gitRoot, repo string) (writte
 		return
 	}
 
+	manifest, err := skillspkg.Load(client.ConfigDir())
+	if err != nil {
+		errs = append(errs, err)
+		return
+	}
+	scope := skillspkg.ScopeGlobal
+	if gitRoot != "" && repo != "" {
+		scope = skillspkg.ScopeProject
+	}
+
 	for _, skill := range skills {
-		targetDir := localSkillDir(home, gitRoot, repo, skill.Name)
-
-		if err := os.MkdirAll(targetDir, 0755); err != nil {
-			errs = append(errs, fmt.Errorf("failed to create dir for %s: %w", skill.Name, err))
-			continue
+		dest := filepath.Join(localSkillDir(home, gitRoot, repo, skill.Name), "SKILL.md")
+		content := []byte(formatLocalSkillFile(skill))
+		sha := skillspkg.HashContent(content)
+		// Only replace a file this command wrote and nobody edited since.
+		if disk, err := skillspkg.HashFile(dest); err == nil && disk != sha {
+			if owner, recorded := manifest.Owner(dest); owner != localSkillEntryID || disk != recorded {
+				errs = append(errs, fmt.Errorf("kept %s: it was edited, or not written by this command; delete it to get the new version", dest))
+				continue
+			}
 		}
-
-		dest := filepath.Join(targetDir, "SKILL.md")
-		content := formatLocalSkillFile(skill)
-		if err := os.WriteFile(dest, []byte(content), 0644); err != nil {
+		if err := writeAtomic(dest, content); err != nil {
 			errs = append(errs, fmt.Errorf("failed to write %s: %w", dest, err))
 			continue
 		}
+		manifest.Add(skillspkg.Entry{
+			ID: localSkillEntryID, Name: skill.Name, Scope: scope, InstalledAt: time.Now().UTC(),
+			PlatformSHA256: sha, Files: []skillspkg.File{{Path: dest, SHA256: sha}},
+		})
+		if note := ensurePiLink(manifest, localSkillEntryID, skill.Name, dest); note != "" {
+			errs = append(errs, errors.New(note))
+		}
 		written[skill.Name] = dest
+	}
+	if len(written) > 0 {
+		if err := skillspkg.Save(client.ConfigDir(), manifest); err != nil {
+			errs = append(errs, fmt.Errorf("save manifest: %w", err))
+		}
 	}
 	return
 }
@@ -735,7 +810,8 @@ func formatLocalSkillFile(s localDetectedSkill) string {
 	if s.TriggerPattern != "" {
 		desc = s.Description + " " + s.TriggerPattern
 	}
-	sb.WriteString(fmt.Sprintf("description: %q\n", desc))
+	// The Agent Skills spec caps a description at 1024 characters.
+	sb.WriteString(fmt.Sprintf("description: %q\n", truncateString(desc, 1000)))
 	sb.WriteString("---\n\n")
 
 	// Body: commandContent + attribution
@@ -845,14 +921,26 @@ func outputLocalSkillsGenerated(skills []localDetectedSkill, written map[string]
 	if successCount == total && successCount > 0 {
 		fmt.Printf("%d skill%s written. Use them with /%s, etc.\n",
 			successCount, pluralS(successCount), skills[0].Name)
-		fmt.Println("Review and delete ~/.claude/skills/<name>/ for any you don't want.")
+		printLocalSkillsNext(skills, written)
 	} else if successCount > 0 {
 		fmt.Printf("%d of %d skill%s written. Use them with /%s, etc.\n",
 			successCount, total, pluralS(total), skills[0].Name)
-		fmt.Println("Review and delete ~/.claude/skills/<name>/ for any you don't want.")
+		printLocalSkillsNext(skills, written)
 	} else {
 		_, _ = fmt.Fprintln(os.Stderr, "No skills written. Check that ~/.claude/skills/ is writable.")
 	}
+}
+
+func printLocalSkillsNext(skills []localDetectedSkill, written map[string]string) {
+	if home, err := os.UserHomeDir(); err == nil && piActive(home) {
+		for _, s := range skills {
+			if _, ok := written[s.Name]; ok {
+				fmt.Printf("In Pi: /skill:%s.\n", s.Name)
+				break
+			}
+		}
+	}
+	fmt.Println("Remove any you don't want with promptconduit skills uninstall <name>.")
 }
 
 func outputLocalSkillsDryRun(skills []localDetectedSkill, convCount int, gitRoot, repo string) {

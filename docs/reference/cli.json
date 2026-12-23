@@ -1952,7 +1952,7 @@
       "path": "promptconduit skills delete",
       "usage": "promptconduit skills delete [name|uuid] [flags]",
       "short": "Soft-delete a skill on the platform (hidden from listings)",
-      "long": "Soft-delete a skill so it no longer appears in skill listings.\n\nThe row stays in the platform DB for audit; deletion is reversible by\nthe platform team if needed. Use this to clean up duplicates created by\nre-running 'skills generate', or to permanently remove a skill you've\nalready rejected.\n\nRefuses unless you confirm at the prompt or pass --yes. On non-TTY\n(scripts, CI) --yes is required.\n\nExamples:\n  promptconduit skills delete git-feature-workflow\n  promptconduit skills delete 15686eb6-52d5-443e-9d0e-86e4b3e9cc53 --yes",
+      "long": "Soft-delete a skill so it no longer appears in skill listings.\n\nThe row stays in the platform DB for audit; deletion is reversible by\nthe platform team if needed. Use this to clean up duplicates created by\nre-running 'skills generate', or to permanently remove a skill you've\nalready rejected. Copies installed on this machine are removed too, except\na SKILL.md you edited.\n\nRefuses unless you confirm at the prompt or pass --yes. On non-TTY\n(scripts, CI) --yes is required.\n\nExamples:\n  promptconduit skills delete git-feature-workflow\n  promptconduit skills delete 15686eb6-52d5-443e-9d0e-86e4b3e9cc53 --yes",
       "flags": [
         {
           "name": "yes",
@@ -1965,7 +1965,7 @@
       "path": "promptconduit skills generate",
       "usage": "promptconduit skills generate [flags]",
       "short": "Detect skills from your usage patterns",
-      "long": "Analyze your AI coding session history to detect repeatable workflows\nand generate suggested slash commands (skills).\n\nPlatform mode (default):\n  Analyzes synced transcripts on the platform. Results are pending approval.\n  Review with 'skills list', then install with 'skills sync'.\n\nLocal mode (--local):\n  Reads your AI tool transcripts directly from disk and writes skills\n  immediately to ~/.claude/skills/. No platform account required.\n  Uses your existing Claude Code subscription, ANTHROPIC_API_KEY, or OPENAI_API_KEY.\n\nExamples:\n  promptconduit skills generate             # Platform mode\n  promptconduit skills generate --local     # Local mode (any AI subscription)\n  promptconduit skills generate --local --tool claude-code  # Claude Code only\n  promptconduit skills generate --force     # Re-analyze regardless of cache",
+      "long": "Analyze your AI coding session history to detect repeatable workflows\nand generate suggested slash commands (skills).\n\nPlatform mode (default):\n  Analyzes synced transcripts on the platform. Results are pending approval.\n  Review with 'skills list', then install with 'skills sync'.\n\nLocal mode (--local):\n  Reads your AI tool transcripts directly from disk and writes skills\n  immediately to ~/.claude/skills/. No platform account required.\n  Uses your existing Claude Code subscription, ANTHROPIC_API_KEY, or OPENAI_API_KEY.\n  Pi's sessions are read once PromptConduit is set up in Pi, and skills\n  are then linked into .agents/skills too, where Pi finds them.\n\nExamples:\n  promptconduit skills generate             # Platform mode\n  promptconduit skills generate --local     # Local mode (any AI subscription)\n  promptconduit skills generate --local --tool claude-code  # Claude Code only\n  promptconduit skills generate --force     # Re-analyze regardless of cache",
       "flags": [
         {
           "name": "dry-run",
@@ -1998,7 +1998,7 @@
           "name": "tool",
           "type": "string",
           "default": "all",
-          "usage": "Which AI tool transcripts to read: claude-code, codex, copilot, all"
+          "usage": "Which AI tool transcripts to read: claude-code, codex, copilot, pi, all"
         }
       ]
     },
@@ -2021,7 +2021,7 @@
       "path": "promptconduit skills install",
       "usage": "promptconduit skills install [name|uuid] [flags]",
       "short": "Install a skill into .claude/skills/<name>/SKILL.md",
-      "long": "Download a skill from the platform and write it to the Claude Code\nskills directory. Tracks the install in a local manifest so it can be\nsafely uninstalled later.\n\nThe argument is matched as a UUID first, falling back to skill name. If\nmultiple skills share the same name (common after re-running 'generate'),\nthe command errors with each candidate's UUID so you can disambiguate.\n\nWith --org, installs the team's bundle for this checkout's repo instead:\nevery teammate's approved skills for the repo, merged, written as\n.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.\nTeam skills that have left the bundle are removed unless you edited them.\n\nExamples:\n  promptconduit skills install --org acme\n  promptconduit skills install --org acme --repo api\n  promptconduit skills install shipping-features\n  promptconduit skills install shipping-features --scope project\n  promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45\n  promptconduit skills install --all\n  promptconduit skills install shipping-features --force   # overwrite local edits",
+      "long": "Download a skill from the platform and write it to the Claude Code\nskills directory. Tracks the install in a local manifest so it can be\nsafely uninstalled later.\n\nThe argument is matched as a UUID first, falling back to skill name. If\nmultiple skills share the same name (common after re-running 'generate'),\nthe command errors with each candidate's UUID so you can disambiguate.\n\nIf PromptConduit is set up in Pi (its Pi package, or install pi), the skill is also linked into\n.agents/skills/<name>, where Pi finds it as /skill:<name>.\n\nWith --org, installs the team's bundle for this checkout's repo instead:\nevery teammate's approved skills for the repo, merged, written as\n.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.\nTeam skills that have left the bundle are removed unless you edited them.\n\nExamples:\n  promptconduit skills install --org acme\n  promptconduit skills install --org acme --repo api\n  promptconduit skills install shipping-features\n  promptconduit skills install shipping-features --scope project\n  promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45\n  promptconduit skills install --all\n  promptconduit skills install shipping-features --force   # overwrite local edits",
       "flags": [
         {
           "name": "all",
@@ -2127,7 +2127,7 @@
       "path": "promptconduit skills retire",
       "usage": "promptconduit skills retire [name|uuid]",
       "short": "Archive a skill on the platform (for one that may be outdated)",
-      "long": "Archive a skill so it leaves your skill lists. Use it for a skill flagged\n\"may be outdated\" that you no longer want. Installed SKILL.md files are not\ntouched; remove them with 'promptconduit skills uninstall <name>'."
+      "long": "Archive a skill so it leaves your skill lists. Use it for a skill flagged\n\"may be outdated\" that you no longer want. Copies installed on this machine\nare removed too, except a SKILL.md you edited."
     },
     {
       "path": "promptconduit skills sync",
@@ -2168,7 +2168,7 @@
       "path": "promptconduit skills uninstall",
       "usage": "promptconduit skills uninstall [name] [flags]",
       "short": "Remove a previously installed skill",
-      "long": "Remove a skill that was installed via 'promptconduit skills install'.\n\nRefuses if the file on disk has been modified since install (sha mismatch),\nunless --force is given. Skills not tracked by the local manifest are\nnever touched.\n\nExamples:\n  promptconduit skills uninstall shipping-features\n  promptconduit skills uninstall --all\n  promptconduit skills uninstall shipping-features --force",
+      "long": "Remove a skill that was installed via 'promptconduit skills install'.\n\nRefuses if the file on disk has been modified since install (sha mismatch),\nunless --force is given. Skills not tracked by the local manifest are\nnever touched. The link made for Pi goes with the skill.\n\nExamples:\n  promptconduit skills uninstall shipping-features\n  promptconduit skills uninstall --all\n  promptconduit skills uninstall shipping-features --force",
       "flags": [
         {
           "name": "all",

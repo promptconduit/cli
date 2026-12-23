@@ -73,6 +73,8 @@ Local mode (--local):
   Reads your AI tool transcripts directly from disk and writes skills
   immediately to ~/.claude/skills/. No platform account required.
   Uses your existing Claude Code subscription, ANTHROPIC_API_KEY, or OPENAI_API_KEY.
+  Pi's sessions are read once PromptConduit is set up in Pi, and skills
+  are then linked into .agents/skills too, where Pi finds them.
 
 Examples:
   promptconduit skills generate             # Platform mode
@@ -135,7 +137,7 @@ func init() {
 	skillsGenerateCmd.Flags().StringP("format", "f", "text", "Output format (text, json)")
 	skillsGenerateCmd.Flags().StringVar(&skillsRepo, "repo", "", "Scope to a specific project (auto-detected if in a git repo)")
 	skillsGenerateCmd.Flags().BoolVar(&skillsLocal, "local", false, "Run locally using your existing AI subscription (no platform account needed)")
-	skillsGenerateCmd.Flags().StringVar(&skillsTool, "tool", "all", "Which AI tool transcripts to read: claude-code, codex, copilot, all")
+	skillsGenerateCmd.Flags().StringVar(&skillsTool, "tool", "all", "Which AI tool transcripts to read: claude-code, codex, copilot, pi, all")
 	skillsGenerateCmd.Flags().BoolVar(&skillsDryRun, "dry-run", false, "Preview skills that would be generated without writing files")
 
 	skillsSyncCmd.Flags().StringVar(&skillsSyncDir, "dir", "", "Override global command directory (default: ~/.claude/commands/)")

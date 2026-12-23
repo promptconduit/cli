@@ -22,8 +22,10 @@ import (
 // Pi (https://github.com/earendil-works/pi) support is one extension file plus
 // an MCP entry. Pi has no shell hooks, so no events are captured: the
 // extension adds the memory block to each session, and cost is read from Pi's
-// own session files (internal/cost/pi.go) when a report runs. Those files are
-// only read while the extension or our Pi package is installed.
+// own session files (internal/cost/pi.go) when a report runs. Local skill
+// detection reads them too (internal/sync/pi.go), and installed skills are
+// linked where Pi finds them (skills_files.go). The session files are only
+// read while the extension or our Pi package is installed.
 
 //go:embed pi_extension.ts
 var piExtensionSource string
@@ -128,6 +130,19 @@ func installPi(exePath string) error {
 	fmt.Println("local cost reports: `promptconduit cost`, `cost history --by tool`, `cost sessions --tool pi`.")
 	fmt.Println("Nothing from Pi is uploaded. Restart Pi (or run /reload) to load the extension.")
 	fmt.Println()
+	fmt.Println("`promptconduit skills generate --local` now learns from Pi too, and skills it installs")
+	fmt.Println("work in Pi as /skill:<name>.")
+	linked, notes, err := linkInstalledSkillsForPi()
+	if linked > 0 {
+		fmt.Printf("  %d installed skill%s linked for Pi\n", linked, pluralS(linked))
+	}
+	for _, n := range notes {
+		fmt.Printf("  %s\n", n)
+	}
+	if err != nil {
+		fmt.Printf("  Couldn't link installed skills for Pi: %v\n", err)
+	}
+	fmt.Println()
 	return nil
 }
 
@@ -138,6 +153,8 @@ func uninstallPi() error {
 	}
 	if piPackageInstalled(home) {
 		fmt.Println("The PromptConduit Pi package is managed by Pi: see `pi list`, then `pi remove <source>`.")
+	} else if err := unlinkSkillsFromPi(); err != nil {
+		fmt.Printf("• Couldn't remove every skill link made for Pi: %v\n", err)
 	}
 	if !piInstalled(home) {
 		fmt.Println("No PromptConduit extension found for Pi - nothing to uninstall")

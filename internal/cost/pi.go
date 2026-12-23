@@ -135,10 +135,10 @@ func expandTilde(p, home string) string {
 	return p
 }
 
-// piSessionFiles finds *.jsonl directly in each dir (custom session folders)
+// PiSessionFiles finds *.jsonl directly in each dir (custom session folders)
 // and one level down (the default per-project folders), skipping files not
 // written since `since` (zero means all).
-func piSessionFiles(dirs []string, since time.Time) []string {
+func PiSessionFiles(dirs []string, since time.Time) []string {
 	var out []string
 	seen := map[string]bool{}
 	add := func(dir string, e os.DirEntry) {
@@ -174,7 +174,7 @@ func piSessionFiles(dirs []string, since time.Time) []string {
 // skipped, like malformed lines (Pi may be writing one right now).
 func ReadPiSessions(dirs []string, since time.Time, table *PriceTable) []PiSession {
 	var out []PiSession
-	for _, path := range piSessionFiles(dirs, since) {
+	for _, path := range PiSessionFiles(dirs, since) {
 		if s, ok := readPiSession(path, table); ok {
 			out = append(out, s)
 		}
@@ -191,7 +191,7 @@ func ReadPiSessions(dirs []string, since time.Time, table *PriceTable) []PiSessi
 // NewestPiSession returns the last-written session that match accepts and that
 // has usage. It reads newest files first, so it is quick on a long history.
 func NewestPiSession(dirs []string, table *PriceTable, match func(PiSession) bool) (PiSession, bool) {
-	files := piSessionFiles(dirs, time.Time{})
+	files := PiSessionFiles(dirs, time.Time{})
 	written := map[string]time.Time{}
 	for _, p := range files {
 		if info, err := os.Stat(p); err == nil {
@@ -210,7 +210,7 @@ func NewestPiSession(dirs []string, table *PriceTable, match func(PiSession) boo
 // FindPiSession returns the session with exactly this id (Pi names files
 // <time>_<id>.jsonl).
 func FindPiSession(dirs []string, id string, table *PriceTable) (PiSession, bool) {
-	for _, p := range piSessionFiles(dirs, time.Time{}) {
+	for _, p := range PiSessionFiles(dirs, time.Time{}) {
 		if !strings.HasSuffix(p, "_"+id+".jsonl") {
 			continue
 		}

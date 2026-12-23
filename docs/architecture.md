@@ -275,6 +275,17 @@ are keyed by Pi's entry id and timestamp, which `/fork` and `/clone` copy
 unchanged, so copied usage counts once. The fixtures in
 `internal/cost/testdata/pi` are recorded sessions with Pi's own totals.
 
+Local skill detection reads the same files through `internal/sync/pi.go`. It
+reads them together, oldest session first, and gives each entry to the first
+session holding it, so copied history never looks like repeated work.
+
+Skills have one real file, `.claude/skills/<name>/SKILL.md`. Pi doesn't read
+that folder, so `cmd/skills_files.go` links `.agents/skills/<name>` to it. Pi
+compares real paths, so a link raises no name collision where a copy would.
+Files and links are recorded in `skills-installed.json`; uninstall, retire,
+delete and a team bundle that drops a skill all go through `removeSkillFiles`,
+which keeps a `SKILL.md` edited since install.
+
 ## Key Design Decisions
 
 - **Server-side adapters**: The CLI sends raw events; all transformation happens in platform adapters
