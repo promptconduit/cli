@@ -1,17 +1,18 @@
 package share
 
 import (
-	"bytes"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 )
 
 // toolStep turns a tool call into a step a reader can follow, using one shape
 // for the same action in Claude Code and Cursor.
 func toolStep(name string, input json.RawMessage, cwd string) Step {
-	st := Step{Type: StepTool, Name: name}
+	st := Step{Type: StepTool, Name: name, cwd: cwd}
 	var in map[string]interface{}
 	_ = json.Unmarshal(input, &in)
 	str := func(keys ...string) string {
@@ -38,9 +39,9 @@ func toolStep(name string, input json.RawMessage, cwd string) Step {
 	case "Bash", "Shell", "PowerShell":
 		st.Kind = "shell"
 		st.Body = str("command")
-		st.Label = str("description")
-		if st.Label == "" {
-			st.Label = firstLine(st.Body)
+		// The page shows the command, so its description isn't sent along.
+		if st.Label = firstLine(st.Body); st.Label == "" {
+			st.Label = str("description")
 		}
 		st.sensitive = touchesSensitivePath(st.Body)
 	case "Edit", "StrReplace", "MultiEdit", "NotebookEdit":
@@ -100,14 +101,84 @@ func toolStep(name string, input json.RawMessage, cwd string) Step {
 	default:
 		st.Kind = "other"
 		st.Label = str("description", "title", "query", "url")
-		if len(in) > 0 {
-			var b bytes.Buffer
-			if json.Indent(&b, input, "", "  ") == nil {
-				st.Body = b.String()
+		// Written out rather than kept as JSON: inside a JSON string, a file's
+		// lines run together and hide a secret's name from the redactor.
+		var b strings.Builder
+		writeInput(&b, "", in)
+		st.Body = strings.TrimRight(b.String(), "\n")
+		// An unknown tool can still read or write a file.
+		eachString(in, func(key, v string) {
+			if strings.ContainsAny(v, "\n") || len(v) > 1024 {
+				return
 			}
-		}
+			if isSensitivePath(v) || touchesSensitivePath(v) {
+				st.sensitive = true
+			}
+			if st.path == "" && rePathKey.MatchString(key) && (filepath.IsAbs(v) || strings.HasPrefix(v, "~")) {
+				st.path = v
+			}
+		})
 	}
 	return st
+}
+
+var rePathKey = regexp.MustCompile(`(?i)(?:path|file|filename|dir|directory|uri|source|destination|target)s?$`)
+
+// writeInput writes a tool's input as "name: value" lines.
+func writeInput(b *strings.Builder, indent string, v interface{}) {
+	switch v := v.(type) {
+	case map[string]interface{}:
+		keys := make([]string, 0, len(v))
+		for k := range v {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		if indent != "" {
+			b.WriteString("\n")
+		}
+		for _, k := range keys {
+			b.WriteString(indent + k + ":")
+			writeInput(b, indent+"  ", v[k])
+		}
+	case []interface{}:
+		b.WriteString("\n")
+		for _, x := range v {
+			b.WriteString(indent + "-")
+			writeInput(b, indent+"  ", x)
+		}
+	case string:
+		if !strings.Contains(v, "\n") {
+			fmt.Fprintf(b, " %q\n", v)
+			return
+		}
+		b.WriteString("\n" + indent + strings.ReplaceAll(v, "\n", "\n"+indent) + "\n")
+	default:
+		fmt.Fprintf(b, " %v\n", v)
+	}
+}
+
+func eachString(v interface{}, fn func(key, s string)) {
+	var walk func(key string, v interface{})
+	walk = func(key string, v interface{}) {
+		switch v := v.(type) {
+		case map[string]interface{}:
+			keys := make([]string, 0, len(v))
+			for k := range v {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			for _, k := range keys {
+				walk(k, v[k])
+			}
+		case []interface{}:
+			for _, x := range v {
+				walk(key, x)
+			}
+		case string:
+			fn(key, v)
+		}
+	}
+	walk("", v)
 }
 
 var rePatchFile = regexp.MustCompile(`(?m)^\*\*\* (?:Add|Update|Delete) File: (.+?)\s*$`)

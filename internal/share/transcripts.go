@@ -52,8 +52,9 @@ func findTranscripts(home string, roots []string) []source {
 		}
 	}
 
-	// Cursor transcripts record no directory, so only an exact folder match is
-	// safe: a prefix match could pull in a sibling project.
+	// Cursor transcripts record no directory. The folder name must match
+	// exactly, and because ~/my-app and ~/my/app share one, cursorBelongs then
+	// looks for proof inside.
 	cursor := filepath.Join(home, ".cursor", "projects")
 	for _, dir := range subdirs(cursor) {
 		for _, root := range roots {
@@ -63,12 +64,60 @@ func findTranscripts(home string, roots []string) []source {
 			for _, pattern := range []string{"*.jsonl", filepath.Join("*", "*.jsonl")} {
 				files, _ := filepath.Glob(filepath.Join(dir, "agent-transcripts", pattern))
 				for _, f := range files {
-					add("cursor", f)
+					if cursorBelongs(f, root, roots) {
+						add("cursor", f)
+					}
 				}
 			}
 		}
 	}
 	return out
+}
+
+var reAbsPath = regexp.MustCompile(`(?:/|[A-Za-z]:\\{1,2})[^\s"'` + "`" + `<>|*?:]+`)
+
+// cursorBelongs reports whether a transcript in the Cursor folder named after
+// root was recorded in root, and not in another directory whose name encodes
+// the same way. Paths in the transcript decide; without any, the transcript
+// counts only when no such directory exists.
+func cursorBelongs(file, root string, roots []string) bool {
+	enc := encodePath(root)
+	ours, theirs := false, false
+	_ = eachLine(file, func(line []byte) error {
+		for _, p := range reAbsPath.FindAllString(string(line), -1) {
+			p = strings.ReplaceAll(p, `\\`, `\`)
+			if underAny(roots, p) {
+				ours = true
+				return errStop
+			}
+			if e := encodePath(p); e == enc || strings.HasPrefix(e, enc+"-") {
+				theirs = true
+			}
+		}
+		return nil
+	})
+	return ours || !theirs && !hasTwin(root)
+}
+
+// hasTwin reports whether another existing directory encodes to the same
+// folder name as root.
+func hasTwin(root string) bool {
+	vol := filepath.VolumeName(root) + string(filepath.Separator)
+	want := encodePath(strings.TrimPrefix(root, vol))
+	var walk func(dir, rest string) bool
+	walk = func(dir, rest string) bool {
+		for _, sub := range subdirs(dir) {
+			e := encodePath(filepath.Base(sub))
+			if e == rest && sub != root {
+				return true
+			}
+			if strings.HasPrefix(rest, e+"-") && walk(sub, rest[len(e)+1:]) {
+				return true
+			}
+		}
+		return false
+	}
+	return walk(vol, want)
 }
 
 func subdirs(dir string) []string {
@@ -188,7 +237,7 @@ type reader struct {
 }
 
 func (r *reader) prompt(at, text string, images int) {
-	r.ses.Turns = append(r.ses.Turns, Turn{At: at, Prompt: text, Images: images})
+	r.ses.Turns = append(r.ses.Turns, Turn{At: at, Prompt: text, Images: images, cwd: r.cwd})
 }
 
 // turn returns the current turn. A transcript can open with the assistant (a
@@ -306,8 +355,9 @@ func (r *reader) claudeLine(line []byte) {
 		}
 		r.seen[rec.UUID] = true
 	}
-	if rec.Cwd != "" {
+	if rec.Cwd != "" && rec.Cwd != r.cwd {
 		r.cwd = rec.Cwd
+		r.ses.cwds = append(r.ses.cwds, rec.Cwd)
 	}
 
 	switch rec.Type {

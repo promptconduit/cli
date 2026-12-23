@@ -19,8 +19,8 @@ type Doc struct {
 	Author    string `json:"author,omitempty"`
 	RepoURL   string `json:"repo_url,omitempty"`
 	Note      string `json:"note,omitempty"`
-	CreatedAt string `json:"created_at"`
-	Generator string `json:"generator"`
+	CreatedAt string `json:"created_at" share:"fixed"`
+	Generator string `json:"generator" share:"fixed"`
 	// Outputs reports whether tool output was included. When false the viewer
 	// says so, rather than leaving a reader to wonder.
 	Outputs    bool        `json:"outputs"`
@@ -36,13 +36,15 @@ type Redaction struct {
 
 // Session is one conversation with an assistant.
 type Session struct {
-	Tool      string   `json:"tool"`
+	Tool      string   `json:"tool" share:"fixed"`
 	Models    []string `json:"models,omitempty"`
-	StartedAt string   `json:"started_at,omitempty"`
-	EndedAt   string   `json:"ended_at,omitempty"`
+	StartedAt string   `json:"started_at,omitempty" share:"fixed"`
+	EndedAt   string   `json:"ended_at,omitempty" share:"fixed"`
 	Turns     []Turn   `json:"turns"`
 	// id is the transcript's session id: used to pick sessions, never shared.
 	id string
+	// cwds are the directories it ran in, for telling projects apart.
+	cwds []string
 }
 
 // Turn is one prompt and everything the assistant did in answer to it.
@@ -57,6 +59,9 @@ type Turn struct {
 	// Hidden marks a prompt its author left out. The gap stays visible.
 	Hidden bool   `json:"hidden,omitempty"`
 	Steps  []Step `json:"steps,omitempty"`
+
+	cwd     string
+	outside bool // hidden because it was typed in another directory
 }
 
 // Step types.
@@ -68,21 +73,22 @@ const (
 
 // Step is one thing the assistant did: a message or a tool call.
 type Step struct {
-	Type string `json:"type"`
+	Type string `json:"type" share:"fixed"`
 	Text string `json:"text,omitempty"`
 
 	// Tool calls only.
-	Name   string `json:"name,omitempty"`  // the tool's own name
-	Kind   string `json:"kind,omitempty"`  // shell, edit, write, read, search, web, agent, other
-	Label  string `json:"label,omitempty"` // one line: the file, command or query
-	Body   string `json:"body,omitempty"`  // the command, or the raw input of an unknown tool
+	Name   string `json:"name,omitempty"`               // the tool's own name
+	Kind   string `json:"kind,omitempty" share:"fixed"` // shell, edit, write, read, search, web, agent, other
+	Label  string `json:"label,omitempty"`              // one line: the file, command or query
+	Body   string `json:"body,omitempty"`               // the command, or the raw input of an unknown tool
 	Diffs  []Diff `json:"diffs,omitempty"`
 	Output string `json:"output,omitempty"`
 	Error  bool   `json:"error,omitempty"`
 	// Withheld says why content was left out ("sensitive_file", "outside_project").
-	Withheld string `json:"withheld,omitempty"`
+	Withheld string `json:"withheld,omitempty" share:"fixed"`
 
 	path      string // file the call touched, absolute when known
+	cwd       string
 	sensitive bool
 	rawOutput string
 }
@@ -95,15 +101,17 @@ type Diff struct {
 
 // Stats sums a document up for the terminal and for agents.
 type Stats struct {
-	Sessions      int    `json:"sessions"`
-	Prompts       int    `json:"prompts"`
-	HiddenPrompts int    `json:"hidden_prompts"`
-	ToolCalls     int    `json:"tool_calls"`
-	FilesChanged  int    `json:"files_changed"`
-	Withheld      int    `json:"withheld"`
-	Redacted      int    `json:"redacted"`
-	FirstAt       string `json:"first_at,omitempty"`
-	LastAt        string `json:"last_at,omitempty"`
+	Sessions      int `json:"sessions"`
+	Prompts       int `json:"prompts"`
+	HiddenPrompts int `json:"hidden_prompts"`
+	// OutsidePrompts are hidden ones typed while in another directory.
+	OutsidePrompts int    `json:"outside_prompts"`
+	ToolCalls      int    `json:"tool_calls"`
+	FilesChanged   int    `json:"files_changed"`
+	Withheld       int    `json:"withheld"`
+	Redacted       int    `json:"redacted"`
+	FirstAt        string `json:"first_at,omitempty"`
+	LastAt         string `json:"last_at,omitempty"`
 }
 
 // Stats counts what a reader of the document will see.
@@ -120,6 +128,9 @@ func (d *Doc) Stats() Stats {
 		for _, t := range ses.Turns {
 			if t.Hidden {
 				s.HiddenPrompts++
+				if t.outside {
+					s.OutsidePrompts++
+				}
 				continue
 			}
 			if t.N > 0 {

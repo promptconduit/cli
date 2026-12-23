@@ -2073,6 +2073,12 @@
           "name": "json",
           "type": "bool",
           "usage": "print JSON"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "type": "bool",
+          "usage": "publish without asking"
         }
       ]
     },

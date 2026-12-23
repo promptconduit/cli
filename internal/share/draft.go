@@ -3,6 +3,7 @@ package share
 import (
 	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	_ "embed"
 	"encoding/hex"
 	"encoding/json"
@@ -113,6 +114,49 @@ func LoadDraft(id string) (json.RawMessage, *Doc, error) {
 		return nil, nil, fmt.Errorf("read draft %s: %w", id, err)
 	}
 	return data, &d, nil
+}
+
+// CheckNumbers returns an Options.Numbered for a project. Prompt numbers shift
+// when a session grows or the choice of sessions changes, so a number to hide
+// is refused if it meant another prompt in the last preview of dir.
+func CheckNumbers(dir string) func(keys []string, hide []int) error {
+	return func(keys []string, hide []int) error {
+		sum := sha256.Sum256([]byte(dir))
+		file := filepath.Join(draftDir(), "numbers-"+hex.EncodeToString(sum[:8])+".json")
+		var last []string
+		if b, err := os.ReadFile(file); err == nil {
+			_ = json.Unmarshal(b, &last)
+		}
+		now := map[string]int{}
+		for i, k := range keys {
+			now[k] = i + 1
+		}
+		var moved []string
+		for _, n := range hide {
+			if n < 1 || n > len(last) || n <= len(keys) && keys[n-1] == last[n-1] {
+				continue
+			}
+			if to := now[last[n-1]]; to > 0 {
+				moved = append(moved, fmt.Sprintf("%d is now %d", n, to))
+			} else {
+				moved = append(moved, fmt.Sprintf("%d is no longer included", n))
+			}
+		}
+		b, err := json.Marshal(keys)
+		if err != nil {
+			return err
+		}
+		if err := os.MkdirAll(draftDir(), 0o700); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, b, 0o600); err != nil {
+			return err
+		}
+		if len(moved) > 0 {
+			return fmt.Errorf("prompt numbers changed since your last preview: %s. Nothing was built; run it again with the new numbers", strings.Join(moved, ", "))
+		}
+		return nil
+	}
 }
 
 func pruneDrafts(dir string, before time.Time) {

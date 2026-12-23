@@ -43,6 +43,54 @@ func TestRedact(t *testing.T) {
 
 		{"ls owner", "-rw-r--r--@ 1 adalove  staff  14708 Dec  2 a.ts", "-rw-r--r--@ 1 user  staff  14708 Dec  2 a.ts"},
 
+		{"env pass", "DB_PASS=hunter2secret", "DB_PASS=[redacted:secret_value]"},
+		{"env pwd", "MYSQL_PWD=hunter2secret", "MYSQL_PWD=[redacted:secret_value]"},
+		{"env quoted pass", `SMTP_PASS="p w"`, `SMTP_PASS="[redacted:secret_value]"`},
+		{"master key", "RAILS_MASTER_KEY=0123456789abcdef0123456789abcdef", "RAILS_MASTER_KEY=[redacted:secret_value]"},
+		{"signing key", "WEBHOOK_SIGNING_KEY=abc", "WEBHOOK_SIGNING_KEY=[redacted:secret_value]"},
+		{"azure", "AccountName=x;AccountKey=ab12cd34ef56/gh78==;EndpointSuffix=y", "AccountName=x;AccountKey=[redacted:secret_value];EndpointSuffix=y"},
+		{"quoted with spaces", `GMAIL_APP_PASSWORD="abcd efgh ijkl mnop"`, `GMAIL_APP_PASSWORD="[redacted:secret_value]"`},
+		{"unquoted app password", "GMAIL_APP_PASSWORD=abcd efgh ijkl mnop", "GMAIL_APP_PASSWORD=[redacted:secret_value]"},
+		{"env with punctuation", "DB_PASSWORD=abcd,efgh;ijkl", "DB_PASSWORD=[redacted:secret_value]"},
+		{"env then command", "API_TOKEN=abc123 npm start", "API_TOKEN=[redacted:secret_value] npm start"},
+		{"yaml word", "password: correcthorse", "password: [redacted:secret_value]"},
+		{"yaml short", "password: hunter2", "password: [redacted:secret_value]"},
+		{"yaml dotted", "password: Sup.er1secret", "password: [redacted:secret_value]"},
+		{"camel case", `dbPass: "horse"`, `dbPass: "[redacted:secret_value]"`},
+		{"looks like a variable", "DB_PASSWORD=$ecret123!", "DB_PASSWORD=[redacted:secret_value]"},
+		{"starts like an example", "DB_PASSWORD=Example2024!", "DB_PASSWORD=[redacted:secret_value]"},
+		{"starts like your", "API_KEY=yourstruly99", "API_KEY=[redacted:secret_value]"},
+		{"escaped newline", `{"content":"A=1\nDB_PASSWORD=correcthorse\nB=2"}`, `{"content":"A=1\nDB_PASSWORD=[redacted:secret_value]\nB=2"}`},
+		{"escaped quote in value", `password = "ab\"cd efg"`, `password = "[redacted:secret_value]"`},
+		{"slash in db url", "postgres://app:pa/ss9word@db.host/x", "postgres://app:[redacted:url_credentials]@db.host/x"},
+		{"at sign in url", "https://app:p@ss@host.test/x", "https://app:[redacted:url_credentials]@host.test/x"},
+		{"token as url user", "https://" + fake("a1b2c3d4", "e5f6a7b8c9d0") + "@github.com/x", "https://[redacted:url_credentials]@github.com/x"},
+		{"curl user", "curl -u admin:S3cretPass99 https://x.test", "curl -u admin:[redacted:secret_value] https://x.test"},
+		{"mysql -p", "mysql -u root -pS3cretPass99 db", "mysql -u root -p[redacted:secret_value] db"},
+		{"quoted flag", `x --password "S3cret pass" y`, `x --password "[redacted:secret_value]" y`},
+		{"token scheme", "Authorization: Token 0123456789abcdef", "Authorization: Token [redacted:token]"},
+		{"cookie", "Cookie: session=abcdef; theme=dark", "Cookie: [redacted:token]"},
+		{"supabase", fake("sbp", "_0123456789abcdef0123456789abcdef01234567"), "[redacted:token]"},
+		{"neon", fake("npg", "_aB3dE5fG7hJ9"), "[redacted:token]"},
+		{"google oauth", fake("GOCSPX", "-aB3dE5fG7hJ9kL1mN3pQ5rS7"), "[redacted:token]"},
+		{"random with slashes", fake("wJa7rX/tnFEM9/K7MDENG/bPxRf1/", "CYzQp4kLw8Tv"), "[redacted:possible_secret]"},
+		{"any key name", `cacheKey: "a1b2c3d4e5f6a7b8c9d0e1"`, `cacheKey: "[redacted:possible_secret]"`},
+		{"account with a dash", "projects/-Users-ada-code-chat/x", "projects/-~-code-chat/x"},
+
+		{"ps owner", "ada      812  0.0 node", "user      812  0.0 node"},
+		{"lsof owner", "node  812 ada   21u IPv4", "node  812 user   21u IPv4"},
+		{"encoded folder stays", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12"},
+		{"docker ids stay", "docker run -u 1000:1000 app", "docker run -u 1000:1000 app"},
+		{"pwd stays", "PWD=/srv/app", "PWD=/srv/app"},
+		{"variable stays", "DB_PASSWORD=$DB_PASSWORD npm test", "DB_PASSWORD=$DB_PASSWORD npm test"},
+		{"template stays", "Authorization: `Bearer ${token}`", "Authorization: `Bearer ${token}`"},
+		{"member stays", "password: req.body.password,", "password: req.body.password,"},
+		{"code variable stays", "{ password: value, token: next }", "{ password: value, token: next }"},
+		{"renamed variable stays", "const password = newPassword", "const password = newPassword"},
+		{"prose with colon stays", "Password: choose something long", "Password: choose something long"},
+		{"tests passed stays", "passed: 12, bypass: true", "passed: 12, bypass: true"},
+		{"filler stays", "API_KEY=your-key-here", "API_KEY=your-key-here"},
+		{"long path stays", "app/marketing/src/components/DocsShell/Page123/index", "app/marketing/src/components/DocsShell/Page123/index"},
 		{"env lookup stays", "const token = process.env.API_TOKEN", "const token = process.env.API_TOKEN"},
 		{"type stays", "password: string;", "password: string;"},
 		{"function call stays", "token = getToken(user)", "token = getToken(user)"},
@@ -66,11 +114,32 @@ func TestRedact(t *testing.T) {
 	}
 }
 
+func TestWordsDoNotGetInTheWay(t *testing.T) {
+	r := NewRedactor("/Users/scottsmith", nil, []string{"scott", "acme", "token"})
+	for in, want := range map[string]string{
+		"/Users/scottsmith/x":                         "~/x",
+		"/Users/scottother/x":                         "~/x",
+		"-Users-scottsmith-code":                      "-~-code",
+		"key " + fake("sk-", "ant-acme-abcdefghijkl"): "key [redacted:token]",
+		"Acme token":                                  "[redacted:your_words] [redacted:your_words]",
+	} {
+		if got := r.String(in); got != want {
+			t.Errorf("%q: got %q, want %q", in, got, want)
+		}
+	}
+	d := &Doc{Sessions: []Session{{Tool: "cursor", Turns: []Turn{{N: 1, Steps: []Step{{Type: StepText, Kind: "shell"}}}}}}}
+	NewRedactor("", nil, []string{"cursor", "text", "shell"}).Apply(d)
+	if s := d.Sessions[0]; s.Tool != "cursor" || s.Turns[0].Steps[0].Type != StepText || s.Turns[0].Steps[0].Kind != "shell" {
+		t.Errorf("a word changed the document's structure: %+v", s)
+	}
+}
+
 func TestSensitivePaths(t *testing.T) {
 	for p, want := range map[string]bool{
 		".env": true, "/x/.env.local": true, "prod.env": true, "id_ed25519": true, "a/server.pem": true,
 		".dev.vars": true, "credentials.json": true, "x.tfvars": true, "service-account.json": true,
-		".env.example": false, "env.ts": false, "keyboard.ts": false, "secrets.go": false, "monkey": false,
+		".envrc": true, ".env-prod": true, "/h/.kube/config": true, "auth.json": true, "/h/.aws/config": true, "/h/.ssh/work": true,
+		"id_rsa.pub": false, ".env.example": false, "env.ts": false, "keyboard.ts": false, "secrets.go": false, "monkey": false,
 	} {
 		if got := isSensitivePath(p); got != want {
 			t.Errorf("isSensitivePath(%q) = %v", p, got)
@@ -78,7 +147,8 @@ func TestSensitivePaths(t *testing.T) {
 	}
 	for cmd, want := range map[string]bool{
 		"cat .env": true, "cp .env.example .env": true, "source ./config/prod.env && run": true,
-		"cat ~/.ssh/id_rsa": true, "npm test": false, "cat .env.example": false, "echo credentials": false,
+		"cat ~/.ssh/id_rsa": true, "env | sort": true, "gh auth token": true, "kubectl get secret db -o yaml": true, "NODE_ENV=x env FOO=1 npm test": false,
+		"npm test": false, "cat .env.example": false, "echo credentials": false,
 	} {
 		if got := touchesSensitivePath(cmd); got != want {
 			t.Errorf("touchesSensitivePath(%q) = %v", cmd, got)
@@ -256,6 +326,140 @@ func TestOnlyThisProject(t *testing.T) {
 	}
 	if got := prompts(p.build(Options{Since: time.Date(2026, 12, 20, 10, 30, 0, 0, time.UTC)})); got != "mine below" {
 		t.Errorf("--since: %s", got)
+	}
+}
+
+func TestFolderOfProjectsIsRefused(t *testing.T) {
+	p := newProject(t)
+	code := filepath.Dir(p.dir)
+	other := filepath.Join(code, "client")
+	for i, d := range []string{p.dir, other} {
+		if err := os.MkdirAll(filepath.Join(d, ".git"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		p.claude(d, string(rune('a'+i)), line("user", js(i), d, "2026-12-20T10:00:00Z", "in "+filepath.Base(d), nil))
+	}
+	if _, err := p.tryBuild(Options{Dir: code}); err == nil || !strings.Contains(err.Error(), "chat, client") {
+		t.Errorf("err = %v", err)
+	}
+	if got := prompts(p.build(Options{Dir: code, Sessions: []string{"a"}})); got != "in chat" {
+		t.Errorf("picked session: %s", got)
+	}
+}
+
+func TestWorkInAnotherDirectoryStaysOut(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	sh := func(n, cmd string) []string {
+		return []string{line("assistant", "c"+n, p.dir, at, call(n, "Bash", m{"command": cmd, "description": "For client Initech"}), nil),
+			line("user", "r"+n, p.dir, at, result(n, "OUT"+n), nil)}
+	}
+	lines := []string{line("user", "1", p.dir, at, "mine", nil)}
+	for i, cmd := range []string{"npm test", "cat /other/client/notes.txt", "cat ~/notes", "ls ../sibling", "ls /usr/lib", "cat " + p.dir + "/a"} {
+		lines = append(lines, sh(js(i), cmd)...)
+	}
+	lines = append(lines, line("user", "2", "/other/client", at, "client secret plan", nil),
+		line("assistant", "3", "/other/client", at, text("client reply"), nil),
+		line("user", "4", p.dir, at, "back", nil))
+	p.claude(p.dir, "a", lines...)
+	d := p.build(Options{Outputs: true})
+	raw := js(d)
+	for _, leak := range []string{"client secret", "client reply", "OUT1", "OUT2", "OUT3", "Initech"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("%q must not be in the document", leak)
+		}
+	}
+	for _, keep := range []string{"OUT0", "OUT4", "OUT5", "back"} {
+		if !strings.Contains(raw, keep) {
+			t.Errorf("%q is missing", keep)
+		}
+	}
+	if s := d.Stats(); s.OutsidePrompts != 1 || s.HiddenPrompts != 1 {
+		t.Errorf("stats: %+v", s)
+	}
+}
+
+func TestUnknownToolsFollowTheFileRules(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	write := func(id, path, content string) string {
+		return line("assistant", id, p.dir, at, call(id, "mcp__fs__write_file", m{"path": path, "content": content}), nil)
+	}
+	p.claude(p.dir, "a", line("user", "1", p.dir, at, "go", nil),
+		write("2", p.dir+"/.env", "A=1\nPLAIN=envfile"),
+		write("3", "/other/client/x", "outsidework"),
+		write("4", p.dir+"/a.yml", "A=1\nDB_PASSWORD=correcthorse\nB=kept"))
+	raw := js(p.build(Options{}))
+	for _, leak := range []string{"envfile", "outsidework", "correcthorse"} {
+		if strings.Contains(raw, leak) {
+			t.Errorf("%q must not be in the document", leak)
+		}
+	}
+	if !strings.Contains(raw, "B=kept") {
+		t.Error("a normal file's content is missing")
+	}
+}
+
+func TestOnlyVisibleDiffLinesAreKept(t *testing.T) {
+	p := newProject(t)
+	at := "2026-12-20T10:00:00Z"
+	old := "far above\n1\n2\n3\nold\n4\n5\n6\nfar below"
+	p.claude(p.dir, "a", line("user", "1", p.dir, at, "go", nil),
+		line("assistant", "2", p.dir, at, call("x", "Edit", m{"file_path": p.dir + "/a", "old_string": old, "new_string": strings.Replace(old, "old", "new", 1)}), nil))
+	got := p.build(Options{}).Sessions[0].Turns[0].Steps[0].Diffs[0]
+	if got.Old != "1\n2\n3\nold\n4\n5\n6" || got.New != "1\n2\n3\nnew\n4\n5\n6" {
+		t.Errorf("diff: %+v", got)
+	}
+}
+
+func TestHideRefusesNumbersThatMoved(t *testing.T) {
+	eventlog.SetDirForTest(t.TempDir())
+	t.Cleanup(func() { eventlog.SetDirForTest("") })
+	p := newProject(t)
+	one := func(id, at, s string) string { return line("user", id, p.dir, "2026-12-20T"+at+":00:00Z", s, nil) }
+	opt := func(hide ...int) Options { return Options{Hide: hide, Numbered: CheckNumbers(p.dir)} }
+	p.claude(p.dir, "a", one("1", "10", "first"))
+	p.claude(p.dir, "b", one("2", "12", "private"))
+	p.build(opt())
+	if got := js(p.build(opt(2))); strings.Contains(got, "private") {
+		t.Fatal("not hidden")
+	}
+	p.claude(p.dir, "a", one("1", "10", "first"), one("3", "11", "added later"))
+	if _, err := p.tryBuild(opt(2)); err == nil || !strings.Contains(err.Error(), "2 is now 3") {
+		t.Fatalf("err = %v", err)
+	}
+	if got := prompts(p.build(opt(3))); got != "first|added later" {
+		t.Errorf("prompts: %s", got)
+	}
+}
+
+func TestCursorTwinFolder(t *testing.T) {
+	p := newProject(t)
+	a, b := filepath.Join(p.home, "my-app"), filepath.Join(p.home, "my", "app")
+	for _, d := range []string{a, b} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dir := filepath.Join(p.home, ".cursor", "projects", strings.Trim(encodePath(a), "-"), "agent-transcripts")
+	chat := func(name, prompt, path string) {
+		p.write(filepath.Join(dir, name+".jsonl"), js(m{"role": "user", "message": m{"content": text(prompt)}}),
+			js(m{"role": "assistant", "message": m{"content": call("", "Read", m{"path": path})}}))
+	}
+	chat("1", "in a", a+"/x.ts")
+	chat("2", "in b", b+"/x.ts")
+	chat("3", "unclear", "x.ts")
+	if got := prompts(p.build(Options{Dir: a})); got != "in a" {
+		t.Errorf("a: %s", got)
+	}
+	if got := prompts(p.build(Options{Dir: b})); got != "in b" {
+		t.Errorf("b: %s", got)
+	}
+	if err := os.RemoveAll(filepath.Join(p.home, "my")); err != nil {
+		t.Fatal(err)
+	}
+	if got := prompts(p.build(Options{Dir: a})); got != "in a|unclear" {
+		t.Errorf("without a twin: %s", got)
 	}
 }
 

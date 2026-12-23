@@ -2,6 +2,7 @@ package share
 
 import (
 	"math"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -35,35 +36,59 @@ var (
 
 	// Values whose prefix says what they are.
 	reTokens = regexp.MustCompile(`\b(?:` + strings.Join([]string{
-		`sk-[A-Za-z0-9_-]{16,}`,                                      // OpenAI, Anthropic
-		`(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}`,                // Stripe
-		`sk_[0-9a-fA-F]{32,}`,                                        // PromptConduit
-		`pc[ks]?_[A-Za-z0-9]{16,}`,                                   //
-		`whsec_[A-Za-z0-9+/=]{16,}`,                                  // webhook secrets
-		`(?:AKIA|ASIA)[0-9A-Z]{16}`,                                  // AWS key ids
-		`gh[opsur]_[A-Za-z0-9]{20,}`,                                 // GitHub
-		`github_pat_[A-Za-z0-9_]{20,}`,                               //
-		`glpat-[A-Za-z0-9_-]{16,}`,                                   // GitLab
-		`xox[abeprs]-[A-Za-z0-9-]{10,}`,                              // Slack
-		`xapp-[A-Za-z0-9-]{10,}`,                                     //
-		`AIza[A-Za-z0-9_-]{30,}`,                                     // Google
-		`ya29\.[A-Za-z0-9_-]{20,}`,                                   //
-		`npm_[A-Za-z0-9]{30,}`,                                       // npm
-		`pypi-[A-Za-z0-9_-]{30,}`,                                    // PyPI
-		`hf_[A-Za-z0-9]{30,}`,                                        // Hugging Face
-		`SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`,                 // SendGrid
-		`dop_v1_[a-f0-9]{32,}`,                                       // DigitalOcean
+		`sk-[A-Za-z0-9_-]{16,}`,                       // OpenAI, Anthropic
+		`(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}`, // Stripe
+		`sk_[0-9a-fA-F]{32,}`,                         // PromptConduit
+		`pc[ks]?_[A-Za-z0-9]{16,}`,                    //
+		`whsec_[A-Za-z0-9+/=]{16,}`,                   // webhook secrets
+		`(?:AKIA|ASIA)[0-9A-Z]{16}`,                   // AWS key ids
+		`gh[opsur]_[A-Za-z0-9]{20,}`,                  // GitHub
+		`github_pat_[A-Za-z0-9_]{20,}`,                //
+		`glpat-[A-Za-z0-9_-]{16,}`,                    // GitLab
+		`xox[abeprs]-[A-Za-z0-9-]{10,}`,               // Slack
+		`xapp-[A-Za-z0-9-]{10,}`,                      //
+		`AIza[A-Za-z0-9_-]{30,}`,                      // Google
+		`ya29\.[A-Za-z0-9_-]{20,}`,                    //
+		`npm_[A-Za-z0-9]{30,}`,                        // npm
+		`pypi-[A-Za-z0-9_-]{30,}`,                     // PyPI
+		`hf_[A-Za-z0-9]{30,}`,                         // Hugging Face
+		`SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}`,  // SendGrid
+		`dop_v1_[a-f0-9]{32,}`,                        // DigitalOcean
+		`sbp_[a-f0-9]{30,}`,                           // Supabase
+		`npg_[A-Za-z0-9]{8,}`,                         // Neon
+		`GOCSPX-[A-Za-z0-9_-]{20,}`,                   // Google OAuth
+		`(?:gsk|r8|glsa|ntn|figd|shpat|shpss|sntrys|dckr_pat|lin_api|vercel)_[A-Za-z0-9_-]{16,}`,
+		`(?:xai|nvapi|tvly|pplx)-[A-Za-z0-9_-]{16,}`,                 //
+		`re_[A-Za-z0-9]{8,}_[A-Za-z0-9]{10,}`,                        // Resend
+		`dp\.(?:pt|st|ct|sa)\.[A-Za-z0-9]{20,}`,                      // Doppler
+		`AGE-SECRET-KEY-[A-Z0-9]{20,}`,                               //
+		`[0-9]{8,10}:[A-Za-z0-9_-]{35}`,                              // Telegram bots
 		`eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]*`, // JWT
 	}, "|") + `)`)
-	reSlackHook = regexp.MustCompile(`https://hooks\.slack\.com/(?:services|workflows)/[A-Za-z0-9/_-]+`)
-	reAuth      = regexp.MustCompile(`(?i)\b((?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{12,})`)
-	reURLLogin  = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@"'<>]*:)([^\s/@"'<>]+)(@)`)
+	reHook = regexp.MustCompile(`https://(?:hooks\.slack\.com/(?:services|workflows)|discord(?:app)?\.com/api/webhooks)/[A-Za-z0-9/_-]+`)
+	reAuth = regexp.MustCompile(`(?i)\b((?:bearer|basic)\s+)([A-Za-z0-9._~+/=-]{12,})`)
+	// The whole Authorization header, whatever its scheme, and whole cookies.
+	reAuthHeader = regexp.MustCompile(`(?i)(\bauthorization\\?["']?\s*[:=]\s*\\?["'` + "`" + `]?(?:[A-Za-z]+\s+)?)([^\s"'` + "`" + `,;\\]{8,})`)
+	reCookie     = regexp.MustCompile(`(?i)(\b(?:set-)?cookie\\?["']?\s*:\s*\\?["'` + "`" + `]?)([^\s"'` + "`" + `=]+=[^\r\n"'` + "`" + `\\]{6,})`)
 
-	// NAME=value where NAME sounds secret. The value decides (looksLiteral).
-	reAssign = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|api[_-]?key|private[_-]?key|access[_-]?key|auth[_-]?key|encryption[_-]?key|credential)[A-Za-z0-9_-]*\\?["']?\s*(?:=>|:=|[=:])\s*)(\\?["'` + "`" + `]?)([^\s"'` + "`" + `,;)}\]\\]+)`)
+	// A password may contain "@", so the last one before the host counts.
+	reURLLogin = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://[^\s/:@"'<>` + "`" + `]*:)([^\s/"'<>` + "`" + `]+)(@)`)
+	// Database URLs in the wild carry unescaped slashes in the password.
+	reDBLogin  = regexp.MustCompile(`(?i)(\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|rediss?|amqps?|mssql|sqlserver|clickhouse)(?:\+[a-z0-9]+)?://[^\s/:@"'<>` + "`" + `]*:)([^\s"'<>` + "`" + `]+)(@)`)
+	reURLToken = regexp.MustCompile(`(https?://)([A-Za-z0-9_-]{16,})(@)`)
 
-	// Command-line password flags: --password hunter2, --token=abc.
-	reFlag = regexp.MustCompile(`(?i)(--(?:password|passwd|token|secret|api-key|access-key|auth-token)[= ])([^\s"'` + "`" + `-][^\s"'` + "`" + `]*)`)
+	// NAME followed by = or :, where NAME sounds secret. value() reads what
+	// follows. Group 1 is the name, group 2 what separates it from the value.
+	reAssign = regexp.MustCompile(`(?i)([A-Za-z0-9_.-]*(?:secret|token|passw(?:or)?d|passphrase|(?:api|private|access|auth|encryption|master|signing|account|service|license|deploy)[_-]?key|credential)[A-Za-z0-9_-]*|(?:[A-Za-z0-9.-]*[_.-])?\b(?:pass|pwd)|[A-Za-z0-9.-]*[_.-](?:pass|pwd)|(?-i:[A-Za-z0-9_]*[a-z0-9](?:Pass|Pwd)))(\\?["']?[ \t]*(?:=>|:=|[=:])[ \t]*)`)
+	reStrong = regexp.MustCompile(`(?i)secret|passw(?:or)?d|passphrase|pass$|pwd$`)
+	// Any other NAME_KEY or nameKey: only a value shaped like a key counts.
+	reKeyish = regexp.MustCompile(`(?i)(\b[A-Za-z0-9_-]*key\\?["']?[ \t]*(?:=>|:=|[=:])[ \t]*\\?["'` + "`" + `]?)([A-Za-z0-9+/_-]{20,}={0,2})`)
+
+	// Command-line secrets: --password "a b", --token=abc, curl -u ada:pw,
+	// mysql -ppw, sshpass -p pw, redis-cli -a pw.
+	reFlag     = regexp.MustCompile(`(?i)(--[a-z-]*(?:password|passwd|passphrase|token|secret|api-key|access-key|cookie|pass))([= ][ ]*)`)
+	reUserFlag = regexp.MustCompile(`(\s(?:-u|--user|--proxy-user)[= ]?\s*\\?["']?[^\s:"'` + "`" + `/\\]+:)([^\s"'` + "`" + `\\]+)`)
+	rePassFlag = regexp.MustCompile(`(\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n|;&]*?\s-p["']?|\bsshpass\s+-p\s*["']?|\bredis-cli\b[^\n|;&]*?\s-a\s+["']?)([^\s"'` + "`" + `]{3,})`)
 
 	reLong  = regexp.MustCompile(`[A-Za-z0-9_\-+/]{32,}={0,2}`)
 	reEmail = regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b`)
@@ -72,14 +97,16 @@ var (
 	// The owner column of "ls -l" is an account name.
 	reLsOwner = regexp.MustCompile(`(?m)^([ \t]*[-dl][rwxsStT-]{9}[@+.]?\s+\d+\s+)[^\s/]+(\s+\S+\s+\d)`)
 	reSlug    = regexp.MustCompile(`-(?:Users|home)-[A-Za-z0-9]+-`)
+	reMarker  = regexp.MustCompile(`\[redacted:[a-z_]+\]`)
 )
 
 // Redactor masks secrets and personal details, and counts what it masked.
 type Redactor struct {
-	root   []string // spellings of the project directory, longest first
-	home   []string
-	words  []*regexp.Regexp
-	counts map[string]int
+	account *regexp.Regexp
+	root    []string // spellings of the project directory, longest first
+	home    []string
+	words   []*regexp.Regexp
+	counts  map[string]int
 }
 
 // NewRedactor returns a redactor for a project. words are the author's own
@@ -94,10 +121,13 @@ func NewRedactor(home string, roots, words []string) *Redactor {
 	sort.Slice(r.root, func(i, j int) bool { return len(r.root[i]) > len(r.root[j]) })
 	if home = strings.TrimRight(home, `/\`); len(home) > 1 {
 		r.home = append(r.home, home)
+		// The owner column of ps and lsof.
+		r.account = regexp.MustCompile(`(?m)^([ \t]*(?:\S+[ \t]+\d+[ \t]+)?)` + regexp.QuoteMeta(filepath.Base(home)) + `([ \t]{2,}\S|[ \t]+\d)`)
 	}
 	for _, w := range words {
 		if w = strings.TrimSpace(w); w != "" {
-			r.words = append(r.words, regexp.MustCompile(`(?i)`+regexp.QuoteMeta(w)))
+			// A marker matches first, so a word can't damage one.
+			r.words = append(r.words, regexp.MustCompile(reMarker.String()+`|(?i:`+regexp.QuoteMeta(w)+`)`))
 		}
 	}
 	return r
@@ -123,29 +153,168 @@ func (r *Redactor) String(s string) string {
 	if s == "" {
 		return s
 	}
-	for _, w := range r.words {
-		s = r.replace(w, s, kindCustom, nil)
-	}
 	s = r.replace(rePEM, s, kindPrivateKey, nil)
 	s = r.replace(reTokens, s, kindToken, nil)
-	s = r.replace(reSlackHook, s, kindToken, nil)
-	s = r.groups(reURLLogin, s, kindURLLogin, func(g []string) (string, string, string, bool) {
-		return g[1], g[2], g[3], !isPlaceholder(g[2])
+	s = r.replace(reHook, s, kindToken, nil)
+	login := func(g []string) (string, string, string, bool) {
+		return g[1], g[2], g[3], !isPlaceholder(g[2]) && !strings.Contains(g[1], "[redacted")
+	}
+	s = r.groups(reURLLogin, s, kindURLLogin, login)
+	s = r.groups(reDBLogin, s, kindURLLogin, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], g[3], !isPlaceholder(g[2]) && !strings.Contains(g[2], "[redacted")
 	})
+	s = r.groups(reURLToken, s, kindURLLogin, login)
 	s = r.groups(reAuth, s, kindToken, func(g []string) (string, string, string, bool) {
 		return g[1], g[2], "", hasDigit(g[2]) && !isPlaceholder(g[2])
 	})
-	s = r.groups(reAssign, s, kindSecret, func(g []string) (string, string, string, bool) {
-		return g[1] + g[2], g[3], "", looksLiteral(g[1], g[2] != "", g[3])
+	s = r.groups(reAuthHeader, s, kindToken, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], "", !isPlaceholder(g[2]) && !isReference(g[2])
 	})
-	s = r.groups(reFlag, s, kindSecret, func(g []string) (string, string, string, bool) {
+	s = r.groups(reCookie, s, kindToken, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], "", !strings.Contains(g[2], "${") && !strings.Contains(g[2], "[redacted")
+	})
+	s = r.values(reAssign, s, false)
+	s = r.values(reFlag, s, true)
+	s = r.groups(reUserFlag, s, kindSecret, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], "", !isPlaceholder(g[2]) && strings.Trim(g[2], "0123456789") != "" // not docker's uid:gid
+	})
+	s = r.groups(rePassFlag, s, kindSecret, func(g []string) (string, string, string, bool) {
 		return g[1], g[2], "", !isPlaceholder(g[2])
+	})
+	// Before the guesses below, or a long home path could pass for a key.
+	s = r.paths(s)
+	s = r.groups(reKeyish, s, kindPossible, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], "", hasDigit(g[2]) && !isPath(g[2])
 	})
 	s = r.replace(reLong, s, kindPossible, looksRandom)
 	s = r.replace(reEmail, s, kindEmail, isPersonalEmail)
-	s = r.paths(s)
+	// The author's words go last: masking part of a key or a path first would
+	// keep the rules above from recognizing the rest.
+	for _, w := range r.words {
+		s = w.ReplaceAllStringFunc(s, func(m string) string {
+			if strings.HasPrefix(m, "[redacted:") {
+				return m
+			}
+			r.counts[kindCustom]++
+			return mask(kindCustom)
+		})
+	}
 	// Backstop: whatever the event log would mask is masked here as well.
 	return string(eventlog.RedactBody([]byte(s)))
+}
+
+// values masks what follows each match of re: a secret-sounding name and its
+// separator. A pattern can't do this well, because where the value ends
+// depends on how it is quoted.
+func (r *Redactor) values(re *regexp.Regexp, s string, flag bool) string {
+	var b strings.Builder
+	for {
+		m := re.FindStringSubmatchIndex(s)
+		if m == nil {
+			b.WriteString(s)
+			return b.String()
+		}
+		name, sep, rest := s[m[2]:m[3]], s[m[4]:m[5]], s[m[1]:]
+		open, v := readValue(name, sep, rest, flag)
+		b.WriteString(s[:m[1]])
+		b.WriteString(rest[:open])
+		if v != "" && isSecretValue(name, sep, open > 0, v, rest[open+len(v):], flag) {
+			r.counts[kindSecret]++
+			b.WriteString(mask(kindSecret))
+		} else {
+			b.WriteString(v)
+		}
+		s = rest[open+len(v):]
+	}
+}
+
+// isEnv reports NAME=value as in a shell or a .env file.
+func isEnv(name, sep string) bool { return sep == "=" && strings.ToUpper(name) == name }
+
+// readValue returns the length of the opening quote and the value after it.
+func readValue(name, sep, s string, flag bool) (open int, v string) {
+	for _, q := range []string{`\"`, `\'`, `"`, `'`, "`"} {
+		if !strings.HasPrefix(s, q) {
+			continue
+		}
+		body := s[len(q):]
+		for i := 0; i < len(body); i++ {
+			if strings.HasPrefix(body[i:], q) {
+				return len(q), body[:i]
+			}
+			if body[i] == '\n' && q != "`" {
+				return len(q), body[:i]
+			}
+			if body[i] == '\\' {
+				i++ // an escaped character, quotes included
+			}
+		}
+		return len(q), body // cut off: all of it
+	}
+	stop := " \t\r\n\"'`"
+	if !isEnv(name, sep) && !flag {
+		stop += ",;)}]&"
+	}
+	end := len(s)
+	for i := 0; i < len(s); i++ {
+		if strings.IndexByte(stop, s[i]) >= 0 || strings.HasPrefix(s[i:], `\n`) || strings.HasPrefix(s[i:], `\r`) || strings.HasPrefix(s[i:], `\"`) || strings.HasPrefix(s[i:], "&&") {
+			end = i
+			break
+		}
+	}
+	// Google shows app passwords as four groups of four letters.
+	if g := reAppPassword.FindString(s); len(g) > end {
+		end = len(g)
+	}
+	return 0, s[:end]
+}
+
+var reAppPassword = regexp.MustCompile(`^[a-z]{4} [a-z]{4} [a-z]{4} [a-z]{4}\b`)
+
+// isSecretValue decides whether the value given to a secret-sounding name is
+// the secret itself, rather than code that fetches it (process.env.TOKEN), a
+// type (token: string) or prose.
+func isSecretValue(name, sep string, quoted bool, v, after string, flag bool) bool {
+	if isPlaceholder(v) || len(v) < 3 {
+		return false
+	}
+	lname := strings.ToLower(name)
+	if strings.HasSuffix(lname, "pwd") && strings.ContainsAny(v[:1], "/~.") {
+		return false // PWD, the current directory
+	}
+	if flag {
+		return !strings.HasPrefix(v, "-")
+	}
+	if isEnv(name, sep) {
+		return !isReference(v)
+	}
+	if quoted {
+		return len(v) >= 4 && !strings.HasPrefix(v, "${") && !strings.HasPrefix(v, "/")
+	}
+	if strings.ContainsAny(v, "(<[{") || isReference(v) {
+		return false
+	}
+	if hasDigit(v) {
+		return len(v) >= 8 || reStrong.MatchString(name) && len(v) >= 5 && strings.Trim(v, "0123456789.") != ""
+	}
+	// Letters only: a value in a config file ends its line. In code it is
+	// followed by punctuation, and in prose by another word.
+	next := strings.TrimLeft(after, " \t")
+	endsLine := next == "" || next[0] == '\n' || next[0] == '\r' || next[0] == '#' || strings.HasPrefix(next, `\n`)
+	return reStrong.MatchString(name) && len(v) >= 6 && endsLine
+}
+
+var (
+	reVariable = regexp.MustCompile(`^(?:\$[A-Za-z_][A-Za-z0-9_]*|\$?\{+[^{}]*\}+|\$\([^)]*\)?|%[A-Za-z_]+%?|<[^<>]*>?)$`)
+	reLookup   = regexp.MustCompile(`^(?:process\.env|import\.meta|os\.environ|os\.getenv|os\.Getenv|Deno\.env|c\.env|env)\b[.\[(]`)
+	reMember   = regexp.MustCompile(`^[A-Za-z_$][A-Za-z_$]*(?:(?:\?\.|\.|->|::)[A-Za-z_$][A-Za-z_$]*)+[!?]?$`)
+	reNamed    = regexp.MustCompile(`(?i)^[a-z_$]*(?:secret|token|passw|key|credential|hash|auth)[a-z_$]*$`)
+	reFiller   = regexp.MustCompile(`^(?:(?:sk-|sk_)?your[-_ a-z]*(?:key|token|secret|password|here|value|id)?[-_ a-z]*|x{3,}|\*{3,}.*|\.{3}|…|change[-_ ]?(?:me|this)|example(?:[-_ ][a-z-_ ]+)?|placeholder|redacted)$`)
+)
+
+// isReference reports a value that names where a secret is kept.
+func isReference(v string) bool {
+	return strings.Contains(v, "(") || reVariable.MatchString(v) || reLookup.MatchString(v) || reMember.MatchString(v) || reNamed.MatchString(v)
 }
 
 func (r *Redactor) replace(re *regexp.Regexp, s, kind string, ok func(string) bool) string {
@@ -186,6 +355,12 @@ func (r *Redactor) paths(s string) string {
 		return "~"
 	})
 	s = reLsOwner.ReplaceAllString(s, "${1}user${2}")
+	if r.account != nil {
+		s = r.account.ReplaceAllString(s, "${1}user${2}")
+	}
+	for _, p := range r.home {
+		s = strings.ReplaceAll(s, encodePath(p)+"-", "-~-")
+	}
 	return reSlug.ReplaceAllString(s, "-~-")
 }
 
@@ -229,6 +404,10 @@ func (r *Redactor) walk(v reflect.Value) {
 		}
 	case reflect.Struct:
 		for i := 0; i < v.NumField(); i++ {
+			// Fields that only ever hold our own words, such as a step's kind.
+			if v.Type().Field(i).Tag.Get("share") == "fixed" {
+				continue
+			}
 			r.walk(v.Field(i))
 		}
 	case reflect.Slice:
@@ -238,39 +417,16 @@ func (r *Redactor) walk(v reflect.Value) {
 	}
 }
 
-// looksLiteral decides whether the value assigned to a secret-sounding name is
-// the secret itself, rather than code that fetches it (process.env.TOKEN) or a
-// type (token: string).
-func looksLiteral(name string, quoted bool, v string) bool {
-	if isPlaceholder(v) || len(v) < 4 {
-		return false
-	}
-	// FOO_TOKEN=value, as in a shell or a .env file: always a value.
-	bare := strings.TrimRight(name, " \t")
-	if strings.HasSuffix(bare, "=") && bare == name && strings.ToUpper(bare) == bare {
-		return true
-	}
-	if quoted {
-		return len(v) >= 6
-	}
-	if strings.ContainsAny(v, "(.<[") {
-		return false
-	}
-	return len(v) >= 8 && hasDigit(v)
-}
-
+// isPlaceholder reports a value that stands in for a secret. It looks at the
+// whole value: a real password may well start with "$" or "example".
 func isPlaceholder(v string) bool {
-	l := strings.ToLower(strings.Trim(v, `"'`))
-	if l == "" || strings.HasPrefix(l, "[redacted") || strings.HasPrefix(l, "***") {
+	v = strings.Trim(v, `"'`)
+	l := strings.ToLower(v)
+	if l == "" || strings.HasPrefix(l, "[redacted") || reVariable.MatchString(v) || reLookup.MatchString(v) || reFiller.MatchString(l) {
 		return true
-	}
-	for _, p := range []string{"$", "<", "{", "%", "process.env", "import.meta", "os.environ", "os.getenv", "env.", "c.env", "your", "xxx", "...", "changeme", "example", "placeholder"} {
-		if strings.HasPrefix(l, p) {
-			return true
-		}
 	}
 	switch l {
-	case "string", "number", "boolean", "null", "undefined", "none", "true", "false", "required", "optional":
+	case "string", "number", "boolean", "null", "nil", "undefined", "none", "true", "false", "required", "optional", "unknown", "secret", "password", "token":
 		return true
 	}
 	return false
@@ -282,7 +438,7 @@ func hasDigit(s string) bool { return strings.ContainsAny(s, "0123456789") }
 // case, several digits and high entropy. Hashes in hex, UUIDs, paths and long
 // identifiers fail one of those.
 func looksRandom(s string) bool {
-	if strings.Count(s, "/") > 2 {
+	if isPath(s) {
 		return false
 	}
 	var up, low, dig int
@@ -310,6 +466,26 @@ func looksRandom(s string) bool {
 	return h > 4.1
 }
 
+// Words joined by punctuation, each in one case, a case per hump, or digits.
+var rePathPart = regexp.MustCompile(`^(?:[a-z0-9_.+-]*|[A-Z0-9_.+-]*|[-_.+]*(?:(?:[a-z0-9]+|[A-Z0-9]+|[A-Za-z]?[a-z]+(?:[A-Z][a-z]+)*[0-9]{0,3})(?:[-_.+]+|$))+)$`)
+
+// isPath reports whether a run with slashes is made mostly of name-like parts.
+// Base64 has slashes too, but its parts are noise.
+func isPath(s string) bool {
+	parts := strings.Split(s, "/")
+	if len(parts) < 2 {
+		return false
+	}
+	named, total := 0, 0
+	for _, p := range parts {
+		total += len(p)
+		if rePathPart.MatchString(p) {
+			named += len(p)
+		}
+	}
+	return named*2 > total
+}
+
 func isPersonalEmail(s string) bool {
 	l := strings.ToLower(s)
 	user, host, _ := strings.Cut(l, "@")
@@ -319,20 +495,34 @@ func isPersonalEmail(s string) bool {
 	return !strings.HasPrefix(host, "example.") && !strings.HasSuffix(host, ".example") && !strings.HasSuffix(host, ".test")
 }
 
-var sensitiveNames = regexp.MustCompile(`(?i)^(?:\.env(?:\..+)?|.+\.env|\.dev\.vars(?:\..+)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.git-credentials|\.htpasswd|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|pfx|jks|keystore|tfvars|tfstate|kdbx)|(?:credentials|secrets?|service[-_]?account.*)(?:\.(?:json|ya?ml|toml|ini|txt))?)$`)
-var templateNames = regexp.MustCompile(`(?i)\.(?:example|sample|template|dist)$`)
+var (
+	sensitiveNames = regexp.MustCompile(`(?i)^(?:\.env(?:rc|[-.].+)?|.+\.env|\.dev\.vars(?:\..+)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.my\.cnf|\.git-credentials|\.htpasswd|id_(?:rsa|dsa|ecdsa|ed25519)|.+\.(?:pem|key|p12|p8|pfx|jks|keystore|tfvars|tfstate|kdbx)|kubeconfig|auth\.json|(?:credentials|secrets?|service[-_]?account.*)(?:\.(?:json|ya?ml|toml|ini|txt))?)$`)
+	sensitiveDirs  = regexp.MustCompile(`(?i)(?:^|/)(?:\.ssh|\.aws|\.gnupg|\.kube|\.docker|\.azure|gcloud)/[^/]`)
+	templateNames  = regexp.MustCompile(`(?i)\.(?:example|sample|template|dist|pub)$`)
+)
 
 // isSensitivePath reports whether a file usually holds credentials, so its
 // content is left out whole instead of trusting the patterns above.
 func isSensitivePath(p string) bool {
-	base := filepath.Base(filepath.ToSlash(p))
-	return base != "" && sensitiveNames.MatchString(base) && !templateNames.MatchString(base)
+	p = filepath.ToSlash(p)
+	base := path.Base(p)
+	if p == "" || templateNames.MatchString(base) {
+		return false
+	}
+	return sensitiveNames.MatchString(base) || sensitiveDirs.MatchString(p)
 }
 
 var reShellWord = regexp.MustCompile("[^\\s\"'`|&;<>()=]+")
 
+// rePrintsSecrets matches commands whose output is a secret with no name next
+// to it, or the whole environment.
+var rePrintsSecrets = regexp.MustCompile(`(?m)(?:^|[;&|(]\s*)(?:(?:env|printenv|export -p|set)\s*(?:$|[|;&>)])|printenv\s|gh auth token|security find-(?:generic|internet)-password|op (?:read|item get)|vault (?:kv get|read)|pass show|aws (?:configure get|secretsmanager get-secret-value|ssm get-parameter)|gcloud (?:auth print-|secrets versions access)|kubectl (?:get|describe) secrets?|heroku config|doppler secrets|openssl (?:rand|genrsa|genpkey))`)
+
 // touchesSensitivePath looks for such a file among the words of a command.
 func touchesSensitivePath(cmd string) bool {
+	if rePrintsSecrets.MatchString(cmd) {
+		return true
+	}
 	for _, w := range reShellWord.FindAllString(cmd, -1) {
 		if (strings.ContainsAny(w, "./") || strings.HasPrefix(w, "id_")) && isSensitivePath(w) {
 			return true

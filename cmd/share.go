@@ -77,6 +77,19 @@ var sharePublishCmd = &cobra.Command{
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		silenceUsage(cmd)
+		if !shareYes {
+			_, doc, err := share.LoadDraft(args[0])
+			if err != nil {
+				return err
+			}
+			if !stdinIsTerminal() {
+				return fmt.Errorf("nothing published: this needs a yes. Read the preview, then add --yes")
+			}
+			if !confirmDefaultNo(fmt.Sprintf("Publish %q? Anyone with the link can read it.", doc.Title)) {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), "Nothing published.")
+				return nil
+			}
+		}
 		res, err := publishDraft(args[0], shareExpires)
 		if err != nil {
 			return err
@@ -145,9 +158,9 @@ func init() {
 	f.StringArrayVar(&shareIn.Redact, "redact", nil, "also mask this word or phrase (repeatable)")
 	f.BoolVar(&shareIn.Outputs, "outputs", false, "include what tools printed (shortened)")
 	f.BoolVar(&sharePreview, "preview", false, "build and preview only; publish later with 'share publish'")
-	f.BoolVarP(&shareYes, "yes", "y", false, "publish without asking")
 	f.StringVarP(&shareOut, "out", "o", "", "write a .md, .html or .json file instead of publishing")
 	for _, c := range []*cobra.Command{shareCmd, sharePublishCmd} {
+		c.Flags().BoolVarP(&shareYes, "yes", "y", false, "publish without asking")
 		c.Flags().StringVar(&shareExpires, "expires", defaultShareExpiry, `how long the link works: days (30d) or "never"`)
 	}
 	for _, c := range []*cobra.Command{shareCmd, sharePublishCmd, shareListCmd, shareRevokeCmd} {
@@ -240,7 +253,7 @@ func buildShare(in shareInput, now time.Time) (*share.Doc, error) {
 	if err != nil {
 		return nil, err
 	}
-	if dir == home || dir == filepath.Dir(dir) {
+	if holdsHome(dir, home) {
 		return nil, fmt.Errorf("%s holds every project you have. Run this in the project to share, or pass --dir", dir)
 	}
 	since, err := parseShareSince(in.Since, now)
@@ -257,12 +270,32 @@ func buildShare(in shareInput, now time.Time) (*share.Doc, error) {
 	doc, err := share.Build(share.Options{
 		Home: home, Dir: dir, Title: in.Title, Author: in.Name, RepoURL: repo, Note: in.Note,
 		Generator: "promptconduit " + Version, Since: since, Sessions: in.Sessions, Hide: in.Hide,
-		Words: in.Redact, Outputs: in.Outputs, Now: now,
+		Words: in.Redact, Outputs: in.Outputs, Now: now, Numbered: share.CheckNumbers(dir),
 	})
 	if err == share.ErrNoSessions {
 		return nil, fmt.Errorf("%w (%s). Claude Code deletes transcripts after 30 days by default; pass --dir if you worked from another directory", err, prettyDir(dir))
 	}
 	return doc, err
+}
+
+// holdsHome reports whether dir is the home directory or above it, by any
+// spelling.
+func holdsHome(dir, home string) bool {
+	for _, d := range []string{dir, realPath(dir)} {
+		for _, h := range []string{home, realPath(home)} {
+			if rel, err := filepath.Rel(d, h); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func realPath(p string) string {
+	if real, err := filepath.EvalSymlinks(p); err == nil {
+		return real
+	}
+	return p
 }
 
 func gitLine(dir string, args ...string) string {
@@ -339,6 +372,9 @@ func printShareSummary(w io.Writer, doc *share.Doc) {
 	if s.HiddenPrompts > 0 {
 		prompts += fmt.Sprintf(", %d hidden", s.HiddenPrompts)
 	}
+	if s.OutsidePrompts > 0 {
+		prompts += fmt.Sprintf(" (%d typed in another folder)", s.OutsidePrompts)
+	}
 	row("Includes", prompts)
 	row("Work", fmt.Sprintf("%s, %s changed", fmtPlural(float64(s.ToolCalls), "tool call"), fmtPlural(float64(s.FilesChanged), "file")))
 	if doc.Outputs {
@@ -377,10 +413,13 @@ func printShareSummary(w io.Writer, doc *share.Doc) {
 	_ = tw.Flush()
 }
 
+// openSharePreview is replaced in tests, which must not open a browser.
+var openSharePreview = openBrowserURL
+
 func openPreview(cmd *cobra.Command, d *share.Draft) {
 	_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "\nPreview: %s\n", d.HTMLPath)
 	if stdinIsTerminal() {
-		_ = openBrowserURL(d.HTMLPath)
+		_ = openSharePreview(d.HTMLPath)
 	}
 }
 

@@ -36,7 +36,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 
 - **`promptconduit share`** — turns a project's Claude Code and Cursor sessions into one page of prompts, replies and tool calls, for take-home exercises that ask for prompt history; built and redacted locally, previewed in the browser, published as an unlisted link only after a yes; `--title`, `--name`, `--note`, `--repo`, `--since`, `--session`, `--hide`, `--redact`, `--outputs`, `--expires`, `--preview`, `--json`.
 - **`promptconduit share --out <file>`** — writes the page as `.md`, `.html` or `.json`; no upload, no account.
-- **`promptconduit share publish <draft-id>`** — publishes a previewed draft byte for byte.
+- **`promptconduit share publish <draft-id>`** — publishes a previewed draft byte for byte, after a yes (`--yes` skips the question).
 - **`promptconduit share list`** / **`share revoke <link>`** — lists live links; takes one down and deletes its content.
 
 ## Cost
@@ -190,8 +190,8 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`skills_retire`** / **`skills_keep`** — archives or keeps an outdated skill.
 - **`skills_install`** — installs an approved skill to `.claude/skills/<name>/SKILL.md`.
 - **`skills_delete`** — soft-deletes a skill.
-- **`share_preview`** — builds a share page locally and returns a draft to look at.
-- **`share_publish`** — publishes a previewed draft and returns its link.
+- **`share_preview`** — builds a share page locally, opens it in the browser and returns the draft.
+- **`share_publish`** — publishes a previewed draft and returns its link; marked destructive so clients ask first.
 - **`share_list`** / **`share_revoke`** — lists or takes down share links.
 - **MCP prompts `spend_review`, `budget_check`, `session_cost`, `skills_review`** — slash-command prompts for a spend review, budget check, session cost and skills triage.
 

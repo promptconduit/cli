@@ -49,6 +49,9 @@ func shareFixture(t *testing.T, key string) (dir string, sent *[]string) {
 	t.Setenv("USERPROFILE", home)
 	eventlog.SetDirForTest(filepath.Join(home, ".promptconduit"))
 	t.Cleanup(func() { eventlog.SetDirForTest("") })
+	opened := openSharePreview
+	openSharePreview = func(string) error { return nil }
+	t.Cleanup(func() { openSharePreview = opened })
 	dir = filepath.Join(home, "app")
 	enc := regexp.MustCompile(`[^A-Za-z0-9]`).ReplaceAllString(dir, "-")
 	tr := filepath.Join(home, ".claude", "projects", enc)
@@ -174,8 +177,11 @@ func TestShareRevokeTakesALinkOrAnID(t *testing.T) {
 
 func TestShareRefusesTheHomeDirectory(t *testing.T) {
 	dir, _ := shareFixture(t, "")
-	if _, err := buildShare(shareInput{Dir: filepath.Dir(dir)}, time.Now()); err == nil {
-		t.Error("sharing the home directory would share every project")
+	home := filepath.Dir(dir)
+	for _, d := range []string{home, filepath.Dir(home), "/"} {
+		if _, err := buildShare(shareInput{Dir: d}, time.Now()); err == nil || !strings.Contains(err.Error(), "every project") {
+			t.Errorf("%s: err = %v; sharing it would share every project", d, err)
+		}
 	}
 }
 

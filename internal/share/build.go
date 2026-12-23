@@ -1,9 +1,13 @@
 package share
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -41,6 +45,9 @@ type Options struct {
 	Words     []string // extra words to mask
 	Outputs   bool
 	Now       time.Time
+	// Numbered, when set, gets a stable key for every prompt, in the order
+	// they are numbered, and may refuse the numbers in Hide.
+	Numbered func(keys []string, hide []int) error
 }
 
 // Build reads the project's transcripts and returns the document to share.
@@ -59,6 +66,12 @@ func Build(o Options) (*Doc, error) {
 		return nil, err
 	}
 
+	if len(o.Sessions) == 0 {
+		if err := oneProject(roots, picked); err != nil {
+			return nil, err
+		}
+	}
+
 	d := &Doc{
 		Schema:    Schema,
 		Title:     o.Title,
@@ -73,10 +86,16 @@ func Build(o Options) (*Doc, error) {
 	if d.Title == "" {
 		d.Title = filepath.Base(roots[0])
 	}
-	number(d)
+	keys := number(d)
+	if o.Numbered != nil {
+		if err := o.Numbered(keys, o.Hide); err != nil {
+			return nil, err
+		}
+	}
 	if err := hide(d, o.Hide); err != nil {
 		return nil, err
 	}
+	hideOutside(d, roots)
 	withhold(d, roots, o.Outputs)
 	NewRedactor(o.Home, roots, o.Words).Apply(d)
 	trim(d)
@@ -156,7 +175,10 @@ func pick(all []Session, ids []string, since time.Time) ([]Session, error) {
 	return out, nil
 }
 
-func number(d *Doc) {
+// number numbers the prompts and returns a key for each that stays the same
+// when other prompts come or go.
+func number(d *Doc) []string {
+	var keys []string
 	n := 0
 	for i := range d.Sessions {
 		for j := range d.Sessions[i].Turns {
@@ -164,8 +186,65 @@ func number(d *Doc) {
 			if t.Prompt != "" || t.Images > 0 {
 				n++
 				t.N = n
+				sum := sha256.Sum256([]byte(d.Sessions[i].id + "\x00" + t.At + "\x00" + t.Prompt))
+				keys = append(keys, hex.EncodeToString(sum[:8]))
 			}
 		}
+	}
+	return keys
+}
+
+// hideOutside hides prompts typed after the session moved to a directory
+// outside the project, with everything done in answer to them.
+func hideOutside(d *Doc, roots []string) {
+	for i := range d.Sessions {
+		for j := range d.Sessions[i].Turns {
+			t := &d.Sessions[i].Turns[j]
+			if t.cwd != "" && !underAny(roots, t.cwd) {
+				*t = Turn{N: t.N, Hidden: true, outside: true}
+			}
+		}
+	}
+}
+
+// oneProject refuses a folder that only holds projects: sharing ~/code would
+// publish the sessions of all of them.
+func oneProject(roots []string, sessions []Session) error {
+	if repoOf(roots[0], "") != "" {
+		return nil
+	}
+	repos := map[string]bool{}
+	for _, s := range sessions {
+		for _, cwd := range s.cwds {
+			if underAny(roots, cwd) {
+				if r := repoOf(cwd, roots[0]); r != "" {
+					repos[r] = true
+				}
+			}
+		}
+	}
+	if len(repos) < 2 {
+		return nil
+	}
+	names := make([]string, 0, len(repos))
+	for r := range repos {
+		names = append(names, filepath.Base(r))
+	}
+	sort.Strings(names)
+	return fmt.Errorf("%s holds %d projects with sessions (%s). Run this in one of them, or pick sessions with --session", filepath.Base(roots[0]), len(names), strings.Join(names, ", "))
+}
+
+// repoOf returns the repository dir is in, looking no higher than top.
+func repoOf(dir, top string) string {
+	for {
+		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
+			return dir
+		}
+		up := filepath.Dir(dir)
+		if up == dir || dir == top {
+			return ""
+		}
+		dir = up
 	}
 }
 
@@ -206,15 +285,22 @@ func withhold(d *Doc, roots []string, outputs bool) {
 			st.Withheld = "sensitive_file"
 			st.Output = ""
 			st.Diffs = nil
+			if st.Kind == "other" {
+				st.Body = "" // the input may hold the file
+			}
 			// A heredoc can carry the whole file; the first line says enough.
 			if strings.Contains(strings.TrimSpace(st.Body), "\n") {
 				st.Body = firstLine(st.Body)
 			}
 			return
 		}
-		if st.path != "" && filepath.IsAbs(st.path) && !underAny(roots, st.path) {
+		if st.Output != "" && st.Kind == "shell" && runsOutside(st, roots) {
+			st.Withheld = "outside_project"
+			st.Output = ""
+		}
+		if st.path != "" && (filepath.IsAbs(st.path) || st.path[0] == '~') && !underAny(roots, st.path) {
 			switch {
-			case st.Kind == "edit" || st.Kind == "write":
+			case st.Kind == "edit" || st.Kind == "write" || st.Kind == "other":
 				st.Withheld = "outside_project"
 				st.Output = ""
 				st.Diffs = nil
@@ -225,6 +311,55 @@ func withhold(d *Doc, roots []string, outputs bool) {
 			}
 		}
 	})
+}
+
+var (
+	// A path at the start of a word: absolute, or under the home directory.
+	reOutsideWord = regexp.MustCompile(`(?:^|[\s"'=(])((?:~|\$HOME|\$\{HOME\})?/[^\s"'` + "`" + `;|&()<>]*)`)
+	reSystemPath  = regexp.MustCompile(`^/(?:$|(?:usr|bin|sbin|dev|tmp|private/tmp|opt|proc|System|Library|Applications)(?:/|$))`)
+)
+
+// runsOutside reports whether a command worked outside the project, so what
+// it printed may belong to other work.
+func runsOutside(st *Step, roots []string) bool {
+	if st.cwd != "" && !underAny(roots, st.cwd) {
+		return true
+	}
+	for _, m := range reOutsideWord.FindAllStringSubmatch(st.Body, -1) {
+		if !reSystemPath.MatchString(m[1]) && !underAny(roots, m[1]) {
+			return true
+		}
+	}
+	// "../other" from the project's own directory.
+	for _, w := range reShellWord.FindAllString(st.Body, -1) {
+		if strings.HasPrefix(w, "..") && st.cwd != "" && !underAny(roots, filepath.Join(st.cwd, w)) {
+			return true
+		}
+	}
+	return false
+}
+
+// diffContext is how many unchanged lines the page shows around a change.
+const diffContext = 3
+
+// shrink drops the unchanged lines a reader wouldn't see, so that nothing is
+// in the document that isn't on the page.
+func (d *Diff) shrink() {
+	if d.Old == "" || d.New == "" {
+		return
+	}
+	a, b := strings.Split(d.Old, "\n"), strings.Split(d.New, "\n")
+	s := 0
+	for s < len(a) && s < len(b) && a[s] == b[s] {
+		s++
+	}
+	e := 0
+	for e < len(a)-s && e < len(b)-s && a[len(a)-1-e] == b[len(b)-1-e] {
+		e++
+	}
+	from, rest := max(0, s-diffContext), max(0, e-diffContext)
+	d.Old = strings.Join(a[from:len(a)-rest], "\n")
+	d.New = strings.Join(b[from:len(b)-rest], "\n")
 }
 
 func underAny(roots []string, p string) bool {
@@ -252,6 +387,7 @@ func trim(d *Doc) {
 		st.Body = cut(st.Body, maxBody)
 		st.Output = cut(st.Output, maxOutput)
 		for k := range st.Diffs {
+			st.Diffs[k].shrink()
 			st.Diffs[k].Old = cut(st.Diffs[k].Old, maxBody)
 			st.Diffs[k].New = cut(st.Diffs[k].New, maxBody)
 		}

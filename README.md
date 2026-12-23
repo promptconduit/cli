@@ -317,8 +317,9 @@ promptconduit share revoke <link>          # take it down and delete the page
 - Links are unlisted, not indexed, and expire after 90 days (`--expires 30d`,
   or `never`). Anyone who has the link can read the page.
 
-Your agent can do it too: ask it to share your prompts. It builds a draft with
-`share_preview`, and `share_publish` uploads that draft after you agree.
+Your agent can do it too: ask it to share your prompts. `share_preview`
+builds a draft and opens it in your browser, and `share_publish`, marked
+destructive so your client can ask first, uploads that draft.
 
 ### Team spend from your terminal (or your agent)
 

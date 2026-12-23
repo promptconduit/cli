@@ -413,7 +413,7 @@
     {
       "name": "share_preview",
       "title": "Preview a share page",
-      "description": "Build a page showing how a project was made (its Claude Code and Cursor prompts, replies and tool calls), for example for a take-home exercise that asks for prompt history. Runs on this machine and uploads nothing. Secrets, emails and account names are masked and tool output is left out unless outputs is true, but no filter catches everything. Give the user preview_path to open and tell them what was masked; prompts are numbered there for hide. Then share_publish takes the draft_id.",
+      "description": "Build a page showing how a project was made (its Claude Code and Cursor prompts, replies and tool calls), for example for a take-home exercise that asks for prompt history. Runs on this machine and uploads nothing. Secrets, emails and account names are masked and tool output is left out unless outputs is true, but no filter catches everything. The preview opens in the user's browser (preview_path). Tell them what was masked and ask them to read it; prompts are numbered there for hide. Then share_publish takes the draft_id.",
       "read_only": false,
       "destructive": false,
       "idempotent": false,
@@ -477,9 +477,9 @@
     {
       "name": "share_publish",
       "title": "Publish a share page",
-      "description": "Upload a draft from share_preview, exactly as previewed, and return a link anyone can open. Only after the user has looked at the preview and agreed to publish it. Needs a signed-in account (free).",
+      "description": "Upload a draft from share_preview, exactly as previewed, and return a link anyone can open. It can't be taken back from anyone who has read it: call this only after the user has read the preview and said to publish it. Needs a signed-in account (free).",
       "read_only": false,
-      "destructive": false,
+      "destructive": true,
       "idempotent": false,
       "open_world": true,
       "input_schema": {

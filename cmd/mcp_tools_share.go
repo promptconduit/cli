@@ -12,6 +12,9 @@ import (
 // shareMCPTools let an agent prepare a share page and, once its user has read
 // the preview, publish it. Preview and publish are separate tools so that
 // approval has something concrete to attach to: a draft that can't change.
+// Preview opens the page on the user's screen itself, so nothing is published
+// that they weren't shown, and publish is marked destructive so that clients
+// ask before running it.
 func shareMCPTools() []*mcp.Tool {
 	strList := func(desc string) map[string]interface{} {
 		return map[string]interface{}{"type": "array", "items": map[string]interface{}{"type": "string"}, "description": desc}
@@ -22,7 +25,7 @@ func shareMCPTools() []*mcp.Tool {
 			Title: "Preview a share page",
 			Description: "Build a page showing how a project was made (its Claude Code and Cursor prompts, replies and tool calls), for example for a take-home exercise that asks for prompt history. " +
 				"Runs on this machine and uploads nothing. Secrets, emails and account names are masked and tool output is left out unless outputs is true, but no filter catches everything. " +
-				"Give the user preview_path to open and tell them what was masked; prompts are numbered there for hide. Then share_publish takes the draft_id.",
+				"The preview opens in the user's browser (preview_path). Tell them what was masked and ask them to read it; prompts are numbered there for hide. Then share_publish takes the draft_id.",
 			InputSchema: objectSchema(schemaProps{
 				"dir":      strProp("Absolute path of the project (default: the server's working directory's repository)."),
 				"title":    strProp("Page title (default: the directory name)."),
@@ -49,6 +52,7 @@ func shareMCPTools() []*mcp.Tool {
 				if err != nil {
 					return nil, err
 				}
+				_ = openSharePreview(draft.HTMLPath)
 				return draftJSON(doc, draft), nil
 			},
 		},
@@ -56,12 +60,12 @@ func shareMCPTools() []*mcp.Tool {
 			Name:  "share_publish",
 			Title: "Publish a share page",
 			Description: "Upload a draft from share_preview, exactly as previewed, and return a link anyone can open. " +
-				"Only after the user has looked at the preview and agreed to publish it. Needs a signed-in account (free).",
+				"It can't be taken back from anyone who has read it: call this only after the user has read the preview and said to publish it. Needs a signed-in account (free).",
 			InputSchema: objectSchema(schemaProps{
 				"draft_id": strProp("The draft_id from share_preview."),
 				"expires":  strProp(`How long the link works: 1d to 365d, or "never" (default 90d).`),
 			}, "draft_id"),
-			Annotations: &mcp.Annotations{Title: "Publish a share page", OpenWorldHint: true},
+			Annotations: &mcp.Annotations{Title: "Publish a share page", DestructiveHint: true, OpenWorldHint: true},
 			Handler: func(_ context.Context, raw json.RawMessage) (interface{}, error) {
 				var a struct {
 					DraftID string `json:"draft_id"`
