@@ -1954,6 +1954,147 @@
       ]
     },
     {
+      "path": "promptconduit share",
+      "usage": "promptconduit share [flags]",
+      "short": "Share how you built a project: your prompts and tool calls, as one link",
+      "long": "Turn the Claude Code and Cursor sessions of a project into one page with your\nprompts, the replies and the tool calls. Made for take-home exercises that ask\nfor your prompt history, and for showing other engineers how you work.\n\nRun it in the project. It builds the page on your machine, opens a preview, and\npublishes only after you say yes. The preview is the page a reader gets.\n\nBefore the preview, secrets, email addresses and your account name are masked,\nfiles that usually hold credentials are left out, and so is tool output unless\nyou pass --outputs. No filter catches everything: read the preview.\n\nLinks are unlisted and expire after 90 days. Take one down at any time with\n'promptconduit share revoke'. With --out nothing is uploaded and no account is\nneeded.",
+      "example": "promptconduit share                                  # preview, then publish\npromptconduit share --name \"Ada Lovelace\" --title \"Chat app take-home\"\npromptconduit share --hide 4,9 --redact \"Acme Corp\"  # leave prompts out, mask words\npromptconduit share --out PROMPTS.md                 # a file for your repo, no upload\npromptconduit share --preview --json                 # build a draft for an agent to publish\npromptconduit share list\npromptconduit share revoke https://promptconduit.dev/s/...",
+      "flags": [
+        {
+          "name": "dir",
+          "type": "string",
+          "usage": "project directory (default: the current repository)"
+        },
+        {
+          "name": "expires",
+          "type": "string",
+          "default": "90d",
+          "usage": "how long the link works: days (30d) or \"never\""
+        },
+        {
+          "name": "hide",
+          "type": "intSlice",
+          "default": "[]",
+          "usage": "prompt numbers to leave out, as shown in the preview; the gap stays visible"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "print JSON"
+        },
+        {
+          "name": "name",
+          "type": "string",
+          "usage": "your name, shown on the page (default: none)"
+        },
+        {
+          "name": "note",
+          "type": "string",
+          "usage": "a short introduction for the reader"
+        },
+        {
+          "name": "out",
+          "shorthand": "o",
+          "type": "string",
+          "usage": "write a .md, .html or .json file instead of publishing"
+        },
+        {
+          "name": "outputs",
+          "type": "bool",
+          "usage": "include what tools printed (shortened)"
+        },
+        {
+          "name": "preview",
+          "type": "bool",
+          "usage": "build and preview only; publish later with 'share publish'"
+        },
+        {
+          "name": "redact",
+          "type": "stringArray",
+          "usage": "also mask this word or phrase (repeatable)"
+        },
+        {
+          "name": "repo",
+          "type": "string",
+          "usage": "link to the code (default: the origin remote; \"none\" leaves it out)"
+        },
+        {
+          "name": "session",
+          "type": "stringSlice",
+          "usage": "only this session id, or its first characters (repeatable)"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "only sessions active since a date (2026-12-20) or age (48h, 7d)"
+        },
+        {
+          "name": "title",
+          "type": "string",
+          "usage": "page title (default: the directory name)"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "type": "bool",
+          "usage": "publish without asking"
+        }
+      ],
+      "subcommands": [
+        "list",
+        "publish",
+        "revoke"
+      ]
+    },
+    {
+      "path": "promptconduit share list",
+      "usage": "promptconduit share list [flags]",
+      "short": "List your live links",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "print JSON"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit share publish",
+      "usage": "promptconduit share publish <draft-id> [flags]",
+      "short": "Publish a draft made with --preview, exactly as previewed",
+      "flags": [
+        {
+          "name": "expires",
+          "type": "string",
+          "default": "90d",
+          "usage": "how long the link works: days (30d) or \"never\""
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "print JSON"
+        },
+        {
+          "name": "yes",
+          "shorthand": "y",
+          "type": "bool",
+          "usage": "publish without asking"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit share revoke",
+      "usage": "promptconduit share revoke <link|id> [flags]",
+      "short": "Take a link down and delete what it showed",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "print JSON"
+        }
+      ]
+    },
+    {
       "path": "promptconduit skills",
       "usage": "promptconduit skills",
       "short": "Manage AI-generated skills and slash commands",

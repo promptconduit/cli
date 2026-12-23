@@ -103,12 +103,13 @@ func TestMCPToolDefinitions(t *testing.T) {
 		"skills_generate": true, "skills_approve": true, "skills_reject": true, "skills_install": true, "skills_delete": true,
 		"skills_retire": true, "skills_keep": true, "memory_write": true, "memory_approve": true, "memory_reject": true,
 		"team_disconnect_billing_source": true,
-		"team_memory_propose":            true, "team_memory_approve": true, "team_memory_reject": true, "team_memory_delete": true}
+		"share_preview":                  true, "share_publish": true, "share_revoke": true,
+		"team_memory_propose": true, "team_memory_approve": true, "team_memory_reject": true, "team_memory_delete": true}
 	destructive := map[string]bool{"team_remove_budget": true, "skills_retire": true, "team_set_member_role": true,
 		"team_remove_member": true, "team_disconnect_slack": true, "skills_delete": true, "team_disconnect_billing_source": true,
-		"team_memory_approve": true, "team_memory_reject": true, "team_memory_delete": true}
+		"team_memory_approve": true, "team_memory_reject": true, "team_memory_delete": true, "share_publish": true, "share_revoke": true}
 	tools := buildMCPServer().Tools()
-	if len(tools) != 50 {
+	if len(tools) != 54 {
 		t.Errorf("tool count = %d", len(tools))
 	}
 	for _, tool := range tools {
