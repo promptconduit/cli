@@ -23,7 +23,7 @@ import (
 // an MCP entry. Pi has no shell hooks, so no events are captured: the
 // extension adds the memory block to each session, and cost is read from Pi's
 // own session files (internal/cost/pi.go) when a report runs. Those files are
-// only read while the extension is installed.
+// only read while the extension or our Pi package is installed.
 
 //go:embed pi_extension.ts
 var piExtensionSource string
@@ -44,6 +44,41 @@ func piInstalled(home string) bool {
 	data, err := os.ReadFile(piExtensionPath(home))
 	return err == nil && bytes.HasPrefix(data, []byte(piExtensionMarker))
 }
+
+// piPackageInstalled reports whether the user added our Pi package with
+// `pi install` (npm or git; package.json at the root of this repo). Pi lists
+// packages in its user settings, as a string or as {"source": ...}.
+func piPackageInstalled(home string) bool {
+	data, err := os.ReadFile(filepath.Join(cost.PiAgentDir(home), "settings.json"))
+	if err != nil {
+		return false
+	}
+	var settings struct {
+		Packages []json.RawMessage `json:"packages"`
+	}
+	if json.Unmarshal(data, &settings) != nil {
+		return false
+	}
+	for _, raw := range settings.Packages {
+		var source string
+		if json.Unmarshal(raw, &source) != nil {
+			var entry struct {
+				Source string `json:"source"`
+			}
+			_ = json.Unmarshal(raw, &entry)
+			source = entry.Source
+		}
+		if piPackageRe.MatchString(source) {
+			return true
+		}
+	}
+	return false
+}
+
+var piPackageRe = regexp.MustCompile(`^npm:pi-promptconduit(@.*)?$|github\.com[/:]promptconduit/cli(\.git)?(@.*)?$`)
+
+// piActive reports whether PromptConduit runs in Pi, however it got there.
+func piActive(home string) bool { return piInstalled(home) || piPackageInstalled(home) }
 
 func piExtensionContent(exe string) ([]byte, error) {
 	bin, err := json.Marshal(exe)
@@ -101,6 +136,9 @@ func uninstallPi() error {
 	if err != nil {
 		return fmt.Errorf("failed to get home directory: %w", err)
 	}
+	if piPackageInstalled(home) {
+		fmt.Println("The PromptConduit Pi package is managed by Pi: see `pi list`, then `pi remove <source>`.")
+	}
 	if !piInstalled(home) {
 		fmt.Println("No PromptConduit extension found for Pi - nothing to uninstall")
 		return nil
@@ -131,9 +169,12 @@ func reconcilePiExtension() {
 
 func inspectPi(home string) toolInstallStatus {
 	s := newToolStatus(cost.ToolPi, "Pi")
-	s.Installed = piInstalled(home)
-	if !s.Installed {
+	s.Installed = piActive(home)
+	switch {
+	case !s.Installed:
 		s.Detail = "no extension"
+	case !piInstalled(home):
+		s.Detail = "Pi package"
 	}
 	return s
 }
@@ -159,7 +200,7 @@ func piExtensionBinary(home string) string {
 // PromptConduit isn't installed for Pi.
 func piSource() (dirs []string, table *cost.PriceTable, ok bool, err error) {
 	home, err := os.UserHomeDir()
-	if err != nil || !piInstalled(home) {
+	if err != nil || !piActive(home) {
 		return nil, nil, false, nil
 	}
 	table, err = cost.LoadPriceTable()

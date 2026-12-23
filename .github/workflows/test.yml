@@ -22,6 +22,15 @@ jobs:
       - name: Test
         run: make test
 
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test the Pi package
+        run: make pi-test
+
       # promptconduit.dev/docs renders docs/reference/*.json. A command, flag,
       # MCP tool, env var or config key that changed without `make docs`
       # fails here, so the docs can't fall behind a release.

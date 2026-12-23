@@ -59,6 +59,15 @@ promptconduit install codex --experimental
 #### Pi (experimental)
 
 ```bash
+pi install git:github.com/promptconduit/cli
+```
+
+That adds our [Pi package](docs/pi-package.md): shared memory, the MCP server
+and a skill. It needs the `promptconduit` command, and says so if it's missing.
+Or let the CLI set up memory and the MCP server itself. With both, memory is
+still added once:
+
+```bash
 promptconduit install pi --experimental
 ```
 
@@ -73,12 +82,15 @@ with, so it works differently, and nothing from Pi is uploaded:
   the cost Pi recorded. That makes totals differ from Pi's when Pi shows $0 for
   a subscription, or uses other rates. `cost prompts` and `cost subagents` don't
   cover Pi, and neither does a folder given only with `pi --session-dir`.
-- **Memory.** A small extension (`~/.pi/agent/extensions/promptconduit.ts`)
-  adds the project's saved memory once per session. If `promptconduit` is
-  missing or slow, Pi carries on without it.
-- **MCP.** The PromptConduit server is added to `~/.pi/agent/mcp.json`.
+- **Memory.** A small extension (from the package, or written to
+  `~/.pi/agent/extensions/promptconduit.ts`) adds the project's saved memory
+  once per session. If `promptconduit` is missing or slow, Pi carries on
+  without it.
+- **MCP.** The package registers the PromptConduit server while Pi runs;
+  `install pi` adds it to `~/.pi/agent/mcp.json`.
 
-`promptconduit uninstall pi` removes those two entries and nothing else.
+`promptconduit uninstall pi` removes what `install pi` wrote and nothing else.
+Remove the package with `pi remove git:github.com/promptconduit/cli`.
 
 **Local skill generation** (no account required):
 

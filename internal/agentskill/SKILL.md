@@ -31,6 +31,8 @@ Amounts are USD. Periods are 7d, 30d or 90d.
 
 ## If something looks wrong
 
+If the `promptconduit` command isn't installed, tell the user how to add it: `curl -fsSL https://promptconduit.dev/install | bash`. Don't run the installer unless they ask.
+
 Run `promptconduit status` (or call `setup_status`). It reports the hooks, the MCP server and any warnings, each with its fix.
 
 Docs: https://promptconduit.dev/docs/agents

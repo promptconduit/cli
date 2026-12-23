@@ -176,7 +176,7 @@ func installedHookTools() []string {
 	if fileReferencesPromptConduit(filepath.Join(home, ".grok", "hooks", GrokHookFile)) {
 		tools = append(tools, "grok")
 	}
-	if piInstalled(home) {
+	if piActive(home) {
 		tools = append(tools, "pi")
 	}
 	sort.Strings(tools)

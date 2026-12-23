@@ -1,0 +1,38 @@
+{
+  "name": "pi-promptconduit",
+  "version": "0.1.0",
+  "description": "One memory shared across Pi, Claude Code and Cursor: each Pi session starts with the decisions, facts and lessons you saved in any of them. Local, open source, with cost tracking.",
+  "keywords": [
+    "pi-package",
+    "pi",
+    "memory",
+    "shared-memory",
+    "claude-code",
+    "cursor",
+    "mcp",
+    "cost"
+  ],
+  "homepage": "https://promptconduit.dev/docs/pi",
+  "bugs": "https://github.com/promptconduit/cli/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/promptconduit/cli.git"
+  },
+  "license": "MIT",
+  "author": "PromptConduit",
+  "files": [
+    "cmd/pi_extension.ts",
+    "internal/agentskill/SKILL.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "pi": {
+    "extensions": [
+      "./cmd/pi_extension.ts"
+    ],
+    "skills": [
+      "./internal/agentskill/SKILL.md"
+    ]
+  }
+}

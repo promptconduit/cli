@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local equivalent of PR CI (.github/workflows/test.yml: make test, make build)
+# Local equivalent of PR CI (.github/workflows/test.yml: make test, pi-test, build)
 # plus the linter: make lint test build.
 # Flags: --fast  skip lint.
 # Never releases or publishes.
@@ -22,6 +22,9 @@ if [ "$FAST" = 0 ]; then
 fi
 echo "==> test"
 make test
+echo "==> pi package"
+command -v node >/dev/null || { echo "node 24+ is required (Pi package tests)" >&2; exit 1; }
+make pi-test
 echo "==> build"
 make build
 echo "==> verify OK"

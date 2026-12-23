@@ -538,9 +538,11 @@ func toolSetupStatus(_ context.Context, raw json.RawMessage) (interface{}, error
 	cfg := client.LoadConfig()
 	home, _ := os.UserHomeDir()
 
+	state := loadMCPState()
 	tools := map[string]interface{}{}
 	for _, t := range mcpTargets {
-		tools[t.Tool] = map[string]bool{"hooks": t.hooksInstalled(home), "mcp": t.registered(home)}
+		hooks := t.hooksInstalled(home) || t.Tool == cost.ToolPi && piPackageInstalled(home)
+		tools[t.Tool] = map[string]bool{"hooks": hooks, "mcp": t.available(home, state)}
 	}
 	mode := "local-only (events stay on this machine)"
 	if cfg.ShouldSend() {
