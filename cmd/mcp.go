@@ -244,5 +244,6 @@ const mcpInstructions = `PromptConduit measures what AI coding costs: per sessio
 - memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).
 - team_* tools cover the paid team product. If one fails with "not signed in", tell the user to run ` + "`promptconduit login`" + `. If they aren't on a team, team_create starts one (free for up to 3 people).
 - If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.
+- share_preview and share_publish turn a project's sessions into a page others can read, for example a take-home exercise that asks for prompt history. Always let the user look at the preview before you publish it.
 - All amounts are USD. Periods are 7d, 30d or 90d.
 - Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.`

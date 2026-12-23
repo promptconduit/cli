@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "server": "promptconduit mcp",
-  "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
+  "instructions": "PromptConduit measures what AI coding costs: per session, per day, and for a whole team by member, repo, client, model and pull request. Use these tools whenever the user asks about AI or token cost, spend, budgets, or which sessions or repos are expensive.\n\n- Local tools need no account and read only this machine: session_cost (the current session), cost_history (daily totals), recent_sessions (resumable sessions), setup_status (what is installed and signed in, plus warnings such as Claude Code sessions saving no transcript, whose cost is then missing).\n- memory_search and memory_write are a local memory of decisions, facts and lessons. Search it before asking the user something they may already have decided; write to it when the user settles a question that later sessions will meet again (pass supersedes when it replaces an older entry).\n- team_* tools cover the paid team product. If one fails with \"not signed in\", tell the user to run `promptconduit login`. If they aren't on a team, team_create starts one (free for up to 3 people).\n- If the user belongs to several teams, pass org (id, slug or name); the error lists the choices.\n- share_preview and share_publish turn a project's sessions into a page others can read, for example a take-home exercise that asks for prompt history. Always let the user look at the preview before you publish it.\n- All amounts are USD. Periods are 7d, 30d or 90d.\n- Tools that change things (team_set_budget, team_remove_budget, team_tag_repo, team_invite, team_create, team_join) act on shared team settings: confirm with the user first unless they asked for that exact change.",
   "tools": [
     {
       "name": "cost_blocks",
@@ -393,6 +393,132 @@
       "input_schema": {
         "additionalProperties": false,
         "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "share_list",
+      "title": "List share links",
+      "description": "List the user's live share links with title, prompt count, creation and expiry dates.",
+      "read_only": true,
+      "destructive": false,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      }
+    },
+    {
+      "name": "share_preview",
+      "title": "Preview a share page",
+      "description": "Build a page showing how a project was made (its Claude Code and Cursor prompts, replies and tool calls), for example for a take-home exercise that asks for prompt history. Runs on this machine and uploads nothing. Secrets, emails and account names are masked and tool output is left out unless outputs is true, but no filter catches everything. Give the user preview_path to open and tell them what was masked; prompts are numbered there for hide. Then share_publish takes the draft_id.",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "dir": {
+            "description": "Absolute path of the project (default: the server's working directory's repository).",
+            "type": "string"
+          },
+          "hide": {
+            "description": "Prompt numbers to leave out. The gap stays visible to the reader.",
+            "items": {
+              "type": "integer"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "Author's name to show. Only if the user wants it shown.",
+            "type": "string"
+          },
+          "note": {
+            "description": "A short introduction for the reader, in the user's words.",
+            "type": "string"
+          },
+          "outputs": {
+            "description": "Include what tools printed, shortened (default false).",
+            "type": "boolean"
+          },
+          "redact": {
+            "description": "Extra words or phrases to mask, such as a client's name.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "repo": {
+            "description": "Link to the code (default: the origin remote; \"none\" leaves it out).",
+            "type": "string"
+          },
+          "sessions": {
+            "description": "Only these session ids (or their first characters).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "since": {
+            "description": "Only sessions active since a date (2026-12-20) or age (48h, 7d).",
+            "type": "string"
+          },
+          "title": {
+            "description": "Page title (default: the directory name).",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "share_publish",
+      "title": "Publish a share page",
+      "description": "Upload a draft from share_preview, exactly as previewed, and return a link anyone can open. Only after the user has looked at the preview and agreed to publish it. Needs a signed-in account (free).",
+      "read_only": false,
+      "destructive": false,
+      "idempotent": false,
+      "open_world": true,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "draft_id": {
+            "description": "The draft_id from share_preview.",
+            "type": "string"
+          },
+          "expires": {
+            "description": "How long the link works: 1d to 365d, or \"never\" (default 90d).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "share_revoke",
+      "title": "Take down a share link",
+      "description": "Take a share link down and delete what it showed. It can't be undone, and the link stops working for everyone who has it: confirm with the user first.",
+      "read_only": false,
+      "destructive": true,
+      "idempotent": true,
+      "open_world": false,
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "The link or its id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
         "type": "object"
       }
     },

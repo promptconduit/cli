@@ -252,6 +252,9 @@ promptconduit watch --lines 20   # backfill the last 20 entries before going liv
 # Team AI spend, savings, budgets and client tags (add --json for agents)
 promptconduit team [subcommand]
 
+# Share a project's prompts and tool calls as one link (you preview it first)
+promptconduit share
+
 # Local memory of decisions, facts and lessons (cloud sync is opt-in)
 promptconduit memory write|search|list|show|supersede|delete|sync
 ```
@@ -285,6 +288,37 @@ and the process list:
 promptconduit config set --api-key-stdin < key.txt
 promptconduit init --api-key-stdin --yes < key.txt
 ```
+
+### Share how you built something
+
+Some take-home exercises ask for your prompt history. `promptconduit share`
+turns the project's Claude Code and Cursor sessions into one page: your
+prompts, the replies and the tool calls.
+
+```bash
+cd my-take-home
+promptconduit share                        # preview in your browser, then publish
+promptconduit share --hide 4,9             # leave prompts out (the gap stays visible)
+promptconduit share --redact "Acme Corp"   # mask a word everywhere
+promptconduit share --out PROMPTS.md       # or a .html file: no upload, no account
+promptconduit share list
+promptconduit share revoke <link>          # take it down and delete the page
+```
+
+- It reads the transcripts the tools already keep, so it works for sessions
+  from before you installed PromptConduit. Claude Code deletes transcripts
+  after 30 days by default.
+- The page is built on your machine. Access tokens, passwords, private keys,
+  email addresses and your account name are masked; files that usually hold
+  credentials and edits outside the project are left out. Tool output is left
+  out unless you pass `--outputs`.
+- No filter catches everything. The preview is the exact page a reader gets:
+  read it before you say yes.
+- Links are unlisted, not indexed, and expire after 90 days (`--expires 30d`,
+  or `never`). Anyone who has the link can read the page.
+
+Your agent can do it too: ask it to share your prompts. It builds a draft with
+`share_preview`, and `share_publish` uploads that draft after you agree.
 
 ### Team spend from your terminal (or your agent)
 
@@ -366,6 +400,8 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 | `setup_status` | no | What's installed, signed in, local or syncing |
 | `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |
 | `memory_proposals`, `memory_approve`, `memory_reject` | no | Review entries drafted from your sessions ([proposals](#proposals-memories-drafted-from-your-sessions)) |
+| `share_preview` | no | Build a [share page](#share-how-you-built-something) on this machine to look at |
+| `share_publish`, `share_list`, `share_revoke` | yes | Publish a previewed draft, list links, take one down |
 | `team_spend`, `team_savings`, `team_budgets`, `team_export_csv`, `team_list` | yes | Team spend by member, repo, client, model, PR and day, savings levers, budgets, CSV |
 | `team_set_budget`, `team_remove_budget`, `team_tag_repo`, `team_invite`, `team_create`, `team_join` | yes | Change team settings (marked as writes, so your agent asks first) |
 
@@ -1007,6 +1043,10 @@ make snapshot
   `PROMPTCONDUIT_AUTO_UPDATE=0`.
 - **Anonymous usage ping**: see [below](#anonymous-usage-ping).
 - **MCP usage events**: off unless you turn them on; see [below](#mcp-usage-events-opt-in).
+- **Shared pages**: `promptconduit share` uploads one page, only after you
+  have previewed it and said yes; `share revoke` deletes it. Drafts stay in
+  `~/.promptconduit/shares/` (mode `0600`) for a week. See
+  [Share how you built something](#share-how-you-built-something).
 - **Install campaign**: if you copied the install command from a
   promptconduit.dev visit that came from a campaign link, the command carries
   `PC_CAMPAIGN=<source>/<campaign>` and the installer saves it to
