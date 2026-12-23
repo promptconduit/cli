@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -94,6 +95,9 @@ type planConfig struct {
 	// WorkDays is the days `cost pace` spreads the weekly budget over
 	// ("mon,tue,wed,thu,fri"); empty means all seven.
 	WorkDays string `json:"work_days,omitempty"`
+	// Boost is a temporary limit boost ('cost plan boost'), applied when
+	// forecasting. BlockUSD and WeekUSD are always the baseline.
+	Boost *planBoost `json:"boost,omitempty"`
 	// CalibratePrev is the plan as it was before the last --calibrate, for
 	// --calibrate-undo.
 	CalibratePrev *planBackup `json:"calibrate_prev,omitempty"`
@@ -363,6 +367,8 @@ type usageWindow struct {
 	RunsOutAt   *time.Time `json:"runs_out_at,omitempty"`
 	// LimitReached is true once usage is at or over the estimated limit.
 	LimitReached bool `json:"limit_reached,omitempty"`
+	// BoostMultiplier is set when LimitUSD includes a limit boost.
+	BoostMultiplier float64 `json:"boost_multiplier,omitempty"`
 	// Sessions and NonPrompt are filled by --explain / --by session for the
 	// current and previous block only.
 	Sessions  []blockSession  `json:"sessions,omitempty"`
@@ -380,6 +386,10 @@ type blocksReport struct {
 	Blocks      []usageWindow `json:"blocks"`
 	Currency    string        `json:"currency"`
 	Note        string        `json:"note"`
+	// Boost is set when any window above was measured against a boosted
+	// limit; Limits stays the baseline.
+	Boost     *planBoost `json:"boost,omitempty"`
+	BoostHint string     `json:"boost_hint,omitempty"`
 }
 
 const blocksNote = "Limits are estimates in API-equivalent USD: vendors don't publish exact caps. Set your own with `promptconduit cost plan`."
@@ -435,6 +445,16 @@ func (w *usageWindow) forecast(now time.Time, limit float64) {
 	}
 }
 
+// forecastBoosted is forecast against the baseline limit times whatever boost
+// covers the window.
+func (w *usageWindow) forecastBoosted(now time.Time, limit float64, boost *planBoost) {
+	f := boost.windowFactor(w.Start, w.End, now)
+	if f != 1 && limit > 0 {
+		w.BoostMultiplier = f
+	}
+	w.forecast(now, limit*f)
+}
+
 func round4(v float64) float64 { return math.Round(v*1e4) / 1e4 }
 
 // blocksForecast computes the report for one tool ("all" for every tool).
@@ -468,12 +488,12 @@ func blocksForecast(ms []usageMinute, now time.Time, tool string, cfg planConfig
 			rep.Week.Requests += x.Requests
 		}
 	}
-	rep.Week.forecast(now, lim.WeekUSD)
+	rep.Week.forecastBoosted(now, lim.WeekUSD, cfg.Boost)
 
 	blocks := buildBlocks(mine, now.Location())
 	rep.Blocks = []usageWindow{}
 	for i := range blocks {
-		blocks[i].forecast(now, lim.BlockUSD)
+		blocks[i].forecastBoosted(now, lim.BlockUSD, cfg.Boost)
 		if blocks[i].End.After(ws) {
 			rep.Blocks = append(rep.Blocks, blocks[i])
 		}
@@ -481,6 +501,12 @@ func blocksForecast(ms []usageMinute, now time.Time, tool string, cfg planConfig
 	if n := len(blocks); n > 0 && blocks[n-1].Active {
 		cur := blocks[n-1]
 		rep.Current = &cur
+	}
+	if rep.Week.BoostMultiplier > 0 || slices.ContainsFunc(rep.Blocks, func(w usageWindow) bool { return w.BoostMultiplier > 0 }) {
+		rep.Boost = cfg.Boost
+	}
+	if lim.BlockUSD > 0 || lim.WeekUSD > 0 {
+		rep.BoostHint = boostHint(cfg.Boost, now, tool)
 	}
 	return rep, nil
 }
@@ -564,7 +590,9 @@ in API-equivalent USD. --block-usd and --week-usd override either; "custom"
 uses only your numbers. --week-reset sets when your weekly window restarts
 (local time, default "mon 00:00"). --work-days sets the days 'cost pace'
 spreads the weekly budget over (default all seven; list all seven to go back).
---clear removes the saved plan.
+--clear removes the saved plan (and any boost).
+
+For a temporary limit promotion, see 'cost plan boost'.
 
 --calibrate <percent> derives the limit from your vendor's own meter: pass the
 percent its UI shows right now and the limit becomes the API-equivalent USD
@@ -694,6 +722,12 @@ func renderBlocksHuman(out io.Writer, r blocksReport, now time.Time) {
 	} else {
 		_, _ = fmt.Fprintln(out, "Limits are estimates in API-equivalent USD; vendors don't publish exact caps. Tune them with promptconduit cost plan.")
 	}
+	if r.Boost != nil {
+		_, _ = fmt.Fprintf(out, "Boosted: %s. Percentages in that period are of the boosted limit.\n", r.Boost.label())
+	}
+	if r.BoostHint != "" {
+		_, _ = fmt.Fprintln(out, r.BoostHint)
+	}
 }
 
 func ofLimit(w usageWindow) string {
@@ -814,6 +848,9 @@ func runCostPlan(cmd *cobra.Command, args []string) error {
 	if costJSON {
 		return printMemoryJSON(out, map[string]interface{}{"plan": c, "limits": lim, "limits_are_estimates": true, "path": path})
 	}
+	if c.Boost != nil {
+		defer func() { _, _ = fmt.Fprintf(out, "Boost: %s\n", c.Boost.label()) }()
+	}
 	if c.Plan == "" {
 		_, _ = fmt.Fprintf(out, "No plan saved. Pick one: promptconduit cost plan <%s>\n", presetNames())
 		return nil
@@ -850,6 +887,9 @@ func statuslineBlock(rep blocksReport, now time.Time) string {
 		return ""
 	}
 	s := fmt.Sprintf("block %.0f%%", *b.Percent)
+	if b.BoostMultiplier > 0 {
+		s += fmt.Sprintf(" (%gx boost)", b.BoostMultiplier)
+	}
 	switch {
 	case b.LimitReached:
 		s += " · limit ~reached, resets " + clock(b.End, now)
@@ -911,6 +951,7 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 	var record calibrationRecord
 	var undone string // history record to remove
 	var err error
+	var boosted float64 // boost divided out of a calibration
 	what := "5-hour"
 	if calibrateWeek {
 		what = "weekly"
@@ -941,13 +982,22 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 		if err != nil {
 			return err
 		}
+		// The vendor's percent is of the boosted limit: save the baseline.
+		shown := rep.Week
+		if !calibrateWeek {
+			shown = *rep.Current
+		}
+		if shown.BoostMultiplier > 0 {
+			boosted = shown.BoostMultiplier
+			limit = round4(limit / boosted)
+		}
 		after = applyCalibration(c, limit, calibrateWeek)
 		window := "block"
 		if calibrateWeek {
 			window = "week"
 		}
 		record = calibrationRecord{Time: time.Now().UTC().Format(time.RFC3339Nano), Window: window,
-			Tool: defaultBlocksTool, Percent: calibratePct, UsedUSD: round4(used), LimitUSD: limit}
+			Tool: defaultBlocksTool, Percent: calibratePct, UsedUSD: round4(used), LimitUSD: limit, BoostMultiplier: boosted}
 		after.CalibratePrev.RecordAt = record.Time
 	}
 	if err := writePlanConfig(path, after); err != nil {
@@ -979,5 +1029,8 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 	}
 	_, _ = fmt.Fprintf(out, "Calibrated the %s limit to ~%s (was %s) from %.0f%% shown. Undo with: promptconduit cost plan --calibrate-undo\n",
 		what, limitStr(pick(now)), limitStr(pick(before)), calibratePct)
+	if boosted > 0 {
+		_, _ = fmt.Fprintf(out, "That is the baseline limit: the %gx boost was divided out.\n", boosted)
+	}
 	return nil
 }

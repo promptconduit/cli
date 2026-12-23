@@ -145,7 +145,8 @@ func mcpTools() []*mcp.Tool {
 			Title: "Plan limit forecast",
 			Description: "Subscription plan usage on this machine: the current 5-hour block and the week, with API-equivalent USD used, burn rate per hour, " +
 				"percent of the plan's limit and when it runs out at the current rate. Limits are estimates (vendors don't publish caps) and come from the saved plan " +
-				"(`promptconduit cost plan`) unless plan or block_usd/week_usd are passed. No account needed.",
+				"(`promptconduit cost plan`) unless plan or block_usd/week_usd are passed. A temporary limit boost saved with `promptconduit cost plan boost` " +
+				"is applied to the limits and reported as boost; boost_hint says how to set one during an announced promotion. No account needed.",
 			InputSchema: objectSchema(schemaProps{
 				"plan":      strProp("Plan to forecast against (default: the saved plan).", "pro", "max5", "max20", "custom"),
 				"block_usd": numProp("5-hour limit in API-equivalent USD (overrides the plan)."),
