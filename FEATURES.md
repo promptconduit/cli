@@ -59,6 +59,10 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **Guessed-price flag** — a new model version with no rates of its own yet (say `claude-opus-5-99`) is priced at the closest known version's rates, and `cost`, `cost history` and the MCP cost tools now say so. `--json` adds `priced_as` per model, and `fallback_priced` / `fallback_models` per history day.
 - **`promptconduit insights spend`** — your synced spend across all machines: total, change vs previous period, cache savings, models (needs login).
 
+## Usage
+
+- **`promptconduit usage mcp`** — MCP server and skill usage from the local event log: calls, failures, distinct sessions and last-used date per MCP server (with per-tool detail) and per skill; `--since` (`14d`, `36h` or a date), `--json` (`since`, `mcp_servers[]` with `server`, `calls`, `failures`, `sessions`, `last_used`, `tools[]`; `skills[]` with `skill` and the same counts). Covers calls named `mcp__<server>__<tool>` and the `Skill` tool; no token or cost figures; never prints tool inputs or outputs. Local only; an empty log prints a friendly message.
+
 ## Insights
 
 - **`promptconduit insights`** — personal usage summary: sessions, activity trends, streaks; `--period`, `--repo`, `--format`/`--json` (needs login).

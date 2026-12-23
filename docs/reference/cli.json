@@ -2981,6 +2981,34 @@
       ]
     },
     {
+      "path": "promptconduit usage",
+      "usage": "promptconduit usage",
+      "short": "Which MCP servers and skills you use, from the local event log",
+      "example": "promptconduit usage mcp\npromptconduit usage mcp --since 7d --json",
+      "subcommands": [
+        "mcp"
+      ]
+    },
+    {
+      "path": "promptconduit usage mcp",
+      "usage": "promptconduit usage mcp [flags]",
+      "short": "Calls, failures and sessions per MCP server, tool and skill",
+      "long": "Count the MCP tool calls and skill invocations in the local event log: calls,\nfailures, distinct sessions and last-used date per MCP server (with each of its\ntools) and per skill. It counts usage and reliability, not tokens or cost.\n\nA call is counted once it has a result in the log. MCP calls are recognized by\ntheir mcp__<server>__<tool> name, and skills by the Skill tool; calls a capture\ntool records any other way are not listed. Tool inputs and outputs are never\nprinted. The log keeps the retention window (30 days by default, see\n'promptconduit prune'). Reads only the local event log: no network.",
+      "example": "promptconduit usage mcp\npromptconduit usage mcp --since 7d\npromptconduit usage mcp --since 2026-12-01 --json",
+      "flags": [
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "only calls since then: 14d, 36h or a date (2026-12-01)"
+        }
+      ]
+    },
+    {
       "path": "promptconduit version",
       "usage": "promptconduit version",
       "short": "Print the version number",
