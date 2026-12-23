@@ -10,5 +10,8 @@ import (
 // ranking unless a test serves a model itself.
 func TestMain(m *testing.M) {
 	embedModelSpec.BaseURL = "http://127.0.0.1:1"
+	// A developer's own Pi folders must not leak into tests.
+	_ = os.Unsetenv("PI_CODING_AGENT_DIR")
+	_ = os.Unsetenv("PI_CODING_AGENT_SESSION_DIR")
 	os.Exit(m.Run())
 }

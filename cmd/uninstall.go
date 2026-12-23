@@ -24,7 +24,8 @@ Experimental tools (no --experimental needed to remove them):
   - gemini-cli:  Gemini CLI (also accepts "gemini")
   - codex:       OpenAI Codex CLI
   - copilot:     GitHub Copilot CLI
-  - grok:        Grok Build (xAI) (also accepts "grok-build")`,
+  - grok:        Grok Build (xAI) (also accepts "grok-build")
+  - pi:          Pi (removes our extension and MCP entry only)`,
 	Args: cobra.ExactArgs(1),
 	RunE: runUninstall,
 }
@@ -58,6 +59,8 @@ func uninstallToolHooks(toolName string) error {
 		return uninstallCopilot()
 	case "grok", "grok-build":
 		return uninstallGrok()
+	case "pi":
+		return uninstallPi()
 	default:
 		return fmt.Errorf("uninstallation not implemented for: %s", toolName)
 	}

@@ -242,6 +242,7 @@ func inspectToolInstalls(home string) []toolInstallStatus {
 		inspectHooksMap("codex", "Codex", filepath.Join(home, ".codex", "hooks.json"), "no hooks file"),
 		inspectCopilot(home),
 		inspectGrok(home),
+		inspectPi(home),
 	}
 }
 

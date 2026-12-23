@@ -221,6 +221,9 @@ func runCostPace(cmd *cobra.Command, args []string) error {
 	if cfg.limits().WeekUSD > 0 {
 		var err error
 		ms, err = usageSince(eventlog.EventsJSONLPath(), filepath.Join(eventlog.Dir(), blocksCacheFile), now)
+		if err == nil {
+			ms, err = withPiUsage(ms, paceTool, now.Add(-blocksKeepDays*24*time.Hour), now)
+		}
 		if err != nil {
 			return fmt.Errorf("read event log: %w", err)
 		}

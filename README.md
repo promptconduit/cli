@@ -50,10 +50,35 @@ PromptConduit CLI captures prompts, tool executions, and session events from AI 
 | [OpenAI Codex CLI](https://github.com/openai/codex) | Prompts, Tools, Permissions, Sessions |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Prompts, Tools, Subagents, Errors, Sessions |
 | [Grok Build](https://docs.x.ai/build/features/hooks) | Prompts, Tools, Sessions, Subagents |
+| [Pi](https://github.com/earendil-works/pi) | None: local cost, shared memory and MCP only ([details](#pi-experimental)) |
 
 ```bash
 promptconduit install codex --experimental
 ```
+
+#### Pi (experimental)
+
+```bash
+promptconduit install pi --experimental
+```
+
+[Pi](https://github.com/earendil-works/pi) has no hooks to capture events
+with, so it works differently, and nothing from Pi is uploaded:
+
+- **Cost.** `promptconduit cost` and its `history`, `sessions`, `models`,
+  `blocks`, `pace` and `plan-fit` reports read Pi's own session files when they
+  run. Tokens match Pi's `/session`, abandoned branches included, and a session
+  made with `/fork` or `/clone` adds only its new usage. A model in our rate
+  table is priced from it, so it costs the same in every tool; any other keeps
+  the cost Pi recorded. That makes totals differ from Pi's when Pi shows $0 for
+  a subscription, or uses other rates. `cost prompts` and `cost subagents` don't
+  cover Pi, and neither does a folder given only with `pi --session-dir`.
+- **Memory.** A small extension (`~/.pi/agent/extensions/promptconduit.ts`)
+  adds the project's saved memory once per session. If `promptconduit` is
+  missing or slow, Pi carries on without it.
+- **MCP.** The PromptConduit server is added to `~/.pi/agent/mcp.json`.
+
+`promptconduit uninstall pi` removes those two entries and nothing else.
 
 **Local skill generation** (no account required):
 
@@ -145,7 +170,7 @@ promptconduit status
 
 ```bash
 promptconduit login                  # browser sign-in; saves your key to config
-promptconduit install claude-code    # or: cursor (experimental: gemini-cli | codex | copilot | grok, with --experimental)
+promptconduit install claude-code    # or: cursor (experimental: gemini-cli | codex | copilot | grok | pi, with --experimental)
 promptconduit status
 ```
 
@@ -292,14 +317,14 @@ your plan's included minutes are not subtracted.
 ### MCP server: ask your agent
 
 The CLI includes a [Model Context Protocol](https://modelcontextprotocol.io)
-server, so Claude Code, Cursor and Gemini CLI can answer cost questions
+server, so Claude Code, Cursor, Gemini CLI and Pi can answer cost questions
 themselves: "what has this session cost?", "what did we spend on AI this
 week?", "is any budget about to run over?". `promptconduit install` registers it
-for those three tools automatically (skip with `--no-mcp`).
+for those tools automatically (skip with `--no-mcp`).
 
 ```bash
-promptconduit mcp install            # register with every tool that has hooks installed
-promptconduit mcp install cursor     # or name tools: claude-code, cursor, gemini-cli
+promptconduit mcp install            # register with every tool PromptConduit is installed for
+promptconduit mcp install cursor     # or name tools: claude-code, cursor, gemini-cli, pi
 promptconduit mcp uninstall          # remove everywhere (and don't re-add after upgrades)
 promptconduit mcp tools              # list what agents see
 promptconduit mcp status --json      # where it is registered (machine-readable)

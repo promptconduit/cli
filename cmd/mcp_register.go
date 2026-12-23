@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/client"
+	"github.com/promptconduit/cli/internal/cost"
 	intsync "github.com/promptconduit/cli/internal/sync"
 )
 
@@ -24,6 +25,7 @@ import (
 //     we only read it to see whether we're registered).
 //   - Cursor:     ~/.cursor/mcp.json        mcpServers.promptconduit
 //   - Gemini CLI: ~/.gemini/settings.json   mcpServers.promptconduit
+//   - Pi:         ~/.pi/agent/mcp.json      mcpServers.promptconduit
 //
 // Every write merges: other servers and settings are left untouched.
 
@@ -31,7 +33,7 @@ const mcpServerName = "promptconduit"
 
 // mcpTarget is one agent we can register the MCP server with.
 type mcpTarget struct {
-	Tool  string // install name: claude-code, cursor, gemini-cli
+	Tool  string // install name: claude-code, cursor, gemini-cli, pi
 	Label string
 	// hooksFile is where install writes this tool's hooks; reconcile only
 	// registers MCP for tools whose hooks are installed.
@@ -40,6 +42,8 @@ type mcpTarget struct {
 	configFile func(home string) string
 	// viaClaudeCLI routes writes through the `claude` CLI instead of the file.
 	viaClaudeCLI bool
+	// installed replaces the hooksFile check for a tool without hooks (Pi).
+	installed func(home string) bool
 }
 
 var mcpTargets = []mcpTarget{
@@ -57,6 +61,12 @@ var mcpTargets = []mcpTarget{
 		Tool: "gemini-cli", Label: "Gemini CLI",
 		hooksFile:  func(h string) string { return filepath.Join(h, ".gemini", "settings.json") },
 		configFile: func(h string) string { return filepath.Join(h, ".gemini", "settings.json") },
+	},
+	{
+		Tool: cost.ToolPi, Label: "Pi",
+		hooksFile:  piExtensionPath,
+		installed:  piInstalled,
+		configFile: func(h string) string { return filepath.Join(cost.PiAgentDir(h), "mcp.json") },
 	},
 }
 
@@ -125,6 +135,9 @@ func (t mcpTarget) upToDate(home, exe string) bool {
 // hooksInstalled reports whether `promptconduit install <tool>` ran here:
 // install writes hook commands of the form "<abs path>/promptconduit hook".
 func (t mcpTarget) hooksInstalled(home string) bool {
+	if t.installed != nil {
+		return t.installed(home)
+	}
 	data, err := os.ReadFile(t.hooksFile(home))
 	return err == nil &&
 		(bytes.Contains(data, []byte("promptconduit hook")) || bytes.Contains(data, []byte("promptconduit.exe hook")))

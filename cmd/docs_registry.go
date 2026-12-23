@@ -82,6 +82,10 @@ var docEnvVars = []docEnvVar{
 		Description: "GitHub token for `ci audit` and `ci sync`, used when `GITHUB_TOKEN` is unset."},
 
 	// ---- paths ----
+	{Name: "PI_CODING_AGENT_DIR", Scope: "cli", Default: "~/.pi/agent",
+		Description: "Pi's own variable for its user folder: where `install pi` writes the extension and MCP entry, and where Pi's sessions and settings are read."},
+	{Name: "PI_CODING_AGENT_SESSION_DIR", Scope: "cli",
+		Description: "Pi's own variable for its session folder, read for cost along with the default folder and Pi's `sessionDir` setting."},
 	{Name: "XDG_CONFIG_HOME", Scope: "cli", Default: "~/.config",
 		Description: "Base directory for config.json: the CLI reads `$XDG_CONFIG_HOME/promptconduit/config.json`."},
 

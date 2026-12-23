@@ -254,6 +254,9 @@ func runCostPlanFit(cmd *cobra.Command, args []string) error {
 	}
 	cutoff := weekStart(now, wd, h, m).AddDate(0, 0, -7*(planFitWeeks-1))
 	ms, err := scanUsageSince(eventlog.EventsJSONLPath(), cutoff, now)
+	if err == nil {
+		ms, err = withPiUsage(ms, planFitTool, cutoff, now)
+	}
 	if err != nil {
 		return fmt.Errorf("read event log: %w", err)
 	}

@@ -63,6 +63,10 @@ func hookBinaryPaths(home string) []string {
 	}
 	var out []string
 	seen := map[string]bool{}
+	if p := piExtensionBinary(home); p != "" {
+		seen[resolvePath(p)] = true
+		out = append(out, p)
+	}
 	for _, f := range files {
 		data, err := os.ReadFile(f)
 		if err != nil {

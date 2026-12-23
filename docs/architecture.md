@@ -242,11 +242,28 @@ when nothing matches locally.
 - Registration (`cmd/mcp_register.go`): Claude Code goes through
   `claude mcp add --scope user`. We never write `~/.claude.json` (Claude Code
   owns it); we only read it to detect registration. Cursor
-  (`~/.cursor/mcp.json`) and Gemini (`~/.gemini/settings.json`) get a merge of
+  (`~/.cursor/mcp.json`), Gemini (`~/.gemini/settings.json`) and Pi
+  (`~/.pi/agent/mcp.json`) get a merge of
   `mcpServers.promptconduit`. `install` registers, and `uninstall` removes.
   After a CLI upgrade, `reconcileMCP` registers once for tools whose hooks are
   installed, unless the user opted out (`mcp uninstall` / `install --no-mcp`
   set `disabled` in `~/.config/promptconduit/mcp.json`).
+
+## Pi (experimental)
+
+Pi has no shell hooks, so it sends no envelopes. `cmd/pi.go` writes one
+extension file (`cmd/pi_extension.ts`, embedded) that runs
+`promptconduit memory context` before the session's first prompt and adds the
+result as a hidden message. It never blocks Pi for more than 3 seconds and
+swallows every error.
+
+Cost is read, never captured: `internal/cost/pi.go` parses Pi's session files
+when a report runs, and `openCostLog` appends the result to the event log
+stream in memory as `tool: "pi"` lines, so each report counts Pi with the code
+it already has. `events.jsonl` isn't written and nothing is uploaded. Requests
+are keyed by Pi's entry id and timestamp, which `/fork` and `/clone` copy
+unchanged, so copied usage counts once. The fixtures in
+`internal/cost/testdata/pi` are recorded sessions with Pi's own totals.
 
 ## Key Design Decisions
 

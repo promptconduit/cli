@@ -80,7 +80,7 @@ func TestParseToolSelection_Experimental(t *testing.T) {
 		in   string
 		want []string
 	}{
-		{"all", []string{"claude-code", "cursor", "gemini-cli", "codex", "copilot", "grok"}},
+		{"all", []string{"claude-code", "cursor", "gemini-cli", "codex", "copilot", "grok", "pi"}},
 		{"cursor, gemini", []string{"cursor", "gemini-cli"}}, // alias normalized
 		{"grok-build", []string{"grok"}},
 		{"3,4", []string{"gemini-cli", "codex"}},
