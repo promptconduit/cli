@@ -46,7 +46,7 @@ func runPlanCmd(t *testing.T, args ...string) string {
 		rootCmd.SetOut(nil)
 		rootCmd.SetErr(nil)
 		rootCmd.SetArgs(nil)
-		for _, fs := range []*pflag.FlagSet{costPlanCmd.Flags(), costPlanHistoryCmd.Flags()} {
+		for _, fs := range []*pflag.FlagSet{costPlanCmd.Flags(), costPlanHistoryCmd.Flags(), costPlanBoostCmd.Flags()} {
 			fs.VisitAll(func(f *pflag.Flag) {
 				_ = f.Value.Set(f.DefValue)
 				f.Changed = false

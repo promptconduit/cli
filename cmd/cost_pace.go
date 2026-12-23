@@ -49,6 +49,9 @@ type paceReport struct {
 	Estimate bool   `json:"limits_are_estimates"`
 	Currency string `json:"currency"`
 	Note     string `json:"note"`
+	// Boost is set when WeekLimitUSD includes a limit boost.
+	Boost     *planBoost `json:"boost,omitempty"`
+	BoostHint string     `json:"boost_hint,omitempty"`
 }
 
 // paceCompute derives the pace from minute buckets. With no weekly limit it
@@ -84,6 +87,11 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 		return rep, nil
 	}
 	rep.HasPlan = true
+	rep.BoostHint = boostHint(cfg.Boost, now, tool)
+	if f := cfg.Boost.factor(now); f != 1 {
+		lim.WeekUSD *= f
+		rep.WeekLimitUSD, rep.Boost = lim.WeekUSD, cfg.Boost
+	}
 
 	midnight := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	if midnight.Before(ws) {
@@ -254,6 +262,12 @@ func renderPaceHuman(out io.Writer, r paceReport) {
 	}
 	_, _ = fmt.Fprintf(out, "  daily budget    %s\n", fmtUSD(r.DailyBudgetUSD))
 	_, _ = fmt.Fprintf(out, "  today           %s (%s)\n", fmtUSD(r.TodayUSD), paceLabel(r.Status))
+	if r.Boost != nil {
+		_, _ = fmt.Fprintf(out, "\nBoosted: %s. The weekly limit above includes it.\n", r.Boost.label())
+	}
+	if r.BoostHint != "" {
+		_, _ = fmt.Fprintf(out, "\n%s\n", r.BoostHint)
+	}
 }
 
 func paceLabel(s string) string {

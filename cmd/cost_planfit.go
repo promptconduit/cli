@@ -53,6 +53,12 @@ type planFitReport struct {
 	Estimate    bool         `json:"limits_are_estimates"`
 	Currency    string       `json:"currency"`
 	Note        string       `json:"note"`
+	// Boost is set when some weeks or blocks were scored against boosted
+	// limits; each plan's limits stay the baseline.
+	Boost         *planBoost `json:"boost,omitempty"`
+	BoostedWeeks  int        `json:"boosted_weeks,omitempty"`
+	BoostedBlocks int        `json:"boosted_blocks,omitempty"`
+	BoostHint     string     `json:"boost_hint,omitempty"`
 }
 
 // planFitCompute scores minute buckets against each limit set. Weeks are the
@@ -107,16 +113,36 @@ func planFitCompute(ms []usageMinute, now time.Time, tool string, weeks int, cfg
 	rep.MonthlyUSD = round4(total / float64(weeks) * 30.0 / 7.0)
 	rep.PeakWeekUSD = round4(rep.PeakWeekUSD)
 
+	weekBoost := make([]float64, weeks)
+	for i := range weekBoost {
+		start := first.AddDate(0, 0, 7*i)
+		weekBoost[i] = cfg.Boost.windowFactor(start, start.AddDate(0, 0, 7), now)
+		if weekBoost[i] != 1 {
+			rep.BoostedWeeks++
+		}
+	}
+	blockBoost := make([]float64, len(blocks))
+	for i, b := range blocks {
+		blockBoost[i] = cfg.Boost.windowFactor(b.Start, b.End, now)
+		if blockBoost[i] != 1 {
+			rep.BoostedBlocks++
+		}
+	}
+	if rep.BoostedWeeks > 0 || rep.BoostedBlocks > 0 {
+		rep.Boost = cfg.Boost
+	}
+	rep.BoostHint = boostHint(cfg.Boost, now, tool)
+
 	score := func(name, label string, lim planLimits) planFitRow {
 		r := planFitRow{Preset: name, Label: label, BlockUSD: lim.BlockUSD, WeekUSD: lim.WeekUSD,
 			WeeksTotal: weeks, BlocksTotal: len(blocks), PeakWeekUSD: rep.PeakWeekUSD, MonthlyUSD: rep.MonthlyUSD}
-		for _, v := range weekUSD {
-			if lim.WeekUSD <= 0 || v <= lim.WeekUSD {
+		for i, v := range weekUSD {
+			if lim.WeekUSD <= 0 || v <= lim.WeekUSD*weekBoost[i] {
 				r.WeeksUnder++
 			}
 		}
-		for _, b := range blocks {
-			if lim.BlockUSD <= 0 || b.USD <= lim.BlockUSD {
+		for i, b := range blocks {
+			if lim.BlockUSD <= 0 || b.USD <= lim.BlockUSD*blockBoost[i] {
 				r.BlocksUnder++
 			}
 		}
@@ -287,4 +313,10 @@ func renderPlanFitHuman(out io.Writer, r planFitReport) {
 	}
 	_, _ = fmt.Fprintf(out, "\nMonthly API-equivalent total: %s (average over %d weeks, scaled to 30 days)\n", fmtUSD(r.MonthlyUSD), r.Weeks)
 	_, _ = fmt.Fprintln(out, "Limits are estimates in API-equivalent USD; vendors don't publish exact caps. Tune them with promptconduit cost plan.")
+	if r.Boost != nil {
+		_, _ = fmt.Fprintf(out, "Boosted: %s. %d weeks and %d blocks were scored against the boosted limits (the table shows baseline limits).\n", r.Boost.label(), r.BoostedWeeks, r.BoostedBlocks)
+	}
+	if r.BoostHint != "" {
+		_, _ = fmt.Fprintln(out, r.BoostHint)
+	}
 }

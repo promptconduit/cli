@@ -33,6 +33,8 @@ type calibrationRecord struct {
 	Percent  float64 `json:"percent"`
 	UsedUSD  float64 `json:"used_usd"`
 	LimitUSD float64 `json:"limit_usd"`
+	// BoostMultiplier is the boost divided out of LimitUSD, if one was active.
+	BoostMultiplier float64 `json:"boost_multiplier,omitempty"`
 }
 
 // calibrationEntry is a record plus its change from the previous record for the
