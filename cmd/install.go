@@ -40,8 +40,9 @@ but cost tracking and the dashboard aren't verified for them yet):
   - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts "grok-build")
   - pi:          Pi                         (~/.pi/agent/extensions/promptconduit.ts)
 
-Pi is different: it gets shared memory, the MCP server and local cost (read
-from Pi's own session files), but no events are captured or uploaded.
+Pi is different: it gets shared memory, the MCP server and cost read from Pi's
+own session files. When you are signed in, its sessions are uploaded when Pi goes
+idle.
 
   promptconduit install codex --experimental # one experimental tool
   promptconduit install all --experimental   # supported + experimental
@@ -157,7 +158,7 @@ func isExperimentalTool(name string) bool {
 // checkExperimental rejects an experimental tool unless --experimental is set.
 func checkExperimental(name string) error {
 	if name == cost.ToolPi && !allowExperimental {
-		return fmt.Errorf("pi is experimental: it adds memory, the MCP server and local cost, but captures no events. Re-run with --experimental to install it anyway")
+		return fmt.Errorf("pi is experimental: it adds memory, the MCP server and cost read from Pi's own session files. Re-run with --experimental to install it anyway")
 	}
 	if isExperimentalTool(name) && !allowExperimental {
 		return fmt.Errorf("%s is experimental: its hooks install and capture events, but cost tracking and the dashboard aren't verified for it yet. Re-run with --experimental to install it anyway", name)

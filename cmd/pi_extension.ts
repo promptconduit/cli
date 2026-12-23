@@ -6,8 +6,12 @@
 // refreshed on upgrade, so edits to it are lost.
 //
 // Adds this project's saved memory to the session, once, however many copies
-// are loaded. If promptconduit is missing, slow or fails, Pi carries on.
+// are loaded. When Pi goes idle or quits it also starts `promptconduit sync`
+// for this session's file, which uploads it if you are signed in and does
+// nothing in local-only mode. If promptconduit is missing, slow or fails, Pi
+// carries on.
 
+import { spawn } from "node:child_process";
 import { accessSync, constants, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join } from "node:path";
@@ -24,6 +28,10 @@ const MISSING =
 const shared: { owners: Map<string, object>; warned: boolean } = ((globalThis as any)[
   Symbol.for("promptconduit.pi")
 ] ??= { owners: new Map(), warned: false });
+
+// Which copy syncs a session. Apart from `shared`, which an older copy may
+// have made.
+const syncOwners: Map<string, object> = ((globalThis as any)[Symbol.for("promptconduit.pi.sync")] ??= new Map());
 
 function isExecutable(path: string): boolean {
   try {
@@ -83,6 +91,26 @@ async function loadMemory(pi: any, bin: string, cwd: string): Promise<string> {
   }
 }
 
+// Uploads the session in the background; it outlives Pi. The command decides
+// whether anything is sent, and how often.
+function syncSession(bin: string, me: object, ctx: any): void {
+  try {
+    const file = ctx.sessionManager.getSessionFile();
+    if (!bin || !file) return; // `pi --no-session` saves none
+    const session = ctx.sessionManager.getSessionId();
+    if ((syncOwners.get(session) ?? me) !== me) return;
+    syncOwners.set(session, me);
+    const child = spawn(bin, ["sync", "pi", "--file", file, "--auto"], {
+      cwd: ctx.cwd,
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.on("error", () => {});
+    child.unref();
+  } catch {}
+}
+
 export default function (pi: any) {
   const me = {};
   const bin = findBinary();
@@ -103,6 +131,7 @@ export default function (pi: any) {
     try {
       // Copies loaded before a /reload are gone, so let a live one claim it.
       shared.owners.delete(ctx.sessionManager.getSessionId());
+      syncOwners.delete(ctx.sessionManager.getSessionId());
       if (bin || shared.warned) return;
       shared.warned = true;
       if (ctx.hasUI) ctx.ui.notify(MISSING, "warning");
@@ -128,4 +157,7 @@ export default function (pi: any) {
       nothingToAdd = true;
     }
   });
+
+  pi.on("agent_settled", (_event: any, ctx: any) => syncSession(bin, me, ctx));
+  pi.on("session_shutdown", (_event: any, ctx: any) => syncSession(bin, me, ctx));
 }

@@ -120,7 +120,7 @@ var teamSavingsCmd = &cobra.Command{
 var teamExportCmd = &cobra.Command{
 	Use:   "export",
 	Short: "Export team spend as CSV",
-	Long:  `Export team spend as CSV grouped by client, repo, member, pr or day. Writes to stdout unless -o is given.`,
+	Long:  `Export team spend as CSV grouped by client, repo, member, pr, day or tool. Writes to stdout unless -o is given.`,
 	RunE:  runTeamExport,
 }
 
@@ -183,9 +183,9 @@ func init() {
 	for _, c := range []*cobra.Command{teamSpendCmd, teamSavingsCmd, teamExportCmd} {
 		c.Flags().StringVarP(&teamPeriod, "period", "p", "30d", "Time period (7d, 30d, 90d)")
 	}
-	teamSpendCmd.Flags().StringVar(&spendBy, "by", "", "Single breakdown: member, repo, client, model, branch, pr, day")
+	teamSpendCmd.Flags().StringVar(&spendBy, "by", "", "Single breakdown: member, repo, client, model, branch, pr, day, tool")
 	teamSpendCmd.Flags().IntVarP(&teamLimit, "limit", "l", 5, "Rows per breakdown (0 = all)")
-	teamExportCmd.Flags().StringVar(&exportBy, "by", "repo", "Group by: client, repo, member, pr, day")
+	teamExportCmd.Flags().StringVar(&exportBy, "by", "repo", "Group by: client, repo, member, pr, day, tool")
 	teamExportCmd.Flags().StringVarP(&teamOutput, "output", "o", "", "Write CSV to this file instead of stdout")
 
 	teamBudgetsSetCmd.Flags().BoolVar(&budgetOrgWide, "org-wide", false, "Budget for the whole team")
@@ -491,12 +491,13 @@ var spendBreakdowns = map[string]string{
 	"branch": "byBranch",
 	"pr":     "byPR",
 	"day":    "byDay",
+	"tool":   "byTool",
 }
 
 func runTeamSpend(cmd *cobra.Command, args []string) error {
 	if spendBy != "" {
 		if _, ok := spendBreakdowns[spendBy]; !ok {
-			return fmt.Errorf("--by must be one of member, repo, client, model, branch, pr, day")
+			return fmt.Errorf("--by must be one of member, repo, client, model, branch, pr, day, tool")
 		}
 	}
 	c, err := newTeamClient()
@@ -645,6 +646,8 @@ func spendRowLabel(by string, m map[string]interface{}) (string, string) {
 		return jsonStr(m["repoName"]) + "@" + jsonStr(m["branch"]), sessions
 	case "pr":
 		return fmt.Sprintf("%s#%s", jsonStr(m["repoName"]), jsonStr(m["prNumber"])), prOutcome(m, sessions)
+	case "tool":
+		return orUnknown(jsonStr(m["tool"]), "other"), sessions
 	default: // day
 		return jsonStr(m["day"]), ""
 	}

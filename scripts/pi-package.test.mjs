@@ -5,6 +5,7 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   process.env.HOME = home;
   process.env.PATH = bin;
   delete globalThis[Symbol.for("promptconduit.pi")];
+  delete globalThis[Symbol.for("promptconduit.pi.sync")];
   errors = [];
   console.error = (line) => errors.push(line);
 });
@@ -65,7 +67,7 @@ function newSession(hasUI = false) {
     cwd: dir,
     hasUI,
     ui: { notify: (text) => s.notices.push(text) },
-    sessionManager: { getSessionId: () => "s1", getBranch: () => s.branch },
+    sessionManager: { getSessionId: () => "s1", getBranch: () => s.branch, getSessionFile: () => s.file },
   };
   s.start = (copies) => copies.forEach((c) => c.session_start({}, s.ctx));
   // Like Pi: messages from every handler join the session after all have run.
@@ -124,6 +126,34 @@ test("both install routes add memory once, across prompts and a reload", async (
   s.branch = [{ type: "compaction", firstKeptEntryId: "x" }]; // dropped: add it again, once
   await s.prompt(copies);
   assert.equal(s.branch.length, 2);
+});
+
+test("one sync per idle and per exit, whichever way it was installed", async () => {
+  const path = addBinary();
+  const log = join(dir, "syncs");
+  writeFileSync(path, `#!/bin/sh\necho "$@" >> ${log}\n`);
+  const s = newSession();
+  s.file = "/work/s1.jsonl";
+  const synced = async (n) => {
+    for (let i = 0; i < 100 && !(existsSync(log) && readFileSync(log, "utf8").split("\n").length > n); i++) await sleep(20);
+    await sleep(100); // a second copy's sync would show up now
+    assert.equal(readFileSync(log, "utf8"), "sync pi --file /work/s1.jsonl --auto\n".repeat(n));
+  };
+  let copies = [await load(s, path), await load(s)];
+  s.start(copies);
+  for (const c of copies) c.agent_settled({}, s.ctx);
+  await synced(1);
+  for (const c of copies) c.session_shutdown({}, s.ctx);
+  await synced(2);
+
+  copies = [await load(s, path), await load(s)]; // after a /reload
+  s.start(copies);
+  for (const c of copies) c.agent_settled({}, s.ctx);
+  await synced(3);
+
+  s.file = undefined; // `pi --no-session`
+  for (const c of copies) c.agent_settled({}, s.ctx);
+  await synced(3);
 });
 
 test("npm and git installs together register one MCP server", async () => {

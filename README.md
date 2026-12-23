@@ -50,7 +50,7 @@ PromptConduit CLI captures prompts, tool executions, and session events from AI 
 | [OpenAI Codex CLI](https://github.com/openai/codex) | Prompts, Tools, Permissions, Sessions |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Prompts, Tools, Subagents, Errors, Sessions |
 | [Grok Build](https://docs.x.ai/build/features/hooks) | Prompts, Tools, Sessions, Subagents |
-| [Pi](https://github.com/earendil-works/pi) | None: local cost, shared memory, skills and MCP only ([details](#pi-experimental)) |
+| [Pi](https://github.com/earendil-works/pi) | Prompts and token usage, from Pi's session files ([details](#pi-experimental)) |
 
 ```bash
 promptconduit install codex --experimental
@@ -72,8 +72,14 @@ promptconduit install pi --experimental
 ```
 
 [Pi](https://github.com/earendil-works/pi) has no hooks to capture events
-with, so it works differently, and nothing from Pi is uploaded to PromptConduit:
+with, so everything is read from its own session files:
 
+- **Cloud sync, only when you're signed in.** Each time Pi goes idle, the
+  extension uploads that session: prompts, replies, tool results and token
+  usage, as for Claude Code. `promptconduit sync pi` uploads earlier sessions.
+  A forked or cloned session sends only its own entries, and sending a session
+  again adds nothing. Signed out or in local-only mode, nothing from Pi is
+  uploaded.
 - **Cost.** `promptconduit cost` and its `history`, `sessions`, `models`,
   `blocks`, `pace` and `plan-fit` reports read Pi's own session files when they
   run. Tokens match Pi's `/session`, abandoned branches included, and a session

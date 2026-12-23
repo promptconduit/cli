@@ -35,7 +35,12 @@ starts as usual and shows one line saying how to add it.
 - **Cost.** `promptconduit cost` counts Pi's sessions next to Claude Code and
   Cursor.
 
-Memory and cost stay on your machine, and nothing from Pi is uploaded.
+- **Team spend, if you sign in.** After `promptconduit login`, each Pi session
+  is uploaded when Pi goes idle: prompts, replies, tool results and token usage,
+  as for Claude Code. `promptconduit sync pi` adds earlier sessions.
+
+Signed out, or in local-only mode (`promptconduit config set
+--local-only=true`), nothing from Pi is uploaded.
 
 ## Good to know
 

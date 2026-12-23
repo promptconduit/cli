@@ -103,7 +103,9 @@ type piSessionEntry struct {
 	Timestamp string `json:"timestamp"`
 	Cwd       string `json:"cwd"`  // session header
 	Name      string `json:"name"` // session_info
-	Message   *struct {
+	// ParentSession is set in the header of a fork or clone.
+	ParentSession string `json:"parentSession"`
+	Message       *struct {
 		Role       string          `json:"role"`
 		Content    json.RawMessage `json:"content"`
 		Model      string          `json:"model"`
@@ -169,7 +171,7 @@ func parsePiSession(path string, seen piSeen) (*ParsedConversation, error) {
 func (c *ParsedConversation) addPiEntry(e piSessionEntry, seen piSeen) {
 	// Ids are short, so the timestamp is part of the key; copies keep both.
 	// Version 1 files have no ids, and are counted whole.
-	if e.ID != "" && !seen.first(e.ID+"@"+e.Timestamp) {
+	if e.ID != "" && !seen.first(e.key()) {
 		return
 	}
 	if e.Timestamp != "" {

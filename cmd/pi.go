@@ -14,15 +14,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/promptconduit/cli/internal/client"
 	"github.com/promptconduit/cli/internal/cost"
 	"github.com/promptconduit/cli/internal/eventlog"
 	intsync "github.com/promptconduit/cli/internal/sync"
 )
 
 // Pi (https://github.com/earendil-works/pi) support is one extension file plus
-// an MCP entry. Pi has no shell hooks, so no events are captured: the
-// extension adds the memory block to each session, and cost is read from Pi's
-// own session files (internal/cost/pi.go) when a report runs. Local skill
+// an MCP entry. Pi has no shell hooks: the extension adds the memory block to
+// each session, and cost is read from Pi's own session files
+// (internal/cost/pi.go) when a report runs. For a signed-in user the extension
+// also starts a sync of the session, which builds its events from the same
+// file (pi_sync.go). Local skill
 // detection reads them too (internal/sync/pi.go), and installed skills are
 // linked where Pi finds them (skills_files.go). The session files are only
 // read while the extension or our Pi package is installed.
@@ -128,7 +131,14 @@ func installPi(exePath string) error {
 	fmt.Println()
 	fmt.Println("Each Pi session starts with this project's memory, and Pi's session files count in the")
 	fmt.Println("local cost reports: `promptconduit cost`, `cost history --by tool`, `cost sessions --tool pi`.")
-	fmt.Println("Nothing from Pi is uploaded. Restart Pi (or run /reload) to load the extension.")
+	if client.LoadConfig().ShouldSend() {
+		fmt.Println("You are signed in, so Pi sessions are uploaded from now on, like Claude Code's: prompts, replies")
+		fmt.Println("and token usage. `promptconduit sync pi` adds earlier sessions. To keep everything on this")
+		fmt.Println("machine: promptconduit config set --local-only=true")
+	} else {
+		fmt.Println("Nothing from Pi is uploaded while you are signed out or in local-only mode.")
+	}
+	fmt.Println("Restart Pi (or run /reload) to load the extension.")
 	fmt.Println()
 	fmt.Println("`promptconduit skills generate --local` now learns from Pi too, and skills it installs")
 	fmt.Println("work in Pi as /skill:<name>.")

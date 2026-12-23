@@ -1,6 +1,7 @@
 package enrich
 
 import (
+	"os"
 	"strings"
 
 	"github.com/promptconduit/cli/internal/git"
@@ -71,12 +72,28 @@ func (vcsEnricher) Slug() string              { return "vcs" }
 func (vcsEnricher) Applies(ctx *Context) bool { return ctx.Cwd != "" }
 
 func (vcsEnricher) Enrich(ctx *Context) (any, error) {
+	if v := vcsFor(ctx); v != nil {
+		return *v, nil
+	}
+	return nil, nil // not a git repo — omit the slug
+}
+
+// VCS is the slug's payload for a folder as it is now, for events built
+// outside a hook. nil when it isn't in a git repo, or is gone.
+func VCS(cwd string) *VCSEnrichment {
+	if info, err := os.Stat(cwd); cwd == "" || err != nil || !info.IsDir() {
+		return nil
+	}
+	return vcsFor(&Context{Cwd: cwd})
+}
+
+func vcsFor(ctx *Context) *VCSEnrichment {
 	gc := gitContext(ctx) // snapshot-cached for high-frequency events (vcsctx.go)
 	if gc == nil {
-		return nil, nil // not a git repo — omit the slug
+		return nil
 	}
 
-	v := VCSEnrichment{
+	v := &VCSEnrichment{
 		Type:             git.DetectSource(gc.RemoteURL),
 		Branch:           gc.Branch,
 		DefaultBranch:    gc.DefaultBranch,
@@ -108,7 +125,7 @@ func (vcsEnricher) Enrich(ctx *Context) (any, error) {
 	// off a detached background refresh so the hook itself never waits on gh.
 	v.PR = cachedPR(ctx.Cwd, v.Type, v.RepoURL, gc.Branch)
 
-	return v, nil
+	return v
 }
 
 // normalizeRemote turns a git remote URL into (slug, https URL):

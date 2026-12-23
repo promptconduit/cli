@@ -26,6 +26,7 @@ var (
 	syncFile   string
 	syncDelay  int
 	syncJSON   bool
+	syncAuto   bool
 )
 
 // Chunking configuration
@@ -51,11 +52,14 @@ to avoid duplicate uploads.
 Supported tools:
   - claude-code: Claude Code transcripts from ~/.claude/projects/
   - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/
+  - pi: Pi sessions (experimental), with their token usage. Without a tool
+    name they are included once PromptConduit is set up in Pi
 
 Examples:
   promptconduit sync              # Sync all supported tools
   promptconduit sync claude-code  # Sync only Claude Code
   promptconduit sync cursor       # Sync only Cursor
+  promptconduit sync pi           # Sync only Pi
   promptconduit sync --dry-run    # Show what would be synced, and warn about transcripts near deletion
   promptconduit sync --dry-run --json   # Retention report only (at-risk count, oldest date)
   promptconduit sync --force      # Re-sync already synced files
@@ -74,6 +78,8 @@ func init() {
 	syncCmd.Flags().StringVar(&syncFile, "file", "", "Sync a specific transcript file (for auto-sync)")
 	syncCmd.Flags().BoolVar(&syncJSON, "json", false, "With --dry-run, print only the retention report (at_risk_count, oldest_date) as JSON")
 	syncCmd.Flags().IntVar(&syncDelay, "delay", 0, "Delay in seconds before syncing (for auto-sync to wait for file flush)")
+	syncCmd.Flags().BoolVar(&syncAuto, "auto", false, "With --file: a debounced sync started by the Pi extension; does nothing when sending is off")
+	_ = syncCmd.Flags().MarkHidden("auto")
 	rootCmd.AddCommand(syncCmd)
 }
 
@@ -106,6 +112,14 @@ func checkSyncAllowed(cfg *client.Config) error {
 }
 
 func runSync(cmd *cobra.Command, args []string) error {
+	if syncAuto {
+		delay, ok := piAutoSync(client.LoadConfig(), syncFile, time.Now())
+		if !ok {
+			return nil
+		}
+		time.Sleep(delay)
+	}
+
 	// Handle delay (used by auto-sync to wait for transcript file flush)
 	if syncDelay > 0 {
 		time.Sleep(time.Duration(syncDelay) * time.Second)
@@ -164,6 +178,9 @@ func runSync(cmd *cobra.Command, args []string) error {
 
 	// Determine which tools to sync
 	toolsToSync := []string{"claude-code", "cursor"} // Default: all supported
+	if home, err := os.UserHomeDir(); err == nil && piActive(home) {
+		toolsToSync = append(toolsToSync, cost.ToolPi)
+	}
 	if len(args) > 0 {
 		toolsToSync = args
 	}
@@ -295,20 +312,18 @@ func runSync(cmd *cobra.Command, args []string) error {
 			}
 
 			// Decide whether to use chunked or regular upload
-			var resp *client.TranscriptSyncResponse
-			if useChunked {
+			resp, err := uploadConversation(apiClient, conversation, func() (*client.TranscriptSyncResponse, error) {
+				if !useChunked {
+					return apiClient.SyncTranscriptRaw(buildRawSyncRequest(conversation))
+				}
 				// Use chunked upload for large files (by message count or file size)
 				reason := "messages"
 				if len(conversation.Messages) <= CHUNKED_THRESHOLD {
 					reason = fmt.Sprintf("%.1fMB", float64(fileSize)/(1024*1024))
 				}
 				fmt.Printf("  📤 Uploading %s in %d chunks (%s)...\n", displayName, numChunks, reason)
-				resp, err = syncChunked(apiClient, conversation, stateManager, filePath)
-			} else {
-				// Use regular upload for smaller files
-				req := buildRawSyncRequest(conversation)
-				resp, err = apiClient.SyncTranscriptRaw(req)
-			}
+				return syncChunked(apiClient, conversation, stateManager, filePath)
+			})
 
 			if err != nil {
 				fmt.Printf("  ❌ %s: %v\n", displayName, err)
@@ -443,9 +458,25 @@ func getParser(tool string) (sync.Parser, error) {
 		return sync.NewClaudeCodeParser()
 	case "cursor":
 		return sync.NewCursorParser()
+	case cost.ToolPi:
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		cwd, _ := os.Getwd()
+		return sync.NewPiUploadParser(cost.PiSessionDirs(home, cwd)), nil
 	default:
 		return nil, fmt.Errorf("unsupported tool: %s", tool)
 	}
+}
+
+// uploadConversation uploads a parsed transcript with upload. Hooks have
+// already sent the events of other tools; Pi's go along with its transcript.
+func uploadConversation(api *client.Client, conv *sync.ParsedConversation, upload func() (*client.TranscriptSyncResponse, error)) (*client.TranscriptSyncResponse, error) {
+	if conv.Tool == cost.ToolPi {
+		return syncPiSession(api, conv, upload)
+	}
+	return upload()
 }
 
 // buildRawSyncRequest creates a request with raw JSONL for server-side categorization
@@ -727,13 +758,12 @@ func syncOneTranscript(config *client.Config, stateManager *sync.StateManager, f
 	useChunked := len(conversation.Messages) > CHUNKED_THRESHOLD || fileSize > CHUNKED_SIZE_THRESHOLD
 
 	// Upload
-	var resp *client.TranscriptSyncResponse
-	if useChunked {
-		resp, err = syncChunked(apiClient, conversation, stateManager, filePath)
-	} else {
-		req := buildRawSyncRequest(conversation)
-		resp, err = apiClient.SyncTranscriptRaw(req)
-	}
+	resp, err := uploadConversation(apiClient, conversation, func() (*client.TranscriptSyncResponse, error) {
+		if useChunked {
+			return syncChunked(apiClient, conversation, stateManager, filePath)
+		}
+		return apiClient.SyncTranscriptRaw(buildRawSyncRequest(conversation))
+	})
 
 	if err != nil {
 		// Track failure for retry
@@ -755,7 +785,9 @@ func syncOneTranscript(config *client.Config, stateManager *sync.StateManager, f
 	stateManager.ClearFailedSync(conversation.SessionID)
 
 	// Ride-along: upload any new plan this session's transcript references.
-	syncPlans(apiClient, stateManager, filePath)
+	if conversation.Tool != cost.ToolPi {
+		syncPlans(apiClient, stateManager, filePath)
+	}
 
 	_ = stateManager.Save()
 

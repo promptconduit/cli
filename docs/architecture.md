@@ -251,7 +251,7 @@ when nothing matches locally.
 
 ## Pi (experimental)
 
-Pi has no shell hooks, so it sends no envelopes. `cmd/pi.go` writes one
+Pi has no shell hooks. `cmd/pi.go` writes one
 extension file (`cmd/pi_extension.ts`, embedded) that runs
 `promptconduit memory context` before the session's first prompt and adds the
 result as a hidden message. It never blocks Pi for more than 3 seconds and
@@ -270,10 +270,22 @@ through a `globalThis` entry on which one adds memory to a session.
 Cost is read, never captured: `internal/cost/pi.go` parses Pi's session files
 when a report runs, and `openCostLog` appends the result to the event log
 stream in memory as `tool: "pi"` lines, so each report counts Pi with the code
-it already has. `events.jsonl` isn't written and nothing is uploaded. Requests
+it already has. `events.jsonl` isn't written. Requests
 are keyed by Pi's entry id and timestamp, which `/fork` and `/clone` copy
 unchanged, so copied usage counts once. The fixtures in
 `internal/cost/testdata/pi` are recorded sessions with Pi's own totals.
+
+Cloud sync reads the same files (`cmd/pi_sync.go`, `internal/sync/pi_upload.go`).
+When Pi settles or quits, the extension starts a detached
+`promptconduit sync pi --file <session> --auto`, which exits at once unless
+`ShouldSend()`, and is debounced like every auto-sync. `sync pi` runs the same
+code over the history. It builds one `UserPromptSubmit` envelope per prompt and
+one `Stop` with a `cost` slug per request, sends them in batches past the spool,
+then uploads the transcript. An event's id is a hash of the entry's id and
+timestamp, so the server ignores one it has, whichever way it came. An entry
+belongs to the oldest session holding it. A session is marked synced only when
+all of it was delivered. Events older than an hour name the repo but no branch
+or PR, because the folder may have moved on since.
 
 Local skill detection reads the same files through `internal/sync/pi.go`. It
 reads them together, oldest session first, and gives each entry to the first
