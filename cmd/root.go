@@ -310,6 +310,9 @@ func skipUpdateCheckFor(cmd *cobra.Command) bool {
 	if cmd == memoryContextCmd {
 		return true // the Pi extension runs it while the user waits
 	}
+	if cmd == syncCmd && syncAuto {
+		return true // the Pi extension runs it each time Pi goes idle
+	}
 	name := commandPathRoot(cmd)
 	switch name {
 	case "hook", "prune-auto", "telemetry-ping", "upgrade", "watch", "collect", "cost", "graph", "sessions", "resume", "mcp":

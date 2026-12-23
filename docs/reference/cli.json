@@ -1236,7 +1236,7 @@
       "path": "promptconduit install",
       "usage": "promptconduit install [tool...] [flags]",
       "short": "Set up PromptConduit for one or more AI tools",
-      "long": "Set up PromptConduit hooks for your AI coding assistants.\n\nRun with no arguments to pick interactively, or name one or more tools:\n  promptconduit install                      # interactive multi-select\n  promptconduit install cursor               # a single tool\n  promptconduit install cursor claude-code   # several at once\n  promptconduit install all                  # every supported tool\n\nSupported tools:\n  - claude-code: Claude Code CLI            (~/.claude/settings.json)\n  - cursor:      Cursor IDE                 (~/.cursor/hooks.json)\n\nExperimental tools (need --experimental; hooks install and capture events,\nbut cost tracking and the dashboard aren't verified for them yet):\n  - gemini-cli:  Gemini CLI                 (~/.gemini/settings.json; also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)\n  - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)\n  - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts \"grok-build\")\n  - pi:          Pi                         (~/.pi/agent/extensions/promptconduit.ts)\n\nPi is different: it gets shared memory, the MCP server and local cost (read\nfrom Pi's own session files), but no events are captured or uploaded.\n\n  promptconduit install codex --experimental # one experimental tool\n  promptconduit install all --experimental   # supported + experimental\n\nClaude Code, Cursor, Gemini CLI and Pi also get the PromptConduit MCP server, so\nyour agent can answer cost and budget questions itself (skip with --no-mcp).\n\nThe hooks capture events locally and realtime cost tracking works immediately.\nThis is the Free tier: 100% local — every event is captured to\n~/.promptconduit/events.jsonl and nothing is sent anywhere. Sign in\n(promptconduit login) only if you also want to sync events to\nthe PromptConduit platform. To stay local-only even after signing in, pass\n--local-only.",
+      "long": "Set up PromptConduit hooks for your AI coding assistants.\n\nRun with no arguments to pick interactively, or name one or more tools:\n  promptconduit install                      # interactive multi-select\n  promptconduit install cursor               # a single tool\n  promptconduit install cursor claude-code   # several at once\n  promptconduit install all                  # every supported tool\n\nSupported tools:\n  - claude-code: Claude Code CLI            (~/.claude/settings.json)\n  - cursor:      Cursor IDE                 (~/.cursor/hooks.json)\n\nExperimental tools (need --experimental; hooks install and capture events,\nbut cost tracking and the dashboard aren't verified for them yet):\n  - gemini-cli:  Gemini CLI                 (~/.gemini/settings.json; also accepts \"gemini\")\n  - codex:       OpenAI Codex CLI           (~/.codex/hooks.json)\n  - copilot:     GitHub Copilot CLI         (~/.copilot/hooks/promptconduit.json)\n  - grok:        Grok Build (xAI)           (~/.grok/hooks/promptconduit.json; also accepts \"grok-build\")\n  - pi:          Pi                         (~/.pi/agent/extensions/promptconduit.ts)\n\nPi is different: it gets shared memory, the MCP server and cost read from Pi's\nown session files. When you are signed in, its sessions are uploaded when Pi goes\nidle.\n\n  promptconduit install codex --experimental # one experimental tool\n  promptconduit install all --experimental   # supported + experimental\n\nClaude Code, Cursor, Gemini CLI and Pi also get the PromptConduit MCP server, so\nyour agent can answer cost and budget questions itself (skip with --no-mcp).\n\nThe hooks capture events locally and realtime cost tracking works immediately.\nThis is the Free tier: 100% local — every event is captured to\n~/.promptconduit/events.jsonl and nothing is sent anywhere. Sign in\n(promptconduit login) only if you also want to sync events to\nthe PromptConduit platform. To stay local-only even after signing in, pass\n--local-only.",
       "flags": [
         {
           "name": "experimental",
@@ -2240,7 +2240,7 @@
       "path": "promptconduit sync",
       "usage": "promptconduit sync [tool] [flags]",
       "short": "Sync AI assistant transcripts to PromptConduit",
-      "long": "Sync conversation transcripts from AI coding assistants to PromptConduit.\n\nThis command reads transcript files from your local machine and uploads them\nto PromptConduit for viewing and analysis. Already synced files are tracked\nto avoid duplicate uploads.\n\nSupported tools:\n  - claude-code: Claude Code transcripts from ~/.claude/projects/\n  - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/\n\nExamples:\n  promptconduit sync              # Sync all supported tools\n  promptconduit sync claude-code  # Sync only Claude Code\n  promptconduit sync cursor       # Sync only Cursor\n  promptconduit sync --dry-run    # Show what would be synced, and warn about transcripts near deletion\n  promptconduit sync --dry-run --json   # Retention report only (at-risk count, oldest date)\n  promptconduit sync --force      # Re-sync already synced files\n  promptconduit sync --since 2025-01-01\n  promptconduit sync --limit 10   # Sync only 10 most recent\n\nThe sync state is tracked in ~/.config/promptconduit/sync_state.json",
+      "long": "Sync conversation transcripts from AI coding assistants to PromptConduit.\n\nThis command reads transcript files from your local machine and uploads them\nto PromptConduit for viewing and analysis. Already synced files are tracked\nto avoid duplicate uploads.\n\nSupported tools:\n  - claude-code: Claude Code transcripts from ~/.claude/projects/\n  - cursor: Cursor transcripts from ~/.cursor/projects/*/agent-transcripts/\n  - pi: Pi sessions (experimental), with their token usage. Without a tool\n    name they are included once PromptConduit is set up in Pi\n\nExamples:\n  promptconduit sync              # Sync all supported tools\n  promptconduit sync claude-code  # Sync only Claude Code\n  promptconduit sync cursor       # Sync only Cursor\n  promptconduit sync pi           # Sync only Pi\n  promptconduit sync --dry-run    # Show what would be synced, and warn about transcripts near deletion\n  promptconduit sync --dry-run --json   # Retention report only (at-risk count, oldest date)\n  promptconduit sync --force      # Re-sync already synced files\n  promptconduit sync --since 2025-01-01\n  promptconduit sync --limit 10   # Sync only 10 most recent\n\nThe sync state is tracked in ~/.config/promptconduit/sync_state.json",
       "flags": [
         {
           "name": "delay",
@@ -2624,14 +2624,14 @@
       "path": "promptconduit team export",
       "usage": "promptconduit team export [flags]",
       "short": "Export team spend as CSV",
-      "long": "Export team spend as CSV grouped by client, repo, member, pr or day. Writes to stdout unless -o is given.",
+      "long": "Export team spend as CSV grouped by client, repo, member, pr, day or tool. Writes to stdout unless -o is given.",
       "example": "promptconduit team export --by client --period 90d -o spend.csv\npromptconduit team export --by pr > spend.csv",
       "flags": [
         {
           "name": "by",
           "type": "string",
           "default": "repo",
-          "usage": "Group by: client, repo, member, pr, day"
+          "usage": "Group by: client, repo, member, pr, day, tool"
         },
         {
           "name": "output",
@@ -2831,7 +2831,7 @@
         {
           "name": "by",
           "type": "string",
-          "usage": "Single breakdown: member, repo, client, model, branch, pr, day"
+          "usage": "Single breakdown: member, repo, client, model, branch, pr, day, tool"
         },
         {
           "name": "limit",

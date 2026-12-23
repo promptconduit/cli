@@ -947,7 +947,7 @@
     {
       "name": "team_export_csv",
       "title": "Export team spend (CSV)",
-      "description": "Team spend as CSV text grouped by client, repo, member, pr or day, for invoices or spreadsheets.",
+      "description": "Team spend as CSV text grouped by client, repo, member, pr, day or tool, for invoices or spreadsheets.",
       "read_only": true,
       "destructive": false,
       "idempotent": true,
@@ -962,7 +962,8 @@
               "repo",
               "member",
               "pr",
-              "day"
+              "day",
+              "tool"
             ],
             "type": "string"
           },
@@ -1447,7 +1448,8 @@
               "model",
               "branch",
               "pr",
-              "day"
+              "day",
+              "tool"
             ],
             "type": "string"
           },

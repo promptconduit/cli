@@ -15,8 +15,8 @@ import (
 
 // Pi (https://github.com/earendil-works/pi) writes each session to a JSONL
 // tree of entries. Pi has no hook that reports usage to us, so its cost is
-// read straight from those files whenever a report runs; nothing is copied
-// into the event log and nothing is uploaded.
+// read straight from those files whenever a report runs, and when a signed-in
+// user's sessions are synced; nothing is copied into the event log.
 
 // ToolPi is Pi's capture-tool name.
 const ToolPi = "pi"
@@ -175,7 +175,7 @@ func PiSessionFiles(dirs []string, since time.Time) []string {
 func ReadPiSessions(dirs []string, since time.Time, table *PriceTable) []PiSession {
 	var out []PiSession
 	for _, path := range PiSessionFiles(dirs, since) {
-		if s, ok := readPiSession(path, table); ok {
+		if s, ok := ReadPiSession(path, table); ok {
 			out = append(out, s)
 		}
 	}
@@ -200,7 +200,7 @@ func NewestPiSession(dirs []string, table *PriceTable, match func(PiSession) boo
 	}
 	sort.SliceStable(files, func(i, j int) bool { return written[files[i]].After(written[files[j]]) })
 	for _, p := range files {
-		if s, ok := readPiSession(p, table); ok && len(s.Requests) > 0 && match(s) {
+		if s, ok := ReadPiSession(p, table); ok && len(s.Requests) > 0 && match(s) {
 			return s, true
 		}
 	}
@@ -214,7 +214,7 @@ func FindPiSession(dirs []string, id string, table *PriceTable) (PiSession, bool
 		if !strings.HasSuffix(p, "_"+id+".jsonl") {
 			continue
 		}
-		if s, ok := readPiSession(p, table); ok && s.ID == id {
+		if s, ok := ReadPiSession(p, table); ok && s.ID == id {
 			return s, true
 		}
 	}
@@ -257,7 +257,9 @@ func DedupePiSessions(sessions []PiSession) []PiSession {
 
 var piUsageKey = []byte(`"usage"`)
 
-func readPiSession(path string, table *PriceTable) (s PiSession, ok bool) {
+// ReadPiSession parses and prices one session file; ok is false when it isn't
+// a Pi session or can't be read.
+func ReadPiSession(path string, table *PriceTable) (s PiSession, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
 		return s, false
@@ -287,6 +289,9 @@ func readPiSession(path string, table *PriceTable) (s PiSession, ok bool) {
 		}
 	}
 }
+
+// PiRequestID identifies an entry's usage across copies of the entry.
+func PiRequestID(entryID, timestamp string) string { return "pi:" + entryID + ":" + timestamp }
 
 // request turns an entry into a priced request; ok is false when the entry
 // carries no usage. The entries counted match Pi's getSessionStats.
@@ -326,7 +331,7 @@ func (e piEntry) request(sessionID string, table *PriceTable) (PiRequest, bool) 
 		id = sessionID // version 1 files have no entry ids
 	}
 	req := PiRequest{
-		ID:        "pi:" + id + ":" + e.Timestamp,
+		ID:        PiRequestID(id, e.Timestamp),
 		Timestamp: e.Timestamp,
 		Model:     model,
 		Tokens:    Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite},

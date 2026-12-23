@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/promptconduit/cli/internal/cost"
 )
 
 // timestampRe extracts the first <timestamp>...</timestamp> value from Cursor
@@ -186,11 +188,20 @@ func cursorLineTypeAndRole(line string) (msgType, role string) {
 
 // NewParserForPath returns the transcript parser for a file based on its path.
 // Cursor agent transcripts live under ~/.cursor/projects/.../agent-transcripts/;
-// everything else uses the Claude Code parser.
+// Pi sessions are known by their first line; everything else uses the Claude
+// Code parser.
 func NewParserForPath(path string) (Parser, error) {
 	slash := filepath.ToSlash(path)
 	if strings.Contains(slash, ".cursor/projects") && strings.Contains(slash, "agent-transcripts") {
 		return NewCursorParser()
+	}
+	if PiSessionID(path) != "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return nil, err
+		}
+		cwd, _ := os.Getwd()
+		return NewPiUploadParser(cost.PiSessionDirs(home, cwd)), nil
 	}
 	return NewClaudeCodeParser()
 }

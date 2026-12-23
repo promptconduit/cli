@@ -198,7 +198,7 @@ func mcpTools() []*mcp.Tool {
 			InputSchema: objectSchema(schemaProps{
 				"org":       orgProp,
 				"period":    periodProp,
-				"breakdown": strProp("Return only this breakdown.", "member", "repo", "client", "model", "branch", "pr", "day"),
+				"breakdown": strProp("Return only this breakdown.", "member", "repo", "client", "model", "branch", "pr", "day", "tool"),
 				"limit":     intProp("Max rows per breakdown (default 10).", 1, 500),
 			}),
 			Annotations: readOnly("Team AI spend"),
@@ -235,11 +235,11 @@ func mcpTools() []*mcp.Tool {
 		{
 			Name:        "team_export_csv",
 			Title:       "Export team spend (CSV)",
-			Description: "Team spend as CSV text grouped by client, repo, member, pr or day, for invoices or spreadsheets.",
+			Description: "Team spend as CSV text grouped by client, repo, member, pr, day or tool, for invoices or spreadsheets.",
 			InputSchema: objectSchema(schemaProps{
 				"org":    orgProp,
 				"period": periodProp,
-				"by":     strProp("Grouping (default repo).", "client", "repo", "member", "pr", "day"),
+				"by":     strProp("Grouping (default repo).", "client", "repo", "member", "pr", "day", "tool"),
 			}),
 			Annotations: readOnly("Export team spend"),
 			Handler:     toolTeamExport,
@@ -623,7 +623,7 @@ func toolTeamSpend(_ context.Context, raw json.RawMessage) (interface{}, error) 
 		return nil, err
 	}
 	if _, ok := spendBreakdowns[a.Breakdown]; a.Breakdown != "" && !ok {
-		return nil, fmt.Errorf("breakdown must be one of member, repo, client, model, branch, pr, day")
+		return nil, fmt.Errorf("breakdown must be one of member, repo, client, model, branch, pr, day, tool")
 	}
 	if a.Limit == 0 {
 		a.Limit = 10
