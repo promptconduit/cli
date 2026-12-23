@@ -21,7 +21,7 @@ curl -fsSL https://promptconduit.dev/install | bash
 promptconduit skills generate --local
 ```
 
-Skills are written directly to `~/.claude/skills/` and show up in Claude Code's `/` autocomplete immediately. Reads from Claude Code, OpenAI Codex CLI, and GitHub Copilot CLI — whichever you have installed.
+Skills are written directly to `~/.claude/skills/` and show up in Claude Code's `/` autocomplete immediately. Reads from Claude Code, OpenAI Codex CLI, GitHub Copilot CLI and, once [set up](#pi-experimental), Pi — whichever you have installed.
 
 [Jump to full local skills docs →](#local-skill-generation)
 
@@ -50,7 +50,7 @@ PromptConduit CLI captures prompts, tool executions, and session events from AI 
 | [OpenAI Codex CLI](https://github.com/openai/codex) | Prompts, Tools, Permissions, Sessions |
 | [GitHub Copilot CLI](https://github.com/github/copilot-cli) | Prompts, Tools, Subagents, Errors, Sessions |
 | [Grok Build](https://docs.x.ai/build/features/hooks) | Prompts, Tools, Sessions, Subagents |
-| [Pi](https://github.com/earendil-works/pi) | None: local cost, shared memory and MCP only ([details](#pi-experimental)) |
+| [Pi](https://github.com/earendil-works/pi) | None: local cost, shared memory, skills and MCP only ([details](#pi-experimental)) |
 
 ```bash
 promptconduit install codex --experimental
@@ -72,7 +72,7 @@ promptconduit install pi --experimental
 ```
 
 [Pi](https://github.com/earendil-works/pi) has no hooks to capture events
-with, so it works differently, and nothing from Pi is uploaded:
+with, so it works differently, and nothing from Pi is uploaded to PromptConduit:
 
 - **Cost.** `promptconduit cost` and its `history`, `sessions`, `models`,
   `blocks`, `pace` and `plan-fit` reports read Pi's own session files when they
@@ -86,10 +86,20 @@ with, so it works differently, and nothing from Pi is uploaded:
   `~/.pi/agent/extensions/promptconduit.ts`) adds the project's saved memory
   once per session. If `promptconduit` is missing or slow, Pi carries on
   without it.
+- **Skills.** `promptconduit skills generate --local` learns from your Pi
+  sessions too (a forked or cloned session adds only its new prompts). It sends
+  short prompt excerpts to the AI you use for it, as for every other tool.
+  Installed skills work in both tools: `/name` in Claude Code, `/skill:name` in
+  Pi. There is one file, `.claude/skills/<name>/SKILL.md`, and a link to it in
+  `.agents/skills/<name>`, where Pi looks, so Pi reports no name collision. If
+  Pi already has its own skill with that name, that one is left alone and no
+  link is made. Creating links on Windows needs Developer Mode; otherwise add
+  your `.claude/skills` folder to `skills` in Pi's `settings.json`.
 - **MCP.** The package registers the PromptConduit server while Pi runs;
   `install pi` adds it to `~/.pi/agent/mcp.json`.
 
-`promptconduit uninstall pi` removes what `install pi` wrote and nothing else.
+`promptconduit uninstall pi` removes what `install pi` wrote and the skill links
+(kept while the package is still there), and nothing else.
 Remove the package with `pi remove git:github.com/promptconduit/cli`.
 
 **Local skill generation** (no account required):
@@ -528,15 +538,18 @@ promptconduit skills generate --local --dry-run
 3. `OPENAI_API_KEY` env var — OpenAI fallback (gpt-4o-mini)
 
 **How it works:**
-- Reads transcripts from Claude Code, OpenAI Codex CLI, and GitHub Copilot (whichever are installed)
+- Reads transcripts from Claude Code, OpenAI Codex CLI, GitHub Copilot and [Pi](#pi-experimental) (whichever are installed)
 - Requires ≥ 5 new conversations to detect patterns (use `--force` to override)
-- Writes `SKILL.md` files with YAML frontmatter to `~/.claude/skills/<name>/`
+- Writes `SKILL.md` files with YAML frontmatter to `~/.claude/skills/<name>/`, or the repo's `.claude/skills/<name>/` when run in one, and never overwrites one you edited
+- `promptconduit skills uninstall <name>` removes a skill it wrote
 - Tracks analyzed transcripts by SHA256 hash in `~/.config/promptconduit/local_skills_state.json`
 - Skills appear immediately in Claude Code's `/` autocomplete
 
 **Output example:**
 ```
 Analyzing 47 local transcripts (global)...
+  claude-code: 41 sessions
+  pi: 6 sessions
 Using Claude Code (claude CLI).
 
 Detected 3 skills:

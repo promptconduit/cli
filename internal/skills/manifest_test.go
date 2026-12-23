@@ -129,18 +129,37 @@ func TestAdd_InsertsThenReplaces(t *testing.T) {
 	}
 }
 
-func TestRemove_PresentAndAbsent(t *testing.T) {
-	m := &Manifest{
-		Skills: []Entry{{Name: "a"}, {Name: "b"}, {Name: "c"}},
+func TestSetFiles_DropsEmptyEntry(t *testing.T) {
+	m := &Manifest{Skills: []Entry{{ID: "1", Name: "a"}, {ID: "2", Name: "a"}, {ID: "3", Name: "c"}}}
+	m.SetFiles("2", "a", nil)
+	m.SetFiles("3", "c", []File{{Path: "/x"}})
+	m.SetFiles("missing", "a", nil)
+	if len(m.Skills) != 2 || m.Skills[0].ID != "1" || len(m.Find("c").Files) != 1 {
+		t.Errorf("after SetFiles: %+v", m.Skills)
 	}
-	if !m.Remove("b") {
-		t.Error("Remove(b) = false, want true")
+}
+
+func TestAdd_TracksEveryCopy(t *testing.T) {
+	dir := t.TempDir()
+	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	for _, p := range []string{one, two} {
+		if err := os.WriteFile(p, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if len(m.Skills) != 2 || m.Find("b") != nil {
-		t.Errorf("after Remove(b): %+v", m.Skills)
+	m := &Manifest{}
+	m.Add(Entry{ID: "a", Name: "x", Files: []File{{Path: one, SHA256: "1"}, {Path: filepath.Join(dir, "gone")}}})
+	m.Add(Entry{ID: "a", Name: "x", Files: []File{{Path: two, SHA256: "2"}}})
+	if len(m.Skills) != 1 || len(m.Skills[0].Files) != 2 || m.RecordedSHA(one) != "1" {
+		t.Fatalf("a second checkout lost the first: %+v", m.Skills)
 	}
-	if m.Remove("missing") {
-		t.Error("Remove(missing) = true, want false")
+	// Another skill of the same name takes over one path; the other stays.
+	m.Add(Entry{ID: "b", Name: "x", Files: []File{{Path: one, SHA256: "3"}}})
+	if owner, sha := m.Owner(one); owner != "b" || sha != "3" {
+		t.Errorf("Owner(one) = %s %s", owner, sha)
+	}
+	if owner, _ := m.Owner(two); owner != "a" {
+		t.Errorf("Owner(two) = %s", owner)
 	}
 }
 

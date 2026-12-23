@@ -421,7 +421,7 @@
     {
       "name": "skills_delete",
       "title": "Delete a skill",
-      "description": "Soft-delete a skill on the platform so it disappears from every list. Use it for duplicates or skills you will never want; skills_reject is enough to hide one. Needs confirm: true after the user has agreed. A deleted skill no longer resolves, so don't retry on a not-found error.",
+      "description": "Soft-delete a skill on the platform so it disappears from every list. Use it for duplicates or skills you will never want; skills_reject is enough to hide one. Copies installed on this machine are removed too, except a SKILL.md the user edited. Needs confirm: true after the user has agreed. A deleted skill no longer resolves, so don't retry on a not-found error.",
       "read_only": false,
       "destructive": true,
       "idempotent": false,
@@ -494,7 +494,7 @@
     {
       "name": "skills_install",
       "title": "Install a skill",
-      "description": "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
+      "description": "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. With Pi set up it is also linked into .agents/skills, where Pi runs it as /skill:<name>. Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
       "read_only": false,
       "destructive": false,
       "idempotent": true,
@@ -654,9 +654,9 @@
     {
       "name": "skills_retire",
       "title": "Retire a skill",
-      "description": "Archive a skill so it leaves every skills_list filter. Use it when the user chooses to retire a skill flagged \"may be outdated\" (health.status \"outdated\"). Installed SKILL.md files are not touched. Only call it after the user has chosen to retire this skill.",
+      "description": "Archive a skill so it leaves every skills_list filter. Use it when the user chooses to retire a skill flagged \"may be outdated\" (health.status \"outdated\"). Copies installed on this machine are removed too (removed_files), except a SKILL.md the user edited (kept_files). Only call it after the user has chosen to retire this skill.",
       "read_only": false,
-      "destructive": false,
+      "destructive": true,
       "idempotent": true,
       "open_world": false,
       "input_schema": {

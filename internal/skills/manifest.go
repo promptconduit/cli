@@ -42,7 +42,11 @@ type File struct {
 	// Path is the absolute path to the installed file.
 	Path string `json:"path"`
 	// SHA256 is the hex-encoded sha256 of the file contents at install time.
+	// Empty for a link.
 	SHA256 string `json:"sha256"`
+	// LinkTo is set when Path is a symlink to an installed skill's folder:
+	// the link's text, as written.
+	LinkTo string `json:"link_to,omitempty"`
 }
 
 // Entry is one installed skill in the manifest.
@@ -145,41 +149,107 @@ func (m *Manifest) Find(name string) *Entry {
 	return nil
 }
 
-// RecordedSHA returns the sha256 the manifest recorded for the file at
-// path, from any entry, or "" if no entry wrote that file.
-func (m *Manifest) RecordedSHA(path string) string {
+// Entries returns a copy of the entries match accepts (all when nil), so the
+// manifest can be changed while looping over them.
+func (m *Manifest) Entries(match func(Entry) bool) []Entry {
+	var out []Entry
+	for _, e := range m.Skills {
+		if match == nil || match(e) {
+			e.Files = append([]File(nil), e.Files...)
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
+// Owner returns the id of the entry that wrote the file at path and the
+// sha256 it recorded, or "" for both if no entry did.
+func (m *Manifest) Owner(path string) (id, sha string) {
 	for _, e := range m.Skills {
 		for _, f := range e.Files {
 			if f.Path == path {
-				return f.SHA256
+				return e.ID, f.SHA256
 			}
 		}
 	}
-	return ""
+	return "", ""
 }
 
-// Add inserts or replaces the entry keyed by Name. Replacement matches the
-// semantics of "I just (re)installed this skill — record the new state."
+// RecordedSHA returns the sha256 the manifest recorded for the file at
+// path, from any entry, or "" if no entry wrote that file.
+func (m *Manifest) RecordedSHA(path string) string {
+	_, sha := m.Owner(path)
+	return sha
+}
+
+// Add records an installed skill, keyed by ID and Name. Files the entry
+// already had elsewhere (another checkout, a link) stay tracked while they
+// exist, so uninstalling finds every copy. A file belongs to one entry: the
+// last to write it.
 func (m *Manifest) Add(entry Entry) {
-	for i := range m.Skills {
-		if m.Skills[i].Name == entry.Name {
-			m.Skills[i] = entry
-			return
-		}
+	written := map[string]bool{}
+	for _, f := range entry.Files {
+		written[f.Path] = true
 	}
-	m.Skills = append(m.Skills, entry)
+	var kept []Entry
+	replaced := false
+	for _, e := range m.Skills {
+		var files []File
+		for _, f := range e.Files {
+			if !written[f.Path] {
+				files = append(files, f)
+			}
+		}
+		if e.ID == entry.ID && e.Name == entry.Name {
+			for _, f := range files {
+				if _, err := os.Lstat(f.Path); err == nil {
+					entry.Files = append(entry.Files, f)
+				}
+			}
+			replaced = true
+			kept = append(kept, entry)
+			continue
+		}
+		if len(files) == 0 && len(e.Files) > 0 {
+			continue
+		}
+		e.Files = files
+		kept = append(kept, e)
+	}
+	if !replaced {
+		kept = append(kept, entry)
+	}
+	m.Skills = kept
 }
 
-// Remove deletes the entry with the given name. Returns true if an entry
-// was removed, false if it wasn't tracked.
-func (m *Manifest) Remove(name string) bool {
-	for i := range m.Skills {
-		if m.Skills[i].Name == name {
-			m.Skills = append(m.Skills[:i], m.Skills[i+1:]...)
-			return true
+// AddFile records one more file for an existing entry, taking it over from
+// any other entry.
+func (m *Manifest) AddFile(id, name string, file File) {
+	for _, e := range m.Entries(func(e Entry) bool { return e.ID == id && e.Name == name }) {
+		e.Files = append([]File{file}, e.Files...)
+		for i := 1; i < len(e.Files); i++ {
+			if e.Files[i].Path == file.Path {
+				e.Files = append(e.Files[:i], e.Files[i+1:]...)
+				break
+			}
 		}
+		m.Add(e)
 	}
-	return false
+}
+
+// SetFiles replaces an entry's files; with none left the entry is dropped.
+func (m *Manifest) SetFiles(id, name string, files []File) {
+	for i := range m.Skills {
+		if m.Skills[i].ID != id || m.Skills[i].Name != name {
+			continue
+		}
+		if len(files) == 0 {
+			m.Skills = append(m.Skills[:i], m.Skills[i+1:]...)
+		} else {
+			m.Skills[i].Files = files
+		}
+		return
+	}
 }
 
 // HashContent returns the hex sha256 of data. Used at install time to

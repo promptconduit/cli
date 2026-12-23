@@ -97,9 +97,9 @@ func skillsMCPTools() []*mcp.Tool {
 			Name:  "skills_retire",
 			Title: "Retire a skill",
 			Description: "Archive a skill so it leaves every skills_list filter. Use it when the user chooses to retire a skill flagged \"may be outdated\" (health.status \"outdated\"). " +
-				"Installed SKILL.md files are not touched. Only call it after the user has chosen to retire this skill.",
+				"Copies installed on this machine are removed too (removed_files), except a SKILL.md the user edited (kept_files). Only call it after the user has chosen to retire this skill.",
 			InputSchema: objectSchema(schemaProps{"skill": skillProp}, "skill"),
-			Annotations: teamWrite("Retire a skill", false, true),
+			Annotations: teamWrite("Retire a skill", true, true),
 			Handler:     toolSkillsRetire,
 		},
 		{
@@ -115,6 +115,7 @@ func skillsMCPTools() []*mcp.Tool {
 			Name:  "skills_install",
 			Title: "Install a skill",
 			Description: "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. " +
+				"With Pi set up it is also linked into .agents/skills, where Pi runs it as /skill:<name>. " +
 				"Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. " +
 				"A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. " +
 				"Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, " +
@@ -135,7 +136,7 @@ func skillsMCPTools() []*mcp.Tool {
 			Name:  "skills_delete",
 			Title: "Delete a skill",
 			Description: "Soft-delete a skill on the platform so it disappears from every list. Use it for duplicates or skills you will never want; " +
-				"skills_reject is enough to hide one. Needs confirm: true after the user has agreed. A deleted skill no longer resolves, so don't retry on a not-found error.",
+				"skills_reject is enough to hide one. Copies installed on this machine are removed too, except a SKILL.md the user edited. Needs confirm: true after the user has agreed. A deleted skill no longer resolves, so don't retry on a not-found error.",
 			InputSchema: objectSchema(schemaProps{"skill": skillProp, "confirm": confirmProp}, "skill", "confirm"),
 			Annotations: teamWrite("Delete a skill", true, false),
 			Handler:     toolSkillsDelete,
@@ -419,7 +420,7 @@ func skillHealthTool(raw json.RawMessage, retire bool) (interface{}, error) {
 		out["result"] = done
 		if retire {
 			out["state"] = "retired"
-			out["next"] = "Remove an installed copy with promptconduit skills uninstall <name> if the user wants it gone locally too."
+			addRemovedSkill(out, id)
 		}
 		return out, nil
 	})
@@ -489,7 +490,8 @@ func toolSkillsInstall(_ context.Context, raw json.RawMessage) (interface{}, err
 			targets = []map[string]interface{}{skill}
 		}
 
-		opts := installOptions{cwd: cwd, scope: a.Scope, force: a.Force}
+		var notes []string
+		opts := installOptions{cwd: cwd, scope: a.Scope, force: a.Force, note: func(m string) { notes = append(notes, m) }}
 		var installed, skipped, failed []map[string]interface{}
 		for _, skill := range targets {
 			name, _ := skill["name"].(string)
@@ -521,6 +523,9 @@ func toolSkillsInstall(_ context.Context, raw json.RawMessage) (interface{}, err
 			out["note"] = "No approved skills to install. Approve one with skills_approve first."
 		} else if len(installed) > 0 {
 			out["note"] = "Claude Code picks up new skills on its next session; the slash command is /<name>."
+		}
+		if len(notes) > 0 {
+			out["pi_notes"] = notes
 		}
 		if len(failed) > 0 {
 			// Return the breakdown rather than an error: the MCP server drops
@@ -557,6 +562,8 @@ func toolSkillsDelete(_ context.Context, raw json.RawMessage) (interface{}, erro
 			return nil, teamAPIError("failed to delete skill", resp)
 		}
 		name, _ := skill["name"].(string)
-		return map[string]interface{}{"deleted": true, "id": id, "name": name}, nil
+		out := map[string]interface{}{"deleted": true, "id": id, "name": name}
+		addRemovedSkill(out, id)
+		return out, nil
 	})
 }

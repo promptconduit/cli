@@ -10,8 +10,8 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit install codex`** — OpenAI Codex CLI hooks (`~/.codex/hooks.json`) (experimental: behind --experimental).
 - **`promptconduit install copilot`** — GitHub Copilot CLI hooks (`~/.copilot/hooks/promptconduit.json`) (experimental: behind --experimental).
 - **`promptconduit install grok`** — Grok Build hooks (`~/.grok/hooks/promptconduit.json`) (experimental: behind --experimental).
-- **`promptconduit install pi`** — [Pi](https://github.com/earendil-works/pi): an extension (`~/.pi/agent/extensions/promptconduit.ts`) that adds the project's memory once per session, the MCP server (`~/.pi/agent/mcp.json`), and local cost read from Pi's own session files. No events are captured or uploaded (experimental: behind --experimental).
-- **Pi package** — `pi install git:github.com/promptconduit/cli`: the same memory-at-start extension, the MCP server (registered while Pi runs) and the PromptConduit skill, without `install pi`. Works alongside it: memory is added once. Without the CLI, Pi starts normally and shows one line on how to install it.
+- **`promptconduit install pi`** — [Pi](https://github.com/earendil-works/pi): an extension (`~/.pi/agent/extensions/promptconduit.ts`) that adds the project's memory once per session, the MCP server (`~/.pi/agent/mcp.json`), local cost read from Pi's own session files, and links to your installed skills so they run as `/skill:<name>`. No events are captured or uploaded (experimental: behind --experimental).
+- **Pi package** — `pi install git:github.com/promptconduit/cli`: the same memory-at-start extension, the MCP server (registered while Pi runs) and the PromptConduit skill, without `install pi`; installed skills are linked for Pi too. Works alongside it: memory is added once. Without the CLI, Pi starts normally and shows one line on how to install it.
 - **`promptconduit install [tool...] | all`** — interactive multi-select or several tools at once; `--no-mcp`, `--no-extension`, `--local-only`, `--experimental`.
 - **`promptconduit uninstall <tool>`** — removes PromptConduit hooks from a tool.
 - **Local event log** — every event is written as a v2 envelope to `~/.promptconduit/events.jsonl` before any send, with secret-looking values redacted.
@@ -112,17 +112,17 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 
 ## Skills
 
-- **`promptconduit skills generate --local`** — detects skills from local Claude Code, Codex and Copilot transcripts using your own AI subscription, no account; `--tool`, `--repo`, `--force`, `--dry-run`.
+- **`promptconduit skills generate --local`** — detects skills from local Claude Code, Codex, Copilot and Pi (with `install pi` or the Pi package) transcripts using your own AI subscription, no account; `--tool`, `--repo`, `--force`, `--dry-run`.
 - **`promptconduit skills generate`** — runs skill detection on the platform over your synced transcripts.
 - **`promptconduit skills list`** — lists detected skills; `--filter new|ready|outdated|removed|all`, `--type`, `--approved`, `--repo`, `--limit`, `--format`.
 - **`promptconduit skills patterns`** — recurring prompt themes that skill detection is based on.
 - **`promptconduit skills approve|reject [name|uuid]`** — marks a skill approved (Ready) or rejected (Removed).
-- **`promptconduit skills install [name|uuid]`** — writes an approved skill to `.claude/skills/<name>/SKILL.md`; `--all`, `--scope project|global`, `--force`.
+- **`promptconduit skills install [name|uuid]`** — writes an approved skill to `.claude/skills/<name>/SKILL.md`, and links it into `.agents/skills/<name>` when Pi is set up; `--all`, `--scope project|global`, `--force`.
 - **`promptconduit skills install --org <team>`** — installs the team's merged skill bundle for this repo (`.claude/skills/INDEX.md` + per-skill files); `--repo`.
 - **`promptconduit skills uninstall [name]`** — removes installed skills; `--all`, `--force`.
 - **`promptconduit skills sync`** — installs approved skills to `~/.claude/commands/`; `--org` pulls the team bundle instead; `--dir`.
-- **`promptconduit skills retire|keep [name|uuid]`** — archives an outdated skill, or keeps it and hides its "may be outdated" flag for 30 days.
-- **`promptconduit skills delete [name|uuid]`** — soft-deletes a skill on the platform; `--yes`.
+- **`promptconduit skills retire|keep [name|uuid]`** — archives an outdated skill and removes its installed copies (not one you edited), or keeps it and hides its "may be outdated" flag for 30 days.
+- **`promptconduit skills delete [name|uuid]`** — soft-deletes a skill on the platform and removes its installed copies (not one you edited); `--yes`.
 - **`promptconduit skills impact`** — compares per-repo session cost before vs after the first approved skill.
 
 ## Graph

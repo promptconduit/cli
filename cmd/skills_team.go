@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/promptconduit/cli/internal/client"
@@ -115,7 +116,11 @@ func installTeamBundle(c *client.Client, manifest *skillspkg.Manifest, org teamO
 		inBundle[name] = true
 		target := filepath.Join(root, filepath.FromSlash(f.Path))
 		row := teamBundleRow{Name: name, Path: target}
-		switch err := writeBundleFile(manifest, id, name, target, f.Content, opts); {
+		err := writeBundleFile(manifest, id, name, target, f.Content, opts)
+		if f.Name != "" && (err == nil || errors.Is(err, errAlreadyCurrent)) {
+			opts.say(ensurePiLink(manifest, id, name, target))
+		}
+		switch {
 		case err == nil:
 			res.Installed = append(res.Installed, row)
 		case errors.Is(err, errAlreadyCurrent):
@@ -135,12 +140,12 @@ func installTeamBundle(c *client.Client, manifest *skillspkg.Manifest, org teamO
 	// ones we wrote and nobody has edited since.
 	var stale []string
 	for _, e := range manifest.Skills {
-		if e.ID == id && !inBundle[e.Name] {
+		if e.ID == id && !inBundle[e.Name] && hasFileUnder(e, root) {
 			stale = append(stale, e.Name)
 		}
 	}
 	for _, name := range stale {
-		row, err := removeTrackedFiles(manifest, name)
+		row, err := removeTeamSkill(manifest, id, name, root)
 		switch {
 		case err == nil:
 			row.Reason = "no longer in the team bundle"
@@ -194,29 +199,31 @@ func writeBundleFile(manifest *skillspkg.Manifest, id, name, target, content str
 	return nil
 }
 
-// removeTrackedFiles deletes an entry's files if none was edited since it
-// was written, then drops the entry. An edited file leaves everything as is.
-func removeTrackedFiles(manifest *skillspkg.Manifest, name string) (teamBundleRow, error) {
-	entry := manifest.Find(name)
+func hasFileUnder(e skillspkg.Entry, root string) bool {
+	for _, f := range e.Files {
+		if strings.HasPrefix(f.Path, root+string(filepath.Separator)) {
+			return true
+		}
+	}
+	return false
+}
+
+// removeTeamSkill deletes a team skill's files in this checkout, unless its
+// SKILL.md was edited since it was written.
+func removeTeamSkill(manifest *skillspkg.Manifest, id, name, root string) (teamBundleRow, error) {
 	row := teamBundleRow{Name: name}
-	if entry == nil {
-		return row, errNotTracked
-	}
-	if len(entry.Files) > 0 {
-		row.Path = entry.Files[0].Path
-	}
-	for _, f := range entry.Files {
-		if onDisk, _ := skillspkg.HashFile(f.Path); onDisk != "" && onDisk != f.SHA256 {
+	for _, e := range manifest.Entries(func(e skillspkg.Entry) bool { return e.ID == id && e.Name == name }) {
+		removed, kept, err := removeSkillFiles(manifest, e, root, false)
+		if paths := append(kept, removed...); len(paths) > 0 {
+			row.Path = paths[0]
+		}
+		if err != nil {
+			return row, err
+		}
+		if len(kept) > 0 {
 			return row, errAbortLocalChanges
 		}
 	}
-	for _, f := range entry.Files {
-		if err := os.Remove(f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return row, fmt.Errorf("remove %s: %w", f.Path, err)
-		}
-		_ = removeEmptyDir(filepath.Dir(f.Path))
-	}
-	manifest.Remove(name)
 	return row, nil
 }
 

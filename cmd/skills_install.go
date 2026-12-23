@@ -46,6 +46,9 @@ The argument is matched as a UUID first, falling back to skill name. If
 multiple skills share the same name (common after re-running 'generate'),
 the command errors with each candidate's UUID so you can disambiguate.
 
+If PromptConduit is set up in Pi (its Pi package, or install pi), the skill is also linked into
+.agents/skills/<name>, where Pi finds it as /skill:<name>.
+
 With --org, installs the team's bundle for this checkout's repo instead:
 every teammate's approved skills for the repo, merged, written as
 .claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.
@@ -73,7 +76,7 @@ var skillsUninstallCmd = &cobra.Command{
 
 Refuses if the file on disk has been modified since install (sha mismatch),
 unless --force is given. Skills not tracked by the local manifest are
-never touched.
+never touched. The link made for Pi goes with the skill.
 
 Examples:
   promptconduit skills uninstall shipping-features
@@ -116,7 +119,8 @@ var skillsDeleteCmd = &cobra.Command{
 The row stays in the platform DB for audit; deletion is reversible by
 the platform team if needed. Use this to clean up duplicates created by
 re-running 'skills generate', or to permanently remove a skill you've
-already rejected.
+already rejected. Copies installed on this machine are removed too, except
+a SKILL.md you edited.
 
 Refuses unless you confirm at the prompt or pass --yes. On non-TTY
 (scripts, CI) --yes is required.
@@ -160,6 +164,7 @@ func runSkillsDelete(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("delete %s: %s", name, resp.Error)
 	}
 	cmd.Printf("Deleted %s (%s)\n", name, id)
+	reportRemovedSkill(cmd.OutOrStderr(), id)
 	return nil
 }
 
@@ -282,6 +287,19 @@ type installOptions struct {
 	// since install. nil means refuse.
 	askOverwrite func(name string) bool
 	out          io.Writer // progress line per skill; nil for none
+	// note receives what the user should know about a skill that did install
+	// (Pi can't see it). nil prints it to out.
+	note func(msg string)
+}
+
+func (o installOptions) say(msg string) {
+	switch {
+	case msg == "":
+	case o.note != nil:
+		o.note(msg)
+	case o.out != nil:
+		_, _ = fmt.Fprintf(o.out, "  [NOTE] %s\n", msg)
+	}
 }
 
 func installOne(cmd *cobra.Command, apiClient *client.Client, manifest *skillspkg.Manifest, skill map[string]interface{}) error {
@@ -330,15 +348,16 @@ func installSkill(apiClient *client.Client, manifest *skillspkg.Manifest, skill 
 
 	// Idempotency check: if we already track this skill at the same sha,
 	// the file on disk almost certainly hasn't drifted — fast no-op.
-	existing := manifest.Find(name)
-	if existing != nil && existing.PlatformSHA256 == platformSHA && fileExistsAtSha(target, platformSHA) {
+	recordedSHA := manifest.RecordedSHA(target)
+	if owner, _ := manifest.Owner(target); owner == id && recordedSHA == platformSHA && fileExistsAtSha(target, platformSHA) {
+		opts.say(ensurePiLink(manifest, id, name, target))
 		return target, errAlreadyCurrent
 	}
 	// A file we didn't write (hand-made, or edited since install) is never
 	// replaced silently: refuse unless forced or the caller can ask.
 	if !opts.force && fileExists(target) {
 		diskSHA, _ := skillspkg.HashFile(target)
-		known := diskSHA == platformSHA || (existing != nil && diskSHA == existing.PlatformSHA256)
+		known := diskSHA == platformSHA || diskSHA == recordedSHA
 		if diskSHA != "" && !known {
 			if opts.askOverwrite == nil || !opts.askOverwrite(name) {
 				return target, errAbortLocalChanges
@@ -367,6 +386,7 @@ func installSkill(apiClient *client.Client, manifest *skillspkg.Manifest, skill 
 	if opts.out != nil {
 		_, _ = fmt.Fprintf(opts.out, "  [OK]   %s → %s\n", name, target)
 	}
+	opts.say(ensurePiLink(manifest, id, name, target))
 	return target, nil
 }
 
@@ -385,8 +405,12 @@ func runSkillsUninstall(cmd *cobra.Command, args []string) error {
 
 	var names []string
 	if skillsUninstallAll {
+		seen := map[string]bool{}
 		for _, e := range manifest.Skills {
-			names = append(names, e.Name)
+			if !seen[e.Name] {
+				seen[e.Name] = true
+				names = append(names, e.Name)
+			}
 		}
 		if len(names) == 0 {
 			cmd.Println("No PromptConduit-installed skills to uninstall.")
@@ -427,27 +451,21 @@ func runSkillsUninstall(cmd *cobra.Command, args []string) error {
 var errNotTracked = errors.New("not tracked by manifest")
 
 func uninstallOne(cmd *cobra.Command, manifest *skillspkg.Manifest, name string) error {
-	entry := manifest.Find(name)
-	if entry == nil {
+	entries := manifest.Entries(func(e skillspkg.Entry) bool { return e.Name == name })
+	if len(entries) == 0 {
 		return errNotTracked
 	}
-
-	for _, f := range entry.Files {
-		// Hand-edit check (skip the sha verification with --force).
-		if !skillsUninstallForce && fileExists(f.Path) {
-			onDisk, _ := skillspkg.HashFile(f.Path)
-			if onDisk != "" && onDisk != f.SHA256 {
-				return errAbortLocalChanges
-			}
+	var edited bool
+	for _, e := range entries {
+		_, kept, err := removeSkillFiles(manifest, e, "", skillsUninstallForce)
+		if err != nil {
+			return err
 		}
-		if err := os.Remove(f.Path); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("remove %s: %w", f.Path, err)
-		}
-		// Best-effort: clean up the skill's parent dir if empty.
-		_ = removeEmptyDir(filepath.Dir(f.Path))
+		edited = edited || len(kept) > 0
 	}
-
-	manifest.Remove(name)
+	if edited {
+		return errAbortLocalChanges
+	}
 	cmd.Printf("  [OK]   %s\n", name)
 	return nil
 }
