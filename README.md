@@ -609,10 +609,11 @@ Detected 3 skills:
 
 ## Free Tier — Local-Only Mode
 
-PromptConduit has a **Free tier that is 100% local**: every event is captured to
-a file on your machine and **none of your event data is ever sent to the cloud**.
-You register for free, and your prompts, sessions, and costs never leave your
-computer. The only network calls are the update check, the public rate-card
+Until you sign in, PromptConduit is local: every event is captured to a file on
+your machine and **none of your event data is sent to the cloud**. If you sign
+in (`promptconduit login`, free accounts included), your sessions sync: prompts,
+replies, tool output and costs are uploaded to your account. Local-only mode
+stops that. Without an account, the only automatic network calls are the update check, the public rate-card
 refresh, and an anonymous daily usage ping you can turn off (see
 [Anonymous usage ping](#anonymous-usage-ping)). MCP usage events are off
 unless you turn them on (see [MCP usage events](#mcp-usage-events-opt-in)).
@@ -656,7 +657,7 @@ the CLI would POST to `/v1/events/raw`:
 This format is a stable contract for local tooling (e.g. an editor extension
 that reads `events.jsonl` to show a live cost estimator). Secrets matching
 well-known patterns (API keys, bearer tokens) are redacted before write; the
-file rotates to `events.jsonl.1` at 50MB. Disable all local logging — including
+file keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
 this file — with `PROMPTCONDUIT_EVENT_LOG=0` or
 `promptconduit config set --disable-event-log=true`.
 
@@ -1024,7 +1025,14 @@ make snapshot
 ## Privacy & Security
 
 - **Open Source**: Full transparency on what data is captured
-- **Minimal**: Only captures events needed for analysis
+- **What's captured**: each hook event as the AI tool sent it, which can include
+  your prompts, the replies, tool inputs and tool output, plus git context and
+  cost
+- **What's uploaded**: nothing until you sign in. Then those events and your
+  Claude Code and Pi session transcripts go to your account; Cursor transcripts
+  go only when you run `promptconduit sync`. Common secret formats are masked and
+  images in tool results are left out. Files you attach to a Claude Code prompt
+  are uploaded as they are
 - **Secure**: HTTPS with API key authentication
 - **Non-blocking**: Never interferes with your workflow
 - **Free / local-only tier**: With no API key (or `--local-only`), events are
@@ -1032,7 +1040,7 @@ make snapshot
   cloud**. See [Free Tier — Local-Only Mode](#free-tier--local-only-mode).
 - **Local event capture log**: Every event is written to
   `~/.promptconduit/events.jsonl` (mode `0644`) before any send, with secrets
-  redacted; rotates at 50MB. Disable with `PROMPTCONDUIT_EVENT_LOG=0`.
+  redacted; kept 30 days by default. Disable with `PROMPTCONDUIT_EVENT_LOG=0`.
 - **Local outbound mirror**: Every HTTP request the CLI makes is also
   written to `~/.config/promptconduit/outbound.ndjson` (mode `0600`,
   owner-only) so you can tail it with `promptconduit watch`.
