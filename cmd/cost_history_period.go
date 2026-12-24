@@ -5,6 +5,8 @@ import (
 	"io"
 	"sort"
 	"time"
+
+	"github.com/promptconduit/cli/internal/cost"
 )
 
 // costPeriod is one `cost history --by week|month` row. Period is an ISO week
@@ -24,6 +26,8 @@ type costPeriod struct {
 	Fallback            int               `json:"fallback_priced,omitempty"`
 	FallbackModels      map[string]string `json:"fallback_models,omitempty"`
 	Currency            string            `json:"currency"`
+	// Retirements lists announced retirements of models used in the period.
+	Retirements []cost.Retirement `json:"retirements"`
 }
 
 func isPeriodGrouping(by string) bool { return by == "week" || by == "month" }
@@ -57,6 +61,7 @@ func rollupCostDays(days []costDay, by string) []costDay {
 	out := make([]costDay, 0, len(byKey))
 	for _, p := range byKey {
 		p.finishRates()
+		p.finishRetirements()
 		out = append(out, *p)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Day > out[j].Day })
@@ -76,6 +81,9 @@ func (d *costDay) add(o costDay) {
 	d.Requests += o.Requests
 	d.MissingUsage += o.MissingUsage
 	d.pricedTokens += o.pricedTokens
+	for m := range o.models {
+		d.addModel(m)
+	}
 	for m, n := range o.UnpricedModels {
 		d.addUnpriced(m, n)
 	}
@@ -108,6 +116,7 @@ func costPeriods(rows []costDay) []costPeriod {
 			Fallback:            r.Fallback,
 			FallbackModels:      r.FallbackModels,
 			Currency:            r.Currency,
+			Retirements:         r.Retirements,
 		})
 	}
 	return out

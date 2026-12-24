@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/promptconduit/cli/internal/cost"
 	"github.com/spf13/cobra"
 )
 
@@ -123,5 +124,10 @@ func runCostHistoryAnomalies(cmd *cobra.Command) error {
 	}
 	_, _ = fmt.Fprintf(out, "Anomaly: USD per request at least %.1fx the median of the preceding %d days (needs %d+ requests that day and %d+ prior days of data). %d flagged.\n",
 		anomalyRatio, anomalyBaselineDays, anomalyMinRequests, anomalyMinPriorDays, flagged)
+	lists := make([][]cost.Retirement, len(days))
+	for i, d := range days {
+		lists[i] = d.Retirements
+	}
+	printRetirementWarnings(out, lists...)
 	return nil
 }

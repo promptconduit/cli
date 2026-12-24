@@ -90,3 +90,16 @@ func TestRollupCountsUnpricedAndFallback(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestRollupKeepsRetirements(t *testing.T) {
+	day := costDay{Day: "2026-10-05"}
+	day.addModel("claude-opus-4-1")
+	day.finishRetirements()
+	if len(day.Retirements) == 0 {
+		t.Fatal("test model has no announced retirement")
+	}
+	got := costPeriods(rollupCostDays([]costDay{day, {Day: "2026-10-06"}}, "week"))
+	if len(got) != 1 || len(got[0].Retirements) != len(day.Retirements) {
+		t.Errorf("got %+v", got)
+	}
+}

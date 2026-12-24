@@ -126,5 +126,6 @@ func runCostHistoryCompare(out io.Writer) error {
 		printPeriodRows(out, periods, costBy)
 	}
 	printCompareSummary(out, c)
+	printRetirementWarnings(out, dayRetirements(c.Days)...)
 	return nil
 }
