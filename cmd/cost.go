@@ -89,6 +89,11 @@ log only keeps its retention window.
 
   --hourly   group by local hour of day (24 buckets) over the whole window
   --by tool  one row per day and capture tool (e.g. claude-code, cursor, pi)
+  --by week  one row per ISO week (Monday start), e.g. 2026-W53
+  --by month one row per calendar month, e.g. 2026-12
+
+Week and month rows cover only the days inside --days, so the oldest one may be
+partial. --compare works with them.
 
 Everything is computed locally. --json works with every form.`,
 	SilenceUsage: true,
@@ -133,7 +138,7 @@ func init() {
 
 	costHistoryCmd.Flags().IntVar(&costDays, "days", 7, "number of days to include (1-365)")
 	costHistoryCmd.Flags().BoolVar(&costHourly, "hourly", false, "group by local hour of day instead of by day")
-	costHistoryCmd.Flags().StringVar(&costBy, "by", "", "split each day by capture tool (value: tool)")
+	costHistoryCmd.Flags().StringVar(&costBy, "by", "", "group rows: tool (each day by capture tool), week (ISO, Monday start) or month")
 	costHistoryCmd.Flags().BoolVar(&costCompare, "compare", false, "also total the N days before the window and show the percent change")
 	costHistoryCmd.Flags().BoolVar(&costAnomalies, "anomalies", false, "flag days whose USD per request is at least 1.5x the median of the preceding 14 days (needs 20+ requests that day and 7+ prior days of data)")
 	costHistoryCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a table")
