@@ -351,7 +351,7 @@ func runCostSession(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 	if costJSON {
-		data, err := json.Marshal(summary)
+		data, err := json.Marshal(newSessionReport(summary))
 		if err != nil {
 			return err
 		}
@@ -360,6 +360,7 @@ func runCostSession(cmd *cobra.Command, args []string) error {
 	}
 	renderSessionHuman(out, summary)
 	printMissingUsageNote(out, summary.MissingUsageRequests, summary.Requests+summary.MissingUsageRequests)
+	printRetirementWarnings(out, newSessionReport(summary).Retirements)
 	maybeTeamNudge(out)
 	return nil
 }
