@@ -491,8 +491,8 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if costDays > maxCostDays {
 		return fmt.Errorf("--days must be at most %d, got %d", maxCostDays, costDays)
 	}
-	if costBy != "" && costBy != "tool" {
-		return fmt.Errorf("--by must be \"tool\", got %q", costBy)
+	if costBy != "" && costBy != "tool" && !isPeriodGrouping(costBy) {
+		return fmt.Errorf("--by must be \"tool\", \"week\" or \"month\", got %q", costBy)
 	}
 	if costHourly && costBy != "" {
 		return fmt.Errorf("--hourly and --by cannot be combined")
@@ -502,8 +502,8 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		if costAnomalies {
 			return fmt.Errorf("--anomalies cannot be combined with --hourly, --by or --compare")
 		}
-		if costHourly || costBy != "" {
-			return fmt.Errorf("--compare cannot be combined with --hourly or --by")
+		if costHourly || costBy == "tool" {
+			return fmt.Errorf("--compare cannot be combined with --hourly or --by tool")
 		}
 		return runCostHistoryCompare(out)
 	}
@@ -531,11 +531,20 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		return printHourly(cmd, hourlyBuckets(days))
 	}
 
+	byPeriod := isPeriodGrouping(costBy)
+	if byPeriod {
+		days = rollupCostDays(days, costBy)
+	}
+
 	if costJSON {
 		if days == nil {
 			days = []costDay{}
 		}
-		data, err := json.Marshal(days)
+		var rows any = days
+		if byPeriod {
+			rows = costPeriods(days)
+		}
+		data, err := json.Marshal(rows)
 		if err != nil {
 			return err
 		}
@@ -569,11 +578,17 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if byTool {
 		hdrTool = fmt.Sprintf(" %-12s", "TOOL")
 	}
-	_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s %12s %10s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ", "USD/1M tok", "Cache hit")
+	if byPeriod {
+		printPeriodRows(out, days, costBy)
+	} else {
+		_, _ = fmt.Fprintf(out, "%-12s%s %12s %10s %12s %12s %14s %12s %10s\n", "DAY", hdrTool, "COST (USD)", "REQUESTS", "INPUT", "OUTPUT", "CACHE READ", "USD/1M tok", "Cache hit")
+	}
 	var total, subagent float64
 	unpriced, requests, missing := 0, 0, 0
 	for _, d := range days {
-		_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d %12s %10s\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead, fmtUSDPerMillion(d.UsdPerMillionTokens), fmtCacheHit(d.CacheHitRate))
+		if !byPeriod {
+			_, _ = fmt.Fprintf(out, "%-12s%s %12.4f %10d %12d %12d %14d %12s %10s\n", d.Day, toolCol(d), d.CostTotal, d.Requests, d.Input, d.Output, d.CacheRead, fmtUSDPerMillion(d.UsdPerMillionTokens), fmtCacheHit(d.CacheHitRate))
+		}
 		total += d.CostTotal
 		subagent += d.SubagentCost
 		unpriced += d.Unpriced

@@ -32,6 +32,15 @@ type historyCompare struct {
 	DeltaPct deltaPct     `json:"delta_pct"`
 }
 
+// historyPeriodCompare is the --compare --by week|month --json shape: the
+// current window's period rows in place of its days.
+type historyPeriodCompare struct {
+	Periods  []costPeriod `json:"periods"`
+	Current  periodTotals `json:"current"`
+	Previous periodTotals `json:"previous"`
+	DeltaPct deltaPct     `json:"delta_pct"`
+}
+
 // pctChange returns (cur-prev)/prev*100, or nil when prev is zero.
 func pctChange(cur, prev float64) *float64 {
 	if prev == 0 {
@@ -97,13 +106,24 @@ func runCostHistoryCompare(out io.Writer) error {
 		return err
 	}
 	c := splitCompareWindows(rows, time.Now(), costDays, time.Local)
+	var periods []costDay
+	if isPeriodGrouping(costBy) {
+		periods = rollupCostDays(c.Days, costBy)
+	}
 	if costJSON {
-		data, err := json.Marshal(c)
+		var shape any = c
+		if isPeriodGrouping(costBy) {
+			shape = historyPeriodCompare{Periods: costPeriods(periods), Current: c.Current, Previous: c.Previous, DeltaPct: c.DeltaPct}
+		}
+		data, err := json.Marshal(shape)
 		if err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintln(out, string(data))
 		return nil
+	}
+	if len(periods) > 0 {
+		printPeriodRows(out, periods, costBy)
 	}
 	printCompareSummary(out, c)
 	printRetirementWarnings(out, dayRetirements(c.Days)...)
