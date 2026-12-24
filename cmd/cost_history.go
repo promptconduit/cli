@@ -48,6 +48,9 @@ type costDay struct {
 	// CacheHitRate is CacheRead / (Input + CacheRead + CacheWrite); null when
 	// that denominator is zero.
 	CacheHitRate *float64 `json:"cache_hit_rate"`
+	// Retirements lists announced retirements of models used in the row.
+	Retirements []cost.Retirement `json:"retirements"`
+	models      map[string]bool
 	// pricedTokens sums every token of requests whose model is priced.
 	pricedTokens int64
 	// Tool is set only by the --by tool breakdown (one row per day and tool).
@@ -182,6 +185,7 @@ func aggregateCostHistoryBy(r io.Reader, now time.Time, days int, loc *time.Loca
 	out := make([]costDay, 0, len(byDay))
 	for _, d := range byDay {
 		d.finishRates()
+		d.finishRetirements()
 		out = append(out, *d)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -248,6 +252,7 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 				d.MissingUsage++
 			}
 			d.addTokens(req.Tokens)
+			d.addModel(req.Model)
 			if req.ModelPriced {
 				d.CostTotal += req.USD.Total
 				d.pricedTokens += tokenSum(req.Tokens)
@@ -276,6 +281,7 @@ func aggregateLineBy(line []byte, start, nowLocal time.Time, loc *time.Location,
 	d := dayFor(key)
 	d.Requests += sa.Requests
 	d.addTokens(*sa.Tokens)
+	d.addModel(sa.Model)
 	usd := 0.0
 	if sa.USD != nil {
 		usd = sa.USD.Total
@@ -452,13 +458,15 @@ type costHour struct {
 	Tokens       int64   `json:"tokens"`
 	Unpriced     int     `json:"unpriced"`
 	Currency     string  `json:"currency"`
+	// Retirements lists announced retirements of models used in the hour.
+	Retirements []cost.Retirement `json:"retirements"`
 }
 
 // hourlyBuckets expands aggregated hour rows into all 24 hours, zero-filled.
 func hourlyBuckets(rows []costDay) []costHour {
 	out := make([]costHour, 24)
 	for h := range out {
-		out[h] = costHour{Hour: h, Currency: cost.Currency}
+		out[h] = costHour{Hour: h, Currency: cost.Currency, Retirements: []cost.Retirement{}}
 	}
 	for _, r := range rows {
 		var h int
@@ -470,6 +478,7 @@ func hourlyBuckets(rows []costDay) []costHour {
 		out[h].Requests = r.Requests
 		out[h].Tokens = r.Input + r.Output + r.CacheRead + r.CacheWrite
 		out[h].Unpriced = r.Unpriced
+		out[h].Retirements = r.Retirements
 	}
 	return out
 }
@@ -583,6 +592,7 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 		_, _ = fmt.Fprintf(out, "%d request(s) used a model with no rates of its own, so their cost is a guess (%s).\n", n, formatFallbacks(models))
 	}
 	printMissingUsageNote(out, missing, requests)
+	printRetirementWarnings(out, dayRetirements(days)...)
 	maybeTeamNudge(out)
 	return nil
 }
@@ -618,5 +628,10 @@ func printHourly(cmd *cobra.Command, hours []costHour) error {
 		total += h.CostTotal
 	}
 	_, _ = fmt.Fprintf(out, "%-6s %12.4f\n", "TOTAL", total)
+	lists := make([][]cost.Retirement, len(hours))
+	for i, h := range hours {
+		lists[i] = h.Retirements
+	}
+	printRetirementWarnings(out, lists...)
 	return nil
 }
