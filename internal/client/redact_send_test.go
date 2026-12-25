@@ -32,7 +32,8 @@ func secretPayload() []byte {
 		` and promptconduit config set --api-key=` + uploadSecrets[2] +
 		` lines:\n` + strings.Join(uploadSecrets, `\n`) +
 		`\t` + strings.Join(uploadSecrets, `\t`) +
-		`\r` + strings.Join(uploadSecrets, `\r`) + `"}`)
+		`\r` + strings.Join(uploadSecrets, `\r`) +
+		`\u001b[32m` + strings.Join(uploadSecrets, `\u001b[0m\u001b[1;32m`) + `\u001b[0m"}`)
 }
 
 // captureServer records every request body it receives.

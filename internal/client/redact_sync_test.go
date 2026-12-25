@@ -35,7 +35,7 @@ func newSyncSink(t *testing.T, reply string) (*Client, *[]byte) {
 }
 
 func transcriptLine(secret string) string {
-	return `{"type":"user","message":{"role":"user","content":"use ` + secret + ` or\n` + secret + `\t` + secret + `\r` + secret + ` please"},"api_key":"hunter2-plain"}`
+	return `{"type":"user","message":{"role":"user","content":"use ` + secret + ` or\n` + secret + `\t` + secret + `\r` + secret + `\u001b[0m\u001b[32m` + secret + `\u001b[0m please"},"api_key":"hunter2-plain"}`
 }
 
 const cleanTranscriptLine = `{"type":"assistant","message":{"content":"nothing secret here","usage":{"input_tokens":12}}}`
