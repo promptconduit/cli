@@ -37,6 +37,11 @@ type redactRule struct {
 // ghX_ tokens (refresh tokens included), and fine-grained personal tokens.
 const GitHubToken = `ghs_[A-Za-z0-9._-]{36,}|gh[oprsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}`
 
+// tokenStart is where a token may begin. The text is JSON, so a token that
+// starts a line follows an escape like \n, whose letter hides the word
+// boundary. It is a capture group: replacements must keep ${1}.
+const tokenStart = `(\b|\\[bfnrt])`
+
 var redactRules = []redactRule{
 	// Bearer <token> in any embedded auth string — keep the "Bearer " prefix.
 	{
@@ -50,24 +55,23 @@ var redactRules = []redactRule{
 	//     are 16+ alphanumerics.
 	//   - PromptConduit API keys: sk_ followed by hex (64 chars today).
 	{
-		regexp.MustCompile(`\bsk(?:-(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{16,}\b)|_[0-9a-fA-F]{32,})`), []byte(RedactionMask),
+		regexp.MustCompile(tokenStart + `sk(?:-(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{16,}\b)|_[0-9a-fA-F]{32,})`), []byte(`${1}` + RedactionMask),
 		skKeyMayMatch,
 	},
 	// Older PromptConduit-style keys: pc_..., pck_..., pcs_...
 	{
-		regexp.MustCompile(`\bpc[ks]?_[A-Za-z0-9]{16,}\b`), []byte(RedactionMask),
-		containsAny("pc_", "pck_", "pcs_"),
+		regexp.MustCompile(tokenStart + `pc[ks]?_[A-Za-z0-9]{16,}\b`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("pc_", "pck_", "pcs_"),
 	},
 	// AWS access key IDs.
 	{
-		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), []byte(RedactionMask),
-		containsAny("AKIA"),
+		regexp.MustCompile(tokenStart + `AKIA[0-9A-Z]{16}\b`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("AKIA"),
 	},
-	// GitHub tokens. The text is JSON, so a token that starts a line follows an
-	// escape like \n, whose letter would hide the word boundary.
+	// GitHub tokens.
 	{
-		regexp.MustCompile(`(\b|\\[bfnrt])(?:` + GitHubToken + `)`), []byte(`${1}` + RedactionMask),
-		containsAny("gho_", "ghp_", "ghr_", "ghs_", "ghu_", "github_pat_"),
+		regexp.MustCompile(tokenStart + `(?:` + GitHubToken + `)`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("gho_", "ghp_", "ghr_", "ghs_", "ghu_", "github_pat_"),
 	},
 	// Generic "<secret-ish key>": "<value>" JSON pairs (api_key, token,
 	// password, secret, access_token, ...). Keep the key, mask the value.
@@ -98,34 +102,60 @@ func RedactBody(b []byte) []byte {
 	return out
 }
 
-// containsAny returns a prefilter that is true when b contains any literal.
-func containsAny(lits ...string) func([]byte) bool {
+// tokenPrefix returns a prefilter that is true when b contains any literal at
+// a place where tokenStart matches.
+func tokenPrefix(lits ...string) func([]byte) bool {
 	bs := make([][]byte, len(lits))
 	for i, l := range lits {
 		bs[i] = []byte(l)
 	}
 	return func(b []byte) bool {
 		for _, l := range bs {
-			if bytes.Contains(b, l) {
-				return true
+			for from := 0; ; {
+				i := bytes.Index(b[from:], l)
+				if i < 0 {
+					break
+				}
+				if canStartToken(b, from+i) {
+					return true
+				}
+				from += i + 1
 			}
 		}
 		return false
 	}
 }
 
-// skKeyMayMatch is true when b contains "sk-" or "sk_" (one pass over b).
+// skKeyMayMatch is true when b contains "sk-" or "sk_" at a place where
+// tokenStart matches (one pass over b). Words like task- don't count.
 func skKeyMayMatch(b []byte) bool {
-	for {
-		i := bytes.Index(b, []byte("sk"))
-		if i < 0 || i+2 >= len(b) {
+	for from := 0; ; {
+		i := bytes.Index(b[from:], []byte("sk"))
+		if i < 0 {
 			return false
 		}
-		if c := b[i+2]; c == '-' || c == '_' {
+		at := from + i
+		if at+2 >= len(b) {
+			return false
+		}
+		if c := b[at+2]; (c == '-' || c == '_') && canStartToken(b, at) {
 			return true
 		}
-		b = b[i+1:]
+		from = at + 1
 	}
+}
+
+// canStartToken reports whether tokenStart matches right before b[i], where
+// b[i] is a word character.
+func canStartToken(b []byte, i int) bool {
+	if i == 0 {
+		return true
+	}
+	c := b[i-1]
+	if !isASCIILetter(c) && (c < '0' || c > '9') && c != '_' {
+		return true
+	}
+	return i > 1 && b[i-2] == '\\' && bytes.IndexByte([]byte("bfnrt"), c) >= 0
 }
 
 // foldTraps are the only non-ASCII runes that Go's (?i) matching folds onto

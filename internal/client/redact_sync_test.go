@@ -15,6 +15,8 @@ var syncTestSecrets = []string{
 	"sk-ant-api03-" + strings.Repeat("A1b2", 10),
 	"sk-proj-" + strings.Repeat("Z9y8", 8),
 	"sk_" + strings.Repeat("0123456789abcdef", 4),
+	"pc_" + strings.Repeat("c3D4", 8),
+	"AKIA" + strings.Repeat("Z9Y8", 4),
 	"ghp_" + strings.Repeat("Q", 36),
 	"ghr_" + strings.Repeat("R", 76),
 	"github_pat_" + strings.Repeat("S", 22) + "_" + strings.Repeat("T", 59),
@@ -33,7 +35,7 @@ func newSyncSink(t *testing.T, reply string) (*Client, *[]byte) {
 }
 
 func transcriptLine(secret string) string {
-	return `{"type":"user","message":{"role":"user","content":"use ` + secret + ` please"},"api_key":"hunter2-plain"}`
+	return `{"type":"user","message":{"role":"user","content":"use ` + secret + ` or\n` + secret + `\t` + secret + `\r` + secret + ` please"},"api_key":"hunter2-plain"}`
 }
 
 const cleanTranscriptLine = `{"type":"assistant","message":{"content":"nothing secret here","usage":{"input_tokens":12}}}`
