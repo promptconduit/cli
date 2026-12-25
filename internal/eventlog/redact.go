@@ -31,6 +31,12 @@ type redactRule struct {
 	mayMatch func(b []byte) bool
 }
 
+// GitHubToken matches every GitHub token format, without a leading boundary.
+// Package share uses it too. In order: installation tokens in either format
+// (the newer ghs_<app id>_<JWT> has underscores, dots and dashes), the other
+// ghX_ tokens (refresh tokens included), and fine-grained personal tokens.
+const GitHubToken = `ghs_[A-Za-z0-9._-]{36,}|gh[oprsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}`
+
 var redactRules = []redactRule{
 	// Bearer <token> in any embedded auth string — keep the "Bearer " prefix.
 	{
@@ -57,10 +63,11 @@ var redactRules = []redactRule{
 		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), []byte(RedactionMask),
 		containsAny("AKIA"),
 	},
-	// GitHub personal access / fine-grained tokens.
+	// GitHub tokens. The text is JSON, so a token that starts a line follows an
+	// escape like \n, whose letter would hide the word boundary.
 	{
-		regexp.MustCompile(`\bgh[opsu]_[A-Za-z0-9]{20,}\b`), []byte(RedactionMask),
-		containsAny("gho_", "ghp_", "ghs_", "ghu_"),
+		regexp.MustCompile(`(\b|\\[bfnrt])(?:` + GitHubToken + `)`), []byte(`${1}` + RedactionMask),
+		containsAny("gho_", "ghp_", "ghr_", "ghs_", "ghu_", "github_pat_"),
 	},
 	// Generic "<secret-ish key>": "<value>" JSON pairs (api_key, token,
 	// password, secret, access_token, ...). Keep the key, mask the value.

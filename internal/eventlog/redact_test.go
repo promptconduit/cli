@@ -3,6 +3,7 @@ package eventlog
 import (
 	"bytes"
 	"math/rand"
+	"os"
 	"strings"
 	"testing"
 	"unicode"
@@ -36,6 +37,9 @@ var redactCases = []struct {
 	{"pcs key", `{"k":"pcs_abcdefghijklmnopqrst"}`},
 	{"aws", `{"k":"AKIAABCDEFGHIJKLMNOP"}`},
 	{"github", `{"k":"ghp_abcdefghijklmnopqrstuvwxyz"} ghs_abcdefghijklmnopqrstuv gho_abcdefghijklmnopqrstuvwx ghu_abcdefghijklmnopqrstuvw`},
+	{"github refresh", `{"k":"ghr_abcdefghijklmnopqrstuvwxyz"}`},
+	{"github fine-grained", `{"k":"github_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789"}`},
+	{"github at line start", `{"k":"token:\nghp_abcdefghijklmnopqrstuvwxyz"}`},
 	{"generic api_key", `{"api_key":"hunter2"}`},
 	{"generic api-key spaced", "{\"X_API-KEY\" \t:\n \"hunter2\"}"},
 	{"generic token suffix", `{"access_token":"abc","refresh_token" : "def"}`},
@@ -64,6 +68,11 @@ var redactCases = []struct {
 	{"pc inside word", `{"k":"npc_abcdefghijklmnopqrst"}`},
 	{"akia lowercase", `{"k":"akiaABCDEFGHIJKLMNOP"}`},
 	{"gh wrong letter", `{"k":"ghx_abcdefghijklmnopqrstuvwxyz"}`},
+	{"gh inside word", `{"k":"highs_abcdefghijklmnopqrstuvwxyz0123456789abcdef"}`},
+	{"gh too short", `{"k":"ghr_abc github_pat_abc ghs_123_eyJ.a-b"}`},
+	{"commit sha", `{"k":"a2579fa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\na2579fa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6"}`},
+	{"uuid", `{"k":"b663b131-dc55-4257-8036-67e5364f93d9"}`},
+	{"file paths", `{"k":"/src/github_path_helpers/internal/eventlog/redact_test.go C:\\\\src\\\\ghost_writer_configuration_loader.go"}`},
 	{"key not a pair", `{"keyboard":1,"monkey":[1],"token":null,"secret":true}`},
 	{"needle at very end", `"tok`},
 	{"empty", ``},
@@ -110,6 +119,42 @@ func TestRedactBodyNegativeCasesUnchanged(t *testing.T) {
 	}
 }
 
+// Every GitHub token format goes in full, wherever it sits in the JSON.
+func TestCaptureMasksGitHubTokens(t *testing.T) {
+	withTempDir(t)
+	part := strings.Repeat("a1B2", 9)
+	for name, token := range map[string]string{
+		"classic":              "ghp_" + part,
+		"oauth":                "gho_" + part,
+		"user":                 "ghu_" + part,
+		"refresh":              "ghr_" + part + part,
+		"fine-grained":         "github_pat_" + part[:22] + "_" + part + part[:23],
+		"installation":         "ghs_" + part,
+		"installation (newer)": "ghs_123456_eyJ" + part + ".eyJ" + part + "-_" + part + "." + part + "_-" + part,
+	} {
+		t.Run(name, func(t *testing.T) {
+			for in, want := range map[string]string{
+				`{"p":"` + token + `"}`:                      `{"p":"***REDACTED***"}`,
+				`{"p":"out:\n` + token + `\nend"}`:           `{"p":"out:\n***REDACTED***\nend"}`,
+				`{"p":"GH=` + token + ` ` + token + ` go"}`:  `{"p":"GH=***REDACTED*** ***REDACTED*** go"}`,
+				`{"p":"https://x:` + token + `@github.com"}`: `{"p":"https://x:***REDACTED***@github.com"}`,
+			} {
+				if got := string(RedactBody([]byte(in))); got != want {
+					t.Errorf("got  %s\nwant %s", got, want)
+				}
+				RecordCapture([]byte(in))
+			}
+			log, err := os.ReadFile(EventsJSONLPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(log, []byte(part)) {
+				t.Errorf("events.jsonl holds part of a token:\n%s", log)
+			}
+		})
+	}
+}
+
 func TestRedactBodyReturnsFreshSlice(t *testing.T) {
 	in := []byte(`{"plain":"nothing secret here"}`)
 	out := RedactBody(in)
@@ -125,7 +170,7 @@ func TestRedactBodyRandomizedMatchesReference(t *testing.T) {
 	frags := []string{
 		`"`, `:`, ` `, "\t", "\n", `_`, `-`, `\`, `{`, `}`, `,`, `0`, `9`,
 		`api`, `API`, `key`, `KEY`, `Key`, `secret`, `SeCrEt`, `token`, `TOKENS`, `password`,
-		`bearer `, `Bearer	`, `sk-`, `sk_`, `sk-ant-`, `sk-proj-`, `api03-`, `0123456789abcdef`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`,
+		`bearer `, `Bearer	`, `sk-`, `sk_`, `sk-ant-`, `sk-proj-`, `api03-`, `0123456789abcdef`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `\n`, `.`,
 		`abcdefghij`, `ABCDEFGHIJ`, `0123456789`, `KLMNOPQRST`, "\u212a", "\u017f", `é`, `"value"`,
 	}
 	r := rand.New(rand.NewSource(176))

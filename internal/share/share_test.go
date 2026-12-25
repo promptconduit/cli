@@ -22,6 +22,9 @@ func TestRedact(t *testing.T) {
 	cases := []struct{ name, in, want string }{
 		{"anthropic key", "use " + fake("sk-", "ant-api03-abcdefghijklmnop"), "use [redacted:token]"},
 		{"github token", fake("ghp", "_abcdefghijklmnopqrstuvwxyz0123456789"), "[redacted:token]"},
+		{"github refresh token", fake("ghr", "_abcdefghijklmnopqrstuvwxyz0123456789"), "[redacted:token]"},
+		{"github fine-grained token", fake("github", "_pat_11ABCDEFG0abcdefghijkl_mnopqrstuvwxyz0123456789"), "[redacted:token]"},
+		{"github installation token", fake("ghs", "_123456_eyJabcdefghijkl.eyJabcdefghijkl.abcd-efgh_ijkl"), "[redacted:token]"},
 		{"aws key id", fake("AKIA", "IOSFODNN7ABCDEFG"), "[redacted:token]"},
 		{"stripe", fake("sk_", "live_abcdefghij0123"), "[redacted:token]"},
 		{"env line", "DB_PASSWORD=hunter2", "DB_PASSWORD=[redacted:secret_value]"},
