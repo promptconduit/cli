@@ -530,7 +530,7 @@ func init() {
 	configSetCmd.Flags().BoolVar(&setDisableTelemetry, "disable-telemetry", false, "Disable the anonymous daily usage ping")
 	configSetCmd.Flags().BoolVar(&setDisableEventLog, "disable-event-log", false, "Disable the local event log written to ~/.promptconduit/")
 	configSetCmd.Flags().BoolVar(&setLocalOnly, "local-only", false, "Free / local-only mode: capture events locally, never send to the cloud")
-	configSetCmd.Flags().IntVar(&setEventLogRetentionDays, "event-log-retention-days", 0, "Days of local hook history to keep (default 30; -1 = keep forever)")
+	configSetCmd.Flags().IntVar(&setEventLogRetentionDays, "event-log-retention-days", 0, "Days of local hook history to always keep (default 30; -1 = keep forever)")
 	configSetCmd.Flags().BoolVar(&setBatchUpload, "batch-upload", true, "Upload events in batches (default true); false sends one request per event")
 
 	// Environment subcommands

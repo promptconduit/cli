@@ -20,8 +20,10 @@ already-expired data. The window defaults to 30 days and is configurable:
   promptconduit config set --event-log-retention-days=90   # keep 90 days
   promptconduit config set --event-log-retention-days=-1   # keep forever
 
-The CLI also prunes automatically in the background once the log grows past its
-size ceiling; this command lets you reclaim space on demand.`,
+The CLI also prunes automatically in the background once the log grows past
+500 MB. To avoid rewriting a large log all day, it waits until the oldest event is
+a tenth of the window past it, at most a day. This command removes every expired
+event right away.`,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE:          runPrune,

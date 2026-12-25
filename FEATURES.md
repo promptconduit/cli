@@ -22,7 +22,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **`promptconduit sync [claude-code|cursor]`** — manually uploads historical transcripts and Claude Code plan files (`~/.claude/plans/*.md`); `--dry-run`, `--force`, `--since`, `--limit`, `--file`. `--dry-run` also warns when unsynced Claude Code transcripts are within 7 days of Claude Code's own deletion (`cleanupPeriodDays` in `~/.claude/settings.json`, default 30) and prints the command to sync them; `--dry-run --json` prints just that report (`at_risk_count`, `oldest_date`; local and read-only).
 - **`promptconduit events`** — shows the local event log; `-n`, `--follow`, `--raw`, `--errors`, `--path`.
 - **`promptconduit events flush`** — sends waiting and failed events now; `--dry-run` only counts them.
-- **`promptconduit prune`** — trims local hook history older than the retention window (default 30 days; `--dry-run`); also runs automatically.
+- **`promptconduit prune`** — trims local hook history older than the retention window (default 30 days; `--dry-run`); also runs in the background once the log passes 500 MB.
 - **`promptconduit collect`** — local OTLP/HTTP+JSON receiver (traces, logs), NDJSON store and read-only dashboard for agent traces (partial: OTLP JSON only, no protobuf).
 
 ## Sessions
