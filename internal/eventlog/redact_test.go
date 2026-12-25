@@ -73,6 +73,9 @@ var redactCases = []struct {
 	{"commit sha", `{"k":"a2579fa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\na2579fa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6"}`},
 	{"uuid", `{"k":"b663b131-dc55-4257-8036-67e5364f93d9"}`},
 	{"file paths", `{"k":"/src/github_path_helpers/internal/eventlog/redact_test.go C:\\\\src\\\\ghost_writer_configuration_loader.go"}`},
+	{"words at line start", `{"k":"a\ntask-abcdefghijklmnopqrstu\trisk-assessment-for-the-new-release-plan\rdisk_0123456789abcdef0123456789abcdef"}`},
+	{"commit sha and uuid at line start", `{"k":"a\na2579fa0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f6\tb663b131-dc55-4257-8036-67e5364f93d9\r\n"}`},
+	{"windows paths", `{"k":"C:\\\\task-runner-configuration-files\\\\risk-assessment-for-the-new-release"}`},
 	{"key not a pair", `{"keyboard":1,"monkey":[1],"token":null,"secret":true}`},
 	{"needle at very end", `"tok`},
 	{"empty", ``},
@@ -155,6 +158,40 @@ func TestCaptureMasksGitHubTokens(t *testing.T) {
 	}
 }
 
+// A key is masked, and the text around it kept, wherever it sits in a line.
+func TestCaptureMasksKeysAtLineStart(t *testing.T) {
+	withTempDir(t)
+	part := strings.Repeat("a1B2", 9)
+	for name, key := range map[string]string{
+		"sk-":     "sk-" + part,
+		"sk-ant-": "sk-ant-api03-" + part + "_-" + part,
+		"sk-proj": "sk-proj-" + part,
+		"sk_":     "sk_" + part + part[:28],
+		"pc_":     "pc_" + part,
+		"pck_":    "pck_" + part,
+		"pcs_":    "pcs_" + part,
+		"AKIA":    "AKIA" + strings.Repeat("Z9Y8", 4),
+	} {
+		t.Run(name, func(t *testing.T) {
+			for _, sep := range []string{`\n`, `\t`, `\r`, `\r\n`, `\b`, `\f`, `\\n`, ` `, `=`} {
+				in := `{"p":"out:` + sep + key + sep + key + sep + `end"}`
+				want := `{"p":"out:` + sep + RedactionMask + sep + RedactionMask + sep + `end"}`
+				if got := string(RedactBody([]byte(in))); got != want {
+					t.Errorf("after %s\ngot  %s\nwant %s", sep, got, want)
+				}
+				RecordCapture([]byte(in))
+			}
+			log, err := os.ReadFile(EventsJSONLPath())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if bytes.Contains(log, []byte(key)) {
+				t.Errorf("events.jsonl holds a key:\n%s", log)
+			}
+		})
+	}
+}
+
 func TestRedactBodyReturnsFreshSlice(t *testing.T) {
 	in := []byte(`{"plain":"nothing secret here"}`)
 	out := RedactBody(in)
@@ -170,7 +207,7 @@ func TestRedactBodyRandomizedMatchesReference(t *testing.T) {
 	frags := []string{
 		`"`, `:`, ` `, "\t", "\n", `_`, `-`, `\`, `{`, `}`, `,`, `0`, `9`,
 		`api`, `API`, `key`, `KEY`, `Key`, `secret`, `SeCrEt`, `token`, `TOKENS`, `password`,
-		`bearer `, `Bearer	`, `sk-`, `sk_`, `sk-ant-`, `sk-proj-`, `api03-`, `0123456789abcdef`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `\n`, `.`,
+		`bearer `, `Bearer	`, `sk-`, `sk_`, `sk-ant-`, `sk-proj-`, `api03-`, `0123456789abcdef`, `pc_`, `pck_`, `pcs_`, `AKIA`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `\n`, `\t`, `\r`, `.`,
 		`abcdefghij`, `ABCDEFGHIJ`, `0123456789`, `KLMNOPQRST`, "\u212a", "\u017f", `é`, `"value"`,
 	}
 	r := rand.New(rand.NewSource(176))

@@ -18,6 +18,8 @@ var uploadSecrets = []string{
 	"sk-ant-api03-" + strings.Repeat("Z", 40),
 	"sk-proj-" + strings.Repeat("Y", 40),
 	"sk_" + strings.Repeat("a1", 32),
+	"pc_" + strings.Repeat("c3D4", 8),
+	"AKIA" + strings.Repeat("Z9Y8", 4),
 	"ghp_" + strings.Repeat("Q", 36),
 	"ghr_" + strings.Repeat("R", 76),
 	"github_pat_" + strings.Repeat("S", 22) + "_" + strings.Repeat("T", 59),
@@ -28,7 +30,9 @@ func secretPayload() []byte {
 	return []byte(`{"prompt":"export ANTHROPIC_API_KEY=` + uploadSecrets[0] +
 		` OPENAI_API_KEY=` + uploadSecrets[1] +
 		` and promptconduit config set --api-key=` + uploadSecrets[2] +
-		` GH=` + strings.Join(uploadSecrets[3:], `\n`) + `"}`)
+		` lines:\n` + strings.Join(uploadSecrets, `\n`) +
+		`\t` + strings.Join(uploadSecrets, `\t`) +
+		`\r` + strings.Join(uploadSecrets, `\r`) + `"}`)
 }
 
 // captureServer records every request body it receives.
