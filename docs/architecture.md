@@ -113,7 +113,9 @@ promptconduit sync --limit 10   # Sync only N most recent
 ### How Sync Works
 
 1. Discovers transcript files from `~/.claude/projects/**/*.jsonl` and
-   `~/.cursor/projects/**/agent-transcripts/**/*.jsonl`
+   `~/.cursor/projects/**/agent-transcripts/**/*.jsonl`. Workflow journals
+   (`<session>/subagents/workflows/<wf_id>/journal.jsonl`) are skipped: they
+   are the workflow runner's log, and each agent has its own transcript
 2. Parses each file, keeping every JSONL line as `RawJSON` for server-side
    categorization (`tool` is `claude-code` or `cursor`)
 3. Calculates SHA256 hash to detect changes
