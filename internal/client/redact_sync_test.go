@@ -16,6 +16,9 @@ var syncTestSecrets = []string{
 	"sk-proj-" + strings.Repeat("Z9y8", 8),
 	"sk_" + strings.Repeat("0123456789abcdef", 4),
 	"ghp_" + strings.Repeat("Q", 36),
+	"ghr_" + strings.Repeat("R", 76),
+	"github_pat_" + strings.Repeat("S", 22) + "_" + strings.Repeat("T", 59),
+	"ghs_123456_eyJ" + strings.Repeat("U", 30) + ".eyJ" + strings.Repeat("V", 30) + "." + strings.Repeat("W", 30),
 }
 
 func newSyncSink(t *testing.T, reply string) (*Client, *[]byte) {
