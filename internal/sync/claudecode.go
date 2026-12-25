@@ -46,7 +46,7 @@ func (p *ClaudeCodeParser) GetTranscriptPaths() ([]string, error) {
 		if err != nil {
 			return nil // Skip files with errors
 		}
-		if !info.IsDir() && strings.HasSuffix(path, ".jsonl") {
+		if !info.IsDir() && strings.HasSuffix(path, ".jsonl") && !IsWorkflowJournal(path) {
 			files = append(files, path)
 		}
 		return nil
@@ -66,6 +66,20 @@ func (p *ClaudeCodeParser) GetTranscriptPaths() ([]string, error) {
 	})
 
 	return files, nil
+}
+
+// IsWorkflowJournal reports whether path is a Claude Code workflow journal:
+// <session>/subagents/workflows/<wf_id>/journal.jsonl. It holds the workflow
+// runner's own records (launched, started, result), not a conversation, and
+// each agent it names has its own transcript next to it. Journals are never
+// uploaded: they all share one file name, so as transcripts they would all get
+// the session id "journal" and overwrite each other.
+func IsWorkflowJournal(path string) bool {
+	if filepath.Base(path) != "journal.jsonl" {
+		return false
+	}
+	workflows := filepath.Dir(filepath.Dir(path))
+	return filepath.Base(workflows) == "workflows" && filepath.Base(filepath.Dir(workflows)) == "subagents"
 }
 
 // ParseFile parses a single Claude Code transcript file

@@ -637,7 +637,7 @@ func runSingleFileSync(config *client.Config, stateManager *sync.StateManager, f
 // re-read so the hash check sees what that other process recorded.
 func syncSubagentTranscripts(config *client.Config, stateManager *sync.StateManager, sessionPath string) {
 	for _, sub := range cost.SubagentTranscripts(sessionPath) {
-		if unchangedSinceSync(stateManager, sub) {
+		if sync.IsWorkflowJournal(sub) || unchangedSinceSync(stateManager, sub) {
 			continue
 		}
 		release, ok := sync.LockTranscript(client.ConfigDir(), sub, 0)
@@ -683,6 +683,16 @@ func unchangedSinceSync(stateManager *sync.StateManager, path string) bool {
 // syncOneTranscript uploads one transcript file if it changed since its last
 // sync (or always, with --force).
 func syncOneTranscript(config *client.Config, stateManager *sync.StateManager, filePath string) error {
+	if sync.IsWorkflowJournal(filePath) {
+		// Not a transcript. Drop any failed-sync record an older version left
+		// for it, or every later Stop hook would respawn the retry.
+		if stateManager.HasFailedSyncForFile(filePath) {
+			stateManager.ClearFailedSyncsForFile(filePath)
+			_ = stateManager.Save()
+		}
+		return nil
+	}
+
 	// Verify file exists. The stat doubles as the fingerprint recorded with a
 	// successful sync (see unchangedSinceSync); it is read before hashing.
 	pre, statErr := os.Stat(filePath)
