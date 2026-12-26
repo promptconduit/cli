@@ -1,9 +1,11 @@
 package sessions
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -165,4 +167,48 @@ func stringsJoin(ss []string) string {
 		out += s
 	}
 	return out + "\n"
+}
+
+// Two claude processes in one folder: when both name their session, only those
+// two are candidates, each with its own pid. When one doesn't, the recent
+// sessions of the folder are offered.
+func TestResolveTwoSessionsInOneFolder(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		t.Skip("macOS and Linux only")
+	}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	cwd := "/tmp/my-project"
+	dir := filepath.Join(home, ".claude", "projects", encodeProjectPath(cwd))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"A", "B", "idle"} {
+		if err := os.WriteFile(filepath.Join(dir, id+".jsonl"), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resolve := func(args map[string]string) ResolveResult {
+		return resolveFromShellPID("10", resolveProbe{
+			ps:       func(context.Context) (string, error) { return "10 1 zsh\n11 10 claude\n12 10 claude\n", nil },
+			procArgs: func(_ context.Context, pid string) (string, error) { return args[pid], nil },
+			lsof:     func(context.Context, string) (string, error) { return "", nil },
+			procCwd:  func(context.Context, string) (string, error) { return cwd, nil },
+			now:      time.Now,
+		})
+	}
+
+	got := resolve(map[string]string{"11": "claude --resume A", "12": "claude --resume B"})
+	pids := map[string]string{}
+	for _, c := range got.Candidates {
+		pids[c.SessionID] = c.PID
+	}
+	if !got.Ambiguous || len(pids) != 2 || pids["A"] != "11" || pids["B"] != "12" {
+		t.Errorf("both known: %+v", got)
+	}
+
+	got = resolve(map[string]string{"11": "claude --resume A", "12": "claude"})
+	if !got.Ambiguous || len(got.Candidates) != 3 {
+		t.Errorf("one unknown: %+v", got)
+	}
 }
