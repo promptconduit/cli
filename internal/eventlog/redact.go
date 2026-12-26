@@ -31,6 +31,20 @@ type redactRule struct {
 	mayMatch func(b []byte) bool
 }
 
+// GitHubToken matches every GitHub token format, without a leading boundary.
+// Package share uses it too. In order: installation tokens in either format
+// (the newer ghs_<app id>_<JWT> has underscores, dots and dashes), the other
+// ghX_ tokens (refresh tokens included), and fine-grained personal tokens.
+const GitHubToken = `ghs_[A-Za-z0-9._-]{36,}|gh[oprsu]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}`
+
+// TokenStart is where a token may begin. A token that starts a line in JSON
+// follows an escape like \n or \u0007, and one in coloured terminal output
+// follows a code like ESC[32m; both end in a character that hides the word
+// boundary. ESC may be the raw byte or spelled \u001b, \x1b, \033 or \e. It is
+// a capture group: replacements must keep ${1}. Package share uses it too.
+// canStartToken is the same rule by hand; change them together.
+const TokenStart = `(\b|\\[bfnrt]|\\u[0-9a-fA-F]{4}|(?:\x1b|\\u001[bB]|\\x1[bB]|\\033|\\e)\[[0-9;:?]*[A-Za-z])`
+
 var redactRules = []redactRule{
 	// Bearer <token> in any embedded auth string — keep the "Bearer " prefix.
 	{
@@ -44,23 +58,23 @@ var redactRules = []redactRule{
 	//     are 16+ alphanumerics.
 	//   - PromptConduit API keys: sk_ followed by hex (64 chars today).
 	{
-		regexp.MustCompile(`\bsk(?:-(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{16,}\b)|_[0-9a-fA-F]{32,})`), []byte(RedactionMask),
+		regexp.MustCompile(TokenStart + `sk(?:-(?:[A-Za-z0-9_-]{20,}|[A-Za-z0-9]{16,}\b)|_[0-9a-fA-F]{32,})`), []byte(`${1}` + RedactionMask),
 		skKeyMayMatch,
 	},
 	// Older PromptConduit-style keys: pc_..., pck_..., pcs_...
 	{
-		regexp.MustCompile(`\bpc[ks]?_[A-Za-z0-9]{16,}\b`), []byte(RedactionMask),
-		containsAny("pc_", "pck_", "pcs_"),
+		regexp.MustCompile(TokenStart + `pc[ks]?_[A-Za-z0-9]{16,}\b`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("pc_", "pck_", "pcs_"),
 	},
 	// AWS access key IDs.
 	{
-		regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), []byte(RedactionMask),
-		containsAny("AKIA"),
+		regexp.MustCompile(TokenStart + `AKIA[0-9A-Z]{16}\b`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("AKIA"),
 	},
-	// GitHub personal access / fine-grained tokens.
+	// GitHub tokens.
 	{
-		regexp.MustCompile(`\bgh[opsu]_[A-Za-z0-9]{20,}\b`), []byte(RedactionMask),
-		containsAny("gho_", "ghp_", "ghs_", "ghu_"),
+		regexp.MustCompile(TokenStart + `(?:` + GitHubToken + `)`), []byte(`${1}` + RedactionMask),
+		tokenPrefix("gho_", "ghp_", "ghr_", "ghs_", "ghu_", "github_pat_"),
 	},
 	// Generic "<secret-ish key>": "<value>" JSON pairs (api_key, token,
 	// password, secret, access_token, ...). Keep the key, mask the value.
@@ -91,34 +105,101 @@ func RedactBody(b []byte) []byte {
 	return out
 }
 
-// containsAny returns a prefilter that is true when b contains any literal.
-func containsAny(lits ...string) func([]byte) bool {
+// tokenPrefix returns a prefilter that is true when b contains any literal at
+// a place where TokenStart matches.
+func tokenPrefix(lits ...string) func([]byte) bool {
 	bs := make([][]byte, len(lits))
 	for i, l := range lits {
 		bs[i] = []byte(l)
 	}
 	return func(b []byte) bool {
 		for _, l := range bs {
-			if bytes.Contains(b, l) {
-				return true
+			for from := 0; ; {
+				i := bytes.Index(b[from:], l)
+				if i < 0 {
+					break
+				}
+				if canStartToken(b, from+i) {
+					return true
+				}
+				from += i + 1
 			}
 		}
 		return false
 	}
 }
 
-// skKeyMayMatch is true when b contains "sk-" or "sk_" (one pass over b).
+// skKeyMayMatch is true when b contains "sk-" or "sk_" at a place where
+// TokenStart matches (one pass over b). Words like task- don't count.
 func skKeyMayMatch(b []byte) bool {
-	for {
-		i := bytes.Index(b, []byte("sk"))
-		if i < 0 || i+2 >= len(b) {
+	for from := 0; ; {
+		i := bytes.Index(b[from:], []byte("sk"))
+		if i < 0 {
 			return false
 		}
-		if c := b[i+2]; c == '-' || c == '_' {
+		at := from + i
+		if at+2 >= len(b) {
+			return false
+		}
+		if c := b[at+2]; (c == '-' || c == '_') && canStartToken(b, at) {
 			return true
 		}
-		b = b[i+1:]
+		from = at + 1
 	}
+}
+
+// canStartToken reports whether TokenStart matches right before b[i], where
+// b[i] is a word character.
+func canStartToken(b []byte, i int) bool {
+	if i == 0 {
+		return true
+	}
+	c := b[i-1]
+	if !isASCIILetter(c) && (c < '0' || c > '9') && c != '_' {
+		return true
+	}
+	if i > 1 && b[i-2] == '\\' && bytes.IndexByte([]byte("bfnrt"), c) >= 0 {
+		return true
+	}
+	return endsWithUnicodeEscape(b[:i]) || endsWithTerminalCode(b[:i])
+}
+
+// endsWithUnicodeEscape reports whether b ends with \uXXXX.
+func endsWithUnicodeEscape(b []byte) bool {
+	n := len(b) - 6
+	if n < 0 || b[n] != '\\' || b[n+1] != 'u' {
+		return false
+	}
+	for _, c := range b[n+2:] {
+		if (c < '0' || c > '9') && (c|0x20 < 'a' || c|0x20 > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// escSpellings are the ways TokenStart lets ESC be written.
+var escSpellings = [][]byte{
+	{0x1b}, []byte(`\u001b`), []byte(`\u001B`), []byte(`\x1b`), []byte(`\x1B`), []byte(`\033`), []byte(`\e`),
+}
+
+// endsWithTerminalCode reports whether b ends with ESC [ parameters letter.
+func endsWithTerminalCode(b []byte) bool {
+	n := len(b) - 1
+	if n < 0 || !isASCIILetter(b[n]) {
+		return false
+	}
+	for n--; n >= 0 && (b[n] >= '0' && b[n] <= '9' || b[n] == ';' || b[n] == ':' || b[n] == '?'); n-- {
+	}
+	if n < 0 || b[n] != '[' {
+		return false
+	}
+	for _, esc := range escSpellings {
+		if bytes.HasSuffix(b[:n], esc) {
+			return true
+		}
+	}
+	return false
 }
 
 // foldTraps are the only non-ASCII runes that Go's (?i) matching folds onto

@@ -38,15 +38,14 @@ var (
 	rePEM = regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|\z)`)
 
 	// Values whose prefix says what they are.
-	reTokens = regexp.MustCompile(`\b(?:` + strings.Join([]string{
+	reTokens = regexp.MustCompile(eventlog.TokenStart + `(` + strings.Join([]string{
 		`sk-[A-Za-z0-9_-]{16,}`,                       // OpenAI, Anthropic
 		`(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}`, // Stripe
 		`sk_[0-9a-fA-F]{32,}`,                         // PromptConduit
 		`pc[ks]?_[A-Za-z0-9]{16,}`,                    //
 		`whsec_[A-Za-z0-9+/=]{16,}`,                   // webhook secrets
 		`(?:AKIA|ASIA)[0-9A-Z]{16}`,                   // AWS key ids
-		`gh[opsur]_[A-Za-z0-9]{20,}`,                  // GitHub
-		`github_pat_[A-Za-z0-9_]{20,}`,                //
+		eventlog.GitHubToken,                          //
 		`glpat-[A-Za-z0-9_-]{16,}`,                    // GitLab
 		`xox[abeprs]-[A-Za-z0-9-]{10,}`,               // Slack
 		`xapp-[A-Za-z0-9-]{10,}`,                      //
@@ -168,7 +167,9 @@ func (r *Redactor) String(s string) string {
 		return s
 	}
 	s = r.replace(rePEM, s, kindPrivateKey, nil)
-	s = r.replace(reTokens, s, kindToken, nil)
+	s = r.groups(reTokens, s, kindToken, func(g []string) (string, string, string, bool) {
+		return g[1], g[2], "", true
+	})
 	s = r.replace(reHook, s, kindToken, nil)
 	login := func(g []string) (string, string, string, bool) {
 		return g[1], g[2], g[3], !isPlaceholder(g[2]) && !strings.Contains(g[1], "[redacted")
