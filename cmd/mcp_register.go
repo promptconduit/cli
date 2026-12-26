@@ -140,14 +140,13 @@ func (t mcpTarget) upToDate(home, exe string) bool {
 }
 
 // hooksInstalled reports whether `promptconduit install <tool>` ran here:
-// install writes hook commands of the form "<abs path>/promptconduit hook".
+// install writes hook commands of the form "<abs path>/promptconduit hook" (see hookCommand).
 func (t mcpTarget) hooksInstalled(home string) bool {
 	if t.installed != nil {
 		return t.installed(home)
 	}
 	data, err := os.ReadFile(t.hooksFile(home))
-	return err == nil &&
-		(bytes.Contains(data, []byte("promptconduit hook")) || bytes.Contains(data, []byte("promptconduit.exe hook")))
+	return err == nil && hookCommandRe.Match(data)
 }
 
 // register adds (or refreshes) our server entry pointing at exe.

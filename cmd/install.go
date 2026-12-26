@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -386,6 +387,25 @@ func printLoginHint(w io.Writer, heading string) {
 	_, _ = fmt.Fprintln(w, "  promptconduit login")
 }
 
+// geminiToolFlag labels Gemini CLI's hooks: its payloads carry
+// hook_event_name, so by content they look like Claude Code's.
+const geminiToolFlag = " --tool gemini-cli"
+
+// hookCommand is the command line a tool's hook runs. The tools hand it to a
+// shell, so a path with a space must be quoted. Plain paths are left bare.
+func hookCommand(exePath string) string {
+	if runtime.GOOS == "windows" {
+		// Backslashes are ordinary there, and only double quotes work in
+		// every shell.
+		if strings.ContainsAny(exePath, " \t&()'") {
+			exePath = `"` + exePath + `"`
+		}
+	} else {
+		exePath = shellQuote(exePath)
+	}
+	return exePath + " hook"
+}
+
 func installClaudeCode(exePath string) error {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -403,7 +423,7 @@ func installClaudeCode(exePath string) error {
 	}
 
 	// Build hook configuration
-	hookCmd := fmt.Sprintf("%s hook", exePath)
+	hookCmd := hookCommand(exePath)
 	hooks := buildClaudeCodeHooks(hookCmd)
 
 	// Merge, never overwrite: strip only OUR previously-installed handlers
@@ -543,7 +563,7 @@ func installCursor(exePath string) error {
 	}
 
 	// Build hook configuration
-	hookCmd := fmt.Sprintf("%s hook", exePath)
+	hookCmd := hookCommand(exePath)
 	hooks := buildCursorHooks(hookCmd)
 
 	// Merge, never overwrite: strip only OUR previously-installed handlers
@@ -652,7 +672,7 @@ func installGemini(exePath string) error {
 	}
 
 	// Build hook configuration
-	hookCmd := fmt.Sprintf("%s hook", exePath)
+	hookCmd := hookCommand(exePath) + geminiToolFlag
 	hooks := buildGeminiHooks(hookCmd)
 
 	// Merge, never overwrite: strip only OUR previously-installed handlers
@@ -765,7 +785,7 @@ func installCodex(exePath string) error {
 		}
 	}
 
-	hookCmd := fmt.Sprintf("%s hook --tool codex", exePath)
+	hookCmd := hookCommand(exePath) + " --tool codex"
 	hooks := buildCodexHooks(hookCmd)
 
 	// Merge, never overwrite: strip only OUR previously-installed handlers
@@ -866,7 +886,7 @@ func installCopilot(exePath string) error {
 	hooksDir := filepath.Join(homeDir, ".copilot", "hooks")
 	settingsPath := filepath.Join(hooksDir, CopilotHookFile)
 
-	hookCmd := fmt.Sprintf("%s hook --tool copilot", exePath)
+	hookCmd := hookCommand(exePath) + " --tool copilot"
 	doc := map[string]interface{}{
 		"version": 1,
 		"hooks":   buildCopilotHooks(hookCmd),
@@ -970,7 +990,7 @@ func installGrok(exePath string) error {
 	hooksDir := filepath.Join(homeDir, ".grok", "hooks")
 	settingsPath := filepath.Join(hooksDir, GrokHookFile)
 
-	hookCmd := fmt.Sprintf("%s hook --tool grok", exePath)
+	hookCmd := hookCommand(exePath) + " --tool grok"
 	doc := map[string]interface{}{
 		"hooks": buildGrokHooks(hookCmd),
 	}

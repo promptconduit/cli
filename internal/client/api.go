@@ -153,6 +153,7 @@ func (c *Client) SendEnvelopeWithAttachments(env *envelope.RawEventEnvelope, att
 		// envJSON holds the logical envelope (the multipart body also carries
 		// binary attachments, but the event log records the envelope we sent).
 		recordEventSend(envJSON, 0, time.Since(start), 1, err)
+		c.queueWithoutAttachments(env)
 		return &APIResponse{
 			Success: false,
 			Error:   fmt.Sprintf("request failed: %v", err),
@@ -180,8 +181,22 @@ func (c *Client) SendEnvelopeWithAttachments(env *envelope.RawEventEnvelope, att
 		sendErr = fmt.Errorf("API error: %d - %s", resp.StatusCode, string(respBody))
 	}
 	recordEventSend(envJSON, resp.StatusCode, time.Since(start), 1, sendErr)
+	if sendErr != nil && replayable(resp.StatusCode) {
+		c.queueWithoutAttachments(env)
+	}
 
 	return result
+}
+
+// queueWithoutAttachments queues a failed event for a later replay, like any
+// other event. The queue holds text only, so the files themselves are not sent
+// again, and the envelope doesn't announce them.
+func (c *Client) queueWithoutAttachments(env *envelope.RawEventEnvelope) {
+	bare := *env
+	bare.Attachments = nil
+	if envJSON, err := bare.ToJSON(); err == nil {
+		eventlog.AppendOutbox(c.config.APIURL, envJSON)
+	}
 }
 
 // SerializedEnvelopeWithAttachments is used for JSON serialization of envelope + attachments

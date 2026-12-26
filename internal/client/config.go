@@ -267,7 +267,12 @@ func LoadConfig() *Config {
 	}
 
 	// Always load file config and merge (env vars take precedence)
-	if fc, err := LoadFileConfig(); err == nil && fc != nil {
+	fc, err := LoadFileConfig()
+	if err != nil {
+		// The file may hold local_only: with it unreadable, send nothing.
+		cfg.LocalOnly = true
+	}
+	if err == nil && fc != nil {
 		if fileCfg := fc.GetCurrentConfig(); fileCfg != nil {
 			if cfg.APIKey == "" {
 				cfg.APIKey = fileCfg.APIKey

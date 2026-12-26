@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/promptconduit/cli/internal/envelope"
 	"github.com/promptconduit/cli/internal/eventlog"
 )
 
@@ -61,6 +64,37 @@ func TestFailedSendIsQueuedThenReplayed(t *testing.T) {
 	}
 	if st := eventlog.LoadStatus(); st.Replayed != 1 {
 		t.Fatalf("replayed = %d, want 1", st.Replayed)
+	}
+}
+
+// A prompt with an image is queued too when its send fails, without the file.
+func TestFailedSendWithAttachmentsIsQueued(t *testing.T) {
+	for status, want := range map[int]int{503: 1, 400: 0, 201: 0} {
+		srv, _ := statusSequence(t, status)
+		c := retryTestClient(t, srv, 5)
+		eventlog.SetEnabled(true)
+		t.Cleanup(func() { eventlog.SetEnabled(false) })
+
+		env := envelope.NewWithAttachments("test", "claude-code", "UserPromptSubmit", "s", "", []byte(`{"prompt":"look"}`), nil,
+			[]envelope.AttachmentMetadata{{AttachmentID: "picture-1", Filename: "x.png"}})
+		c.SendEnvelopeWithAttachments(env, []AttachmentData{{AttachmentID: "picture-1", Filename: "x.png", Data: []byte("x")}})
+		if got := eventlog.OutboxCount(srv.URL); got != want {
+			t.Errorf("status %d: outbox = %d, want %d", status, got, want)
+			continue
+		}
+		if want == 0 {
+			continue
+		}
+		queued, err := os.ReadFile(eventlog.OutboxPath(srv.URL))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(queued), env.EventID) || !strings.Contains(string(queued), "look") || strings.Contains(string(queued), "picture-1") {
+			t.Errorf("queued envelope = %s", queued)
+		}
+		if len(env.Attachments) != 1 {
+			t.Error("the caller's envelope was changed")
+		}
 	}
 }
 

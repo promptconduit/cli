@@ -75,11 +75,15 @@ type Batch struct {
 // Since returns up to `limit` lines with a global index greater than `after`.
 // A client starts at after=0 (or -1) to get the full buffer, then advances its
 // cursor. Requests for lines already evicted from the ring resume at the ring's
-// oldest available line.
+// oldest available line. A cursor ahead of the hub comes from a tab that was open
+// before the server restarted; it starts over too.
 func (h *Hub) Since(after, limit int) Batch {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 
+	if after >= h.next {
+		after = -1
+	}
 	start := after + 1
 	if start < h.first {
 		start = h.first // client fell behind the ring; resume at oldest kept line

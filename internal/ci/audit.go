@@ -298,7 +298,7 @@ func findWaste(ds *Dataset, runs []pricedRun, rep *Report) []Waste {
 				slow.Count++
 				slow.Runs++
 				slow.Minutes += j.minutes - med
-				slow.USD += float64(j.minutes-med) * Rates[j.sku]
+				slow.USD += JobUSD(j.sku, j.minutes-med, ds.Private)
 				slowJobs[r.Name+"/"+j.Name] = true
 			}
 		}

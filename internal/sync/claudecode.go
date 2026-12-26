@@ -139,15 +139,17 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 		if tsRaw, ok := raw["timestamp"]; ok {
 			_ = json.Unmarshal(tsRaw, &timestamp)
 		}
-		if timestamp == "" {
-			timestamp = time.Now().UTC().Format(time.RFC3339)
-		}
 
-		// Track first/last timestamps
-		if firstTimestamp == "" {
-			firstTimestamp = timestamp
+		// Track first/last timestamps. A line without one (a summary, a mode
+		// record) takes the time of the line before it.
+		if timestamp != "" {
+			if firstTimestamp == "" {
+				firstTimestamp = timestamp
+			}
+			lastTimestamp = timestamp
+		} else {
+			timestamp = lastTimestamp
 		}
-		lastTimestamp = timestamp
 
 		// Parse based on type
 		switch msgType {
@@ -205,6 +207,21 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 
 	if err := scanner.Err(); err != nil {
 		return nil, fmt.Errorf("error reading file: %w", err)
+	}
+
+	// Lines before the first timestamp take that one. With none in the whole
+	// file, its last write is the best guess; the time of parsing never is.
+	if firstTimestamp == "" {
+		if info, err := file.Stat(); err == nil {
+			firstTimestamp = info.ModTime().UTC().Format(time.RFC3339)
+			lastTimestamp = firstTimestamp
+		}
+	}
+	for i := range messages {
+		if messages[i].Timestamp != "" {
+			break
+		}
+		messages[i].Timestamp = firstTimestamp
 	}
 
 	// Determine primary model

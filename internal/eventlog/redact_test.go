@@ -44,6 +44,8 @@ var redactCases = []struct {
 	{"generic token suffix", `{"access_token":"abc","refresh_token" : "def"}`},
 	{"generic password upper", `{"DB_PASSWORD":"p@ss"}`},
 	{"generic secret mid", `{"client_secret_value":"s3cr3t"}`},
+	{"generic value with escaped quote", `{"password":"hunter\"2-tail","n":1}`},
+	{"generic value ending in a backslash", `{"password":"hunter2\\","n":1}`},
 	{"all at once", `{"api_key":"a","t":"Bearer abcdefghijklmnop","o":"sk-abcdefghijklmnopqrstu","p":"pc_abcdefghijklmnopqr","a":"AKIAABCDEFGHIJKLMNOP","g":"ghp_abcdefghijklmnopqrstuv"}`},
 	// Unicode case-fold traps: Go's (?i) folds U+212A KELVIN SIGN onto k and
 	// U+017F LONG S onto s, so these DO match the case-insensitive rules.
@@ -107,6 +109,18 @@ func TestRedactBodyPositiveCasesActuallyRedact(t *testing.T) {
 	for _, tc := range redactCases[:positives] {
 		if got := RedactBody([]byte(tc.in)); !bytes.Contains(got, []byte(RedactionMask)) {
 			t.Errorf("%s: expected a redaction, got %q", tc.name, got)
+		}
+	}
+}
+
+// A quote inside the value is part of the value: it goes in full and what is
+// left is still JSON.
+func TestRedactBodyMasksValuesWithEscapes(t *testing.T) {
+	for _, value := range []string{`hunter\"2-tail`, `hunter2\\`, `\"hunter2\"`, `a\\\"b`, `line\nhunter2`} {
+		in := `{"password":"` + value + `","n":1}`
+		want := `{"password":"` + RedactionMask + `","n":1}`
+		if got := string(RedactBody([]byte(in))); got != want {
+			t.Errorf("in   %s\ngot  %s\nwant %s", in, got, want)
 		}
 	}
 }

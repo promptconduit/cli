@@ -1,11 +1,13 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	gosync "sync"
 	"testing"
 
@@ -158,5 +160,46 @@ func TestUnchangedSinceSyncFingerprint(t *testing.T) {
 	}
 	if unchangedSinceSync(sm, path) {
 		t.Fatal("a size change with the same mtime must not be skipped")
+	}
+}
+
+// --dry-run with --file lists the files and sends and records nothing.
+func TestSyncFileDryRunSendsNothing(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", home)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("dry run sent %s", r.URL.Path)
+	}))
+	defer srv.Close()
+	t.Setenv(client.EnvAPIKey, "k")
+	t.Setenv(client.EnvAPIURL, srv.URL)
+	t.Setenv(client.EnvLocalOnly, "")
+
+	dir := t.TempDir()
+	main := filepath.Join(dir, "sess.jsonl")
+	sub := filepath.Join(dir, "sess", "subagents", "agent-a.jsonl")
+	if err := os.MkdirAll(filepath.Dir(sub), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{main, sub} {
+		if err := os.WriteFile(p, []byte(`{"type":"user","sessionId":"sess","uuid":"u","timestamp":"2026-11-14T10:00:00Z","message":{"role":"user","content":"hi"}}`+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	syncFile, syncDryRun = main, true
+	defer func() { syncFile, syncDryRun = "", false }()
+	var out bytes.Buffer
+	syncCmd.SetOut(&out)
+	defer syncCmd.SetOut(nil)
+	if err := runSync(syncCmd, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(out.String(), "Would sync"); got != 2 {
+		t.Errorf("listed %d files, want 2:\n%s", got, out.String())
+	}
+	sm, _ := sync.NewStateManager()
+	if _, ok := sm.GetSyncedInfo(main); ok {
+		t.Error("dry run marked the transcript synced")
 	}
 }

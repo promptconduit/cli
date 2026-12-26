@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/cost"
+	"github.com/promptconduit/cli/internal/transcript"
 )
 
 // timestampRe extracts the first <timestamp>...</timestamp> value from Cursor
@@ -154,12 +155,17 @@ func (p *CursorParser) ParseFile(path string) (*ParsedConversation, error) {
 	}, nil
 }
 
+// extractCursorTimestamp returns the line's <timestamp> as RFC 3339, or "".
 func extractCursorTimestamp(line string) string {
 	m := timestampRe.FindStringSubmatch(line)
 	if len(m) != 2 {
 		return ""
 	}
-	return strings.TrimSpace(m[1])
+	ts := strings.TrimSpace(m[1])
+	if _, err := time.Parse(time.RFC3339, ts); err == nil {
+		return ts
+	}
+	return transcript.CursorTime(ts)
 }
 
 func cursorLineTypeAndRole(line string) (msgType, role string) {

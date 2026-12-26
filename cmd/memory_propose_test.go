@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -129,6 +130,44 @@ func TestMemoryProposeApproveReject(t *testing.T) {
 	out, _ = memCLI(t, "memory", "proposals", "--status", "all", "--json")
 	if !strings.Contains(out, `"approved": 1`) || !strings.Contains(out, `"pending": 0`) {
 		t.Errorf("counts after approval: %s", out)
+	}
+}
+
+// Sessions that didn't fit in the prompt stay unread for the next run.
+func TestMemoryProposeLeavesWhatDidNotFit(t *testing.T) {
+	prompts := setupPropose(t, `{"memories":[]}`)
+	p, _ := memoryTranscriptParser()
+	ft := p.(*fakeTranscripts)
+	const n = proposeDefaultSessions
+	for i := 0; i < n; i++ {
+		path := filepath.Join(t.TempDir(), "big.jsonl")
+		if err := os.WriteFile(path, []byte("{}"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		conv := &intsync.ParsedConversation{
+			SessionID: fmt.Sprintf("big-%d", i), RepoName: "big", SourceFileHash: fmt.Sprintf("h-big-%d", i),
+			EndedAt: time.Now().UTC().Format(time.RFC3339),
+		}
+		for k := 0; k < proposeMaxPrompts; k++ {
+			conv.Messages = append(conv.Messages, intsync.ParsedMessage{
+				Type: "user", Content: fmt.Sprintf("marker-%d. ", i) + strings.Repeat("words ", proposePromptChars),
+			})
+		}
+		ft.paths, ft.convs[path] = append(ft.paths, path), conv
+	}
+
+	out, err := memCLI(t, "memory", "propose", "--repo", "big")
+	if err != nil || !strings.Contains(out, "more didn't fit") {
+		t.Fatalf("first run: %q %v", out, err)
+	}
+	if out, err = memCLI(t, "memory", "propose", "--repo", "big"); err != nil {
+		t.Fatalf("second run: %q %v", out, err)
+	}
+	all := strings.Join(*prompts, "\n")
+	for i := 0; i < n; i++ {
+		if !strings.Contains(all, fmt.Sprintf("marker-%d.", i)) {
+			t.Errorf("session %d was marked read without being sent", i)
+		}
 	}
 }
 

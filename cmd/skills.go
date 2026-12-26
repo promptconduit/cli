@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,17 +204,20 @@ func runSkillsList(cmd *cobra.Command, args []string) error {
 		switch skillsApproved {
 		case "true":
 			approvedFilter = "true"
-		case "false", "pending":
+		case "false":
 			approvedFilter = "false"
+		case "pending":
+			wantNullOnly = true
 		}
 	default:
 		return fmt.Errorf("invalid --filter %q (want new|ready|outdated|removed|all)", skillsFilter)
 	}
 
 	apiClient := client.NewClient(cfg, Version)
-	// Health has no server-side filter: fetch the server maximum and filter here.
+	// Pending and health have no server-side filter: fetch the server maximum
+	// and filter here, before applying --limit.
 	fetch := skillsLimit
-	if wantOutdated && fetch < 100 {
+	if (wantNullOnly || wantOutdated) && fetch < 100 {
 		fetch = 100
 	}
 	resp := apiClient.GetSkills(approvedFilter, skillsType, fetch, skillsRepo)
@@ -227,6 +231,8 @@ func runSkillsList(cmd *cobra.Command, args []string) error {
 	}
 	if wantOutdated {
 		filterOutdated(resp.Data)
+	}
+	if wantNullOnly || wantOutdated {
 		if list, _ := resp.Data["skills"].([]interface{}); len(list) > skillsLimit {
 			resp.Data["skills"] = list[:skillsLimit]
 		}
@@ -263,6 +269,15 @@ func filterUnapproved(data map[string]interface{}) {
 	data["total"] = float64(len(kept))
 }
 
+// skillsProgress is where progress lines go: stdout, or stderr with --format
+// json so stdout holds only the JSON.
+func skillsProgress(cmd *cobra.Command, format string) io.Writer {
+	if format == "json" {
+		return cmd.ErrOrStderr()
+	}
+	return os.Stdout
+}
+
 func runSkillsGenerate(cmd *cobra.Command, args []string) error {
 	if skillsLocal {
 		return runSkillsGenerateLocal(cmd, args)
@@ -284,13 +299,15 @@ func runSkillsGenerate(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	format, _ := cmd.Flags().GetString("format")
+	progress := skillsProgress(cmd, format)
 	if repo != "" {
-		fmt.Printf("Analyzing AI coding session patterns for %q...\n", repo)
+		_, _ = fmt.Fprintf(progress, "Analyzing AI coding session patterns for %q...\n", repo)
 	} else {
-		fmt.Println("Analyzing your AI coding session patterns (global)...")
+		_, _ = fmt.Fprintln(progress, "Analyzing your AI coding session patterns (global)...")
 	}
-	fmt.Println("This may take up to 30 seconds.")
-	fmt.Println()
+	_, _ = fmt.Fprintln(progress, "This may take up to 30 seconds.")
+	_, _ = fmt.Fprintln(progress)
 
 	apiClient := client.NewClient(cfg, Version)
 	resp := apiClient.GenerateSkills(skillsForce, repo)
@@ -299,7 +316,6 @@ func runSkillsGenerate(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to generate skills: %s", resp.Error)
 	}
 
-	format, _ := cmd.Flags().GetString("format")
 	if format == "json" {
 		return outputJSON(resp.Data)
 	}
@@ -342,6 +358,10 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 	// Detect git root for project-scoped skill routing (.claude/commands/ in repo)
 	cwd, _ := os.Getwd()
 	gitRoot := detectGitRoot(cwd)
+	var repoNames []string // the names a skill may use for this repo
+	if gitRoot != "" {
+		repoNames = projectScopes(cwd)
+	}
 
 	apiClient := client.NewClient(cfg, Version)
 
@@ -363,6 +383,7 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 	}
 
 	synced := 0
+	skipped := 0
 	failed := 0
 
 	fmt.Printf("Syncing %d approved skills...\n\n", len(skillsList))
@@ -378,6 +399,13 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 		repoName, _ := skill["repo_name"].(string)
 
 		if id == "" || name == "" {
+			continue
+		}
+
+		// Another repo's skill has no place in this one: sync it from there.
+		if repoName != "" && gitRoot != "" && !containsFold(repoNames, repoName) {
+			fmt.Printf("  [SKIP] /%s: belongs to %s, run this in that repo\n", name, repoName)
+			skipped++
 			continue
 		}
 
@@ -416,7 +444,7 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 		synced++
 	}
 
-	fmt.Printf("\n%d synced, %d failed\n", synced, failed)
+	fmt.Printf("\n%d synced, %d skipped, %d failed\n", synced, skipped, failed)
 
 	if synced > 0 {
 		fmt.Printf("\nSkills installed! Use them in Claude Code with /<skill-name>\n")
@@ -468,12 +496,14 @@ func runSkillsPatterns(cmd *cobra.Command, args []string) error {
 		}
 	}
 
+	format, _ := cmd.Flags().GetString("format")
+	progress := skillsProgress(cmd, format)
 	if repo != "" {
-		fmt.Printf("Analyzing prompt history for %q...\n", repo)
+		_, _ = fmt.Fprintf(progress, "Analyzing prompt history for %q...\n", repo)
 	} else {
-		fmt.Println("Analyzing your prompt history for recurring patterns...")
+		_, _ = fmt.Fprintln(progress, "Analyzing your prompt history for recurring patterns...")
 	}
-	fmt.Println()
+	_, _ = fmt.Fprintln(progress)
 
 	apiClient := client.NewClient(cfg, Version)
 	resp := apiClient.GetSkillPatterns(repo)
@@ -482,7 +512,6 @@ func runSkillsPatterns(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("failed to get patterns: %s", resp.Error)
 	}
 
-	format, _ := cmd.Flags().GetString("format")
 	if format == "json" {
 		return outputJSON(resp.Data)
 	}

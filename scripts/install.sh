@@ -137,9 +137,11 @@ install_binary() {
     info "Successfully installed ${BINARY_NAME} v${version} to ${install_dir}/${binary}"
 }
 
-# Configure API key if provided
+# Configure API key if provided, with the binary just installed: it may not be
+# on PATH yet, or an older copy may come first.
 configure_api_key() {
     local api_key="$1"
+    local installed="$2"
 
     if [ -z "$api_key" ]; then
         return
@@ -147,19 +149,22 @@ configure_api_key() {
 
     info "Configuring API key..."
 
-    # Use the CLI to set the API key in the config file
-    if command -v promptconduit &> /dev/null; then
-        promptconduit config set --api-key="$api_key"
+    if "$installed" config set --api-key="$api_key"; then
         info "API key configured successfully!"
-    else
-        # Fallback: manually create config file if CLI not in PATH yet
-        local config_dir="$HOME/.config/promptconduit"
-        local config_file="$config_dir/config.json"
-
-        mkdir -p "$config_dir"
-        echo "{\"api_key\": \"$api_key\"}" > "$config_file"
-        info "API key saved to $config_file"
+        return
     fi
+
+    # Fallback if the binary can't run here: create the config file, but never
+    # replace one that holds other settings.
+    local config_dir="${XDG_CONFIG_HOME:-$HOME/.config}/promptconduit"
+    local config_file="$config_dir/config.json"
+    if [ -e "$config_file" ]; then
+        warn "Couldn't save the API key; ${config_file} was left as it is. Run: promptconduit login"
+        return
+    fi
+    mkdir -p "$config_dir"
+    (umask 077 && echo "{\"api_key\": \"$api_key\"}" > "$config_file")
+    info "API key saved to $config_file"
 }
 
 # Remember the campaign the install command was copied under (PC_CAMPAIGN=<source>/<campaign>,
@@ -239,8 +244,11 @@ main() {
 
     # Create install directory if needed
     if [ ! -d "$install_dir" ]; then
-        warn "Creating install directory: ${install_dir}"
-        sudo mkdir -p "$install_dir"
+        info "Creating install directory: ${install_dir}"
+        if ! mkdir -p "$install_dir" 2>/dev/null; then
+            warn "Requires sudo to create ${install_dir}"
+            sudo mkdir -p "$install_dir"
+        fi
     fi
 
     # Install
@@ -252,7 +260,7 @@ main() {
     warn_if_shadowed "$installed_bin"
 
     # Configure API key if provided
-    configure_api_key "$api_key"
+    configure_api_key "$api_key" "$installed_bin"
 
     # Remember the landing campaign, if the copied command carried one
     store_campaign

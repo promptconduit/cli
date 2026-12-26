@@ -207,18 +207,27 @@ func TestShareExpiryAndSince(t *testing.T) {
 }
 
 func TestShareOutKeepsFilesItDidNotMake(t *testing.T) {
-	doc := &share.Doc{Title: "x"}
-	f := filepath.Join(t.TempDir(), "NOTES.md")
-	if err := os.WriteFile(f, []byte("my notes"), 0o644); err != nil {
-		t.Fatal(err)
+	doc := &share.Doc{Title: "x", Generator: "promptconduit 1.0.0"}
+	for name, body := range map[string]string{
+		"NOTES.md":     "my notes",
+		"README.md":    "Install promptconduit. Recorded with [PromptConduit](https://promptconduit.dev).\n",
+		"index.html":   "<!DOCTYPE html>\n<html><body>promptconduit</body></html>",
+		"package.json": `{"dependencies":{"promptconduit":"1.0.0"}}`,
+	} {
+		f := filepath.Join(t.TempDir(), name)
+		if err := os.WriteFile(f, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := writeShareFile(f, doc); err == nil {
+			t.Errorf("%s: overwrote a file it didn't make", name)
+		}
 	}
-	if err := writeShareFile(f, doc); err == nil {
-		t.Fatal("overwrote a file it didn't make")
-	}
-	f = filepath.Join(t.TempDir(), "PROMPTS.md")
-	for i := 0; i < 2; i++ {
-		if err := writeShareFile(f, doc); err != nil {
-			t.Fatalf("run %d: %v", i, err)
+	for _, name := range []string{"PROMPTS.md", "PROMPTS.html", "PROMPTS.json"} {
+		f := filepath.Join(t.TempDir(), name)
+		for i := 0; i < 2; i++ {
+			if err := writeShareFile(f, doc); err != nil {
+				t.Fatalf("%s, run %d: %v", name, i, err)
+			}
 		}
 	}
 }

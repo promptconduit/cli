@@ -36,7 +36,7 @@ func paceOutput(t *testing.T, r paceReport) string {
 
 func TestPaceWorkDays(t *testing.T) {
 	r := workDaysPace(t, weekdays, paceNow) // Wed: Wed, Thu, Fri left
-	if r.WorkDaysLeft == nil || *r.WorkDaysLeft != 3 || r.RemainingUSD != 600 || r.DailyBudgetUSD != 200 {
+	if r.WorkDaysLeft == nil || *r.WorkDaysLeft != 3 || r.RemainingUSD != 600 || r.DailyBudgetUSD != 233.3333 {
 		t.Fatalf("got %+v", r)
 	}
 	out := paceOutput(t, r)
@@ -49,7 +49,7 @@ func TestPaceWorkDays(t *testing.T) {
 
 func TestPaceWorkDaysUnset(t *testing.T) {
 	r := workDaysPace(t, "", paceNow)
-	if r.WorkDays != nil || r.WorkDaysLeft != nil || r.DailyBudgetUSD != 133.3333 { // 600 / 4.5
+	if r.WorkDays != nil || r.WorkDaysLeft != nil || r.DailyBudgetUSD != 140 { // 700 / 5
 		t.Fatalf("got %+v", r)
 	}
 	if out := paceOutput(t, r); strings.Contains(out, "work_days") || strings.Contains(out, "work days") {
@@ -60,7 +60,7 @@ func TestPaceWorkDaysUnset(t *testing.T) {
 func TestPaceWorkDaysNoneLeft(t *testing.T) {
 	sat := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
 	r := workDaysPace(t, weekdays, sat)
-	if r.WorkDaysLeft == nil || *r.WorkDaysLeft != 0 || r.DailyBudgetUSD != 600 {
+	if r.WorkDaysLeft == nil || *r.WorkDaysLeft != 0 || r.DailyBudgetUSD != 700 {
 		t.Fatalf("got %+v", r)
 	}
 }

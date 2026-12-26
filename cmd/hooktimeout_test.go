@@ -99,7 +99,7 @@ func TestReconcileClaudeHookTimeouts_NoSettingsFile(t *testing.T) {
 
 // The hook, the MCP server and the detached upgrade child never touch
 // settings.json; ordinary commands migrate it, whatever the update cache says.
-func TestMaybeMigrateHookTimeouts_SkipsHookPath(t *testing.T) {
+func TestMaybeMigrateHooks_SkipsHookPath(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	path := filepath.Join(home, ".claude", "settings.json")
@@ -120,16 +120,70 @@ func TestMaybeMigrateHookTimeouts_SkipsHookPath(t *testing.T) {
 	root.AddCommand(hook, status)
 	root.SetErr(io.Discard)
 
-	maybeMigrateHookTimeouts(hook)
+	maybeMigrateHooks(hook)
 	if after, _ := os.ReadFile(path); string(after) != string(before) {
 		t.Fatalf("hook command rewrote settings.json: %s", after)
 	}
-	maybeMigrateHookTimeouts(status)
+	maybeMigrateHooks(status)
 	after, _ := os.ReadFile(path)
 	if strings.Contains(string(after), "5000") || !strings.Contains(string(after), `"timeout": 30`) {
 		t.Fatalf("status did not migrate: %s", after)
 	}
 	if _, err := os.Stat(path + ".promptconduit-tmp"); !os.IsNotExist(err) {
 		t.Error("temp file left behind")
+	}
+}
+
+// settings.json is often a symlink into a dotfiles repo: the link stays and
+// the file it points to is migrated.
+func TestReconcileClaudeHookTimeouts_KeepsSymlink(t *testing.T) {
+	home := t.TempDir()
+	real := filepath.Join(home, "dotfiles", "claude.json")
+	writeJSON(t, real, map[string]interface{}{"hooks": map[string]interface{}{
+		"Stop": []interface{}{map[string]interface{}{"type": "command", "command": testExe + " hook", "timeout": 5000}},
+	}})
+	link := filepath.Join(home, ".claude", "settings.json")
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "dotfiles", "claude.json"), link); err != nil {
+		t.Skipf("symlinks not available: %v", err)
+	}
+	reconcileClaudeHookTimeouts(home, func(string, ...interface{}) {})
+	if info, err := os.Lstat(link); err != nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the symlink was replaced (%v, %v)", info.Mode(), err)
+	}
+	if data, _ := os.ReadFile(real); strings.Contains(string(data), "5000") {
+		t.Errorf("the linked file was not migrated: %s", data)
+	}
+}
+
+// Gemini hooks from an older install get the --tool label once; the user's own
+// hooks and ones already labelled stay as they are.
+func TestReconcileGeminiHookLabel(t *testing.T) {
+	home := t.TempDir()
+	path := filepath.Join(home, ".gemini", "settings.json")
+	writeJSON(t, path, map[string]interface{}{"theme": "dark", "hooks": map[string]interface{}{
+		"BeforeTool": []interface{}{map[string]interface{}{"matcher": "*", "hooks": []interface{}{
+			map[string]interface{}{"type": "command", "command": testExe + " hook", "timeout": 5000},
+			map[string]interface{}{"type": "command", "command": userHookCmd},
+		}}},
+		"AfterTool": []interface{}{map[string]interface{}{"hooks": []interface{}{
+			map[string]interface{}{"type": "command", "command": testExe + " hook --tool other"},
+		}}},
+	}})
+	notices := 0
+	for i := 0; i < 2; i++ {
+		reconcileGeminiHookLabel(home, func(string, ...interface{}) { notices++ })
+	}
+	if notices != 1 {
+		t.Errorf("notices = %d, want 1", notices)
+	}
+	got := readJSON(t, path)
+	if c := strings.Join(collectCommands(t, got, "BeforeTool"), "|"); c != testExe+" hook --tool gemini-cli|"+userHookCmd {
+		t.Errorf("BeforeTool = %s", c)
+	}
+	if c := collectCommands(t, got, "AfterTool"); c[0] != testExe+" hook --tool other" || got["theme"] != "dark" {
+		t.Errorf("AfterTool = %v, theme = %v", c, got["theme"])
 	}
 }

@@ -208,20 +208,20 @@ func sameCwdAmbiguousResult(ctx context.Context, probe resolveProbe, pids []stri
 	return ResolveResult{}
 }
 
+// allResolvedViaPrimary reports whether every pid names its own session, by
+// argv or open transcript, so no cwd-based guess is needed.
 func allResolvedViaPrimary(ctx context.Context, probe resolveProbe, pids []string) bool {
-	seen := map[string]bool{}
 	for _, pid := range pids {
 		args, _ := probe.procArgs(ctx, pid)
-		if sid := parseResumeSessionID(args); sid != "" {
-			seen[sid] = true
+		if parseResumeSessionID(args) != "" {
 			continue
 		}
 		lsofOut, _ := probe.lsof(ctx, pid)
-		if sid := parseTranscriptSessionID(lsofOut); sid != "" {
-			seen[sid] = true
+		if parseTranscriptSessionID(lsofOut) == "" {
+			return false
 		}
 	}
-	return len(seen) == 1
+	return true
 }
 
 func resolveClaudePID(ctx context.Context, probe resolveProbe, pid string, now time.Time) []ResolveCandidate {

@@ -3,7 +3,9 @@ package cmd
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -125,7 +127,7 @@ func sharedFileTools() []sharedFileTool {
 			uninstall: uninstallGemini,
 			event:     "BeforeTool",
 			userEntry: groupedUserHook("run_shell_command"),
-			ourMarker: testExe + " hook",
+			ourMarker: testExe + " hook --tool gemini-cli",
 		},
 		{
 			name:      "codex",
@@ -182,6 +184,63 @@ func TestInstall_PreservesUserHooksOnSameEvent(t *testing.T) {
 				t.Errorf("unrelated user event changed: %v", c)
 			}
 		})
+	}
+}
+
+// With a space in the binary's path the command must still run in a shell, and
+// every check that looks for our hooks must still find them.
+func TestInstall_PathWithSpaceRunsAndIsDetected(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("runs the command with sh")
+	}
+	for _, tool := range []string{"claude-code", "cursor", "gemini-cli", "codex", "copilot", "grok"} {
+		t.Run(tool, func(t *testing.T) {
+			home := setupHome(t)
+			exe := filepath.Join(home, "My App's", "promptconduit")
+			if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(exe, []byte("#!/bin/sh\necho \"ran $*\"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			for i := 0; i < 2; i++ {
+				if err := installToolHooks(tool, exe); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := map[string]string{
+				"claude-code": ".claude/settings.json", "cursor": ".cursor/hooks.json", "gemini-cli": ".gemini/settings.json",
+				"codex": ".codex/hooks.json", "copilot": ".copilot/hooks/promptconduit.json", "grok": ".grok/hooks/promptconduit.json",
+			}[tool]
+			settings := readJSON(t, filepath.Join(home, path))
+			ran := map[string]bool{}
+			for event := range settings["hooks"].(map[string]interface{}) {
+				cmds := collectCommands(t, settings, event)
+				if len(cmds) != 1 {
+					t.Fatalf("%s: a second install left %v", event, cmds)
+				}
+				if ran[cmds[0]] {
+					continue
+				}
+				ran[cmds[0]] = true
+				out, err := exec.Command("sh", "-c", cmds[0]).CombinedOutput()
+				if err != nil || !strings.HasPrefix(string(out), "ran hook") {
+					t.Fatalf("%s: %q gave %q, %v", event, cmds[0], out, err)
+				}
+			}
+			if got := hookBinaryPaths(home); len(got) != 1 || got[0] != exe {
+				t.Errorf("hookBinaryPaths = %q, want %q", got, exe)
+			}
+			if target, ok := mcpTargetFor(tool); ok && !target.hooksInstalled(home) {
+				t.Error("hooksInstalled = false")
+			}
+		})
+	}
+}
+
+func TestHookCommandLeavesPlainPathsBare(t *testing.T) {
+	if got := hookCommand(testExe); got != testExe+" hook" {
+		t.Errorf("got %q", got)
 	}
 }
 
@@ -271,6 +330,8 @@ func TestIsPromptConduitHandler(t *testing.T) {
 		"/opt/bin/promptconduit hook --tool codex":            true,
 		`C:\Tools\promptconduit.exe hook`:                     true,
 		"/Users/me/My Apps/promptconduit hook":                true,
+		"'/Users/me/My Apps/promptconduit' hook":              true,
+		`"C:\My Tools\promptconduit.exe" hook --tool codex`:   true,
 		"/Users/me/promptconduit/scripts/notify.sh":           false,
 		"/Users/me/promptconduit/bin/lint hook":               false,
 		"/opt/bin/promptconduit-helper hooker":                false,

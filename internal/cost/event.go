@@ -180,7 +180,8 @@ func modelTier(model string, priced bool) string {
 	if !priced || model == "" {
 		return TierUnknown
 	}
-	m := strings.ToLower(model)
+	// "gemini" contains "mini", which is an economy marker (gpt-4o-mini).
+	m := strings.ReplaceAll(strings.ToLower(model), "gemini", "")
 	switch {
 	case strings.Contains(m, "haiku"),
 		strings.Contains(m, "mini"),

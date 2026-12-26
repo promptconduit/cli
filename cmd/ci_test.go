@@ -26,4 +26,9 @@ func TestCIWindow(t *testing.T) {
 	if since != "2026-11-01" || until != "2026-11-30" {
 		t.Errorf("%s..%s", since, until)
 	}
+	ciUntil, ciDays = "2026-09-30", 7
+	defer func() { ciUntil, ciDays = "", 30 }()
+	if since, until = ciWindow(time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC)); since != "2026-09-24" || until != "2026-09-30" {
+		t.Errorf("--until with --days: %s..%s", since, until)
+	}
 }

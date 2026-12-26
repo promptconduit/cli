@@ -50,6 +50,48 @@ func saveFileConfig(t *testing.T, fc *client.FileConfig) {
 	}
 }
 
+// Running `config env add` again for a name (to change its key) keeps the rest.
+func TestConfigEnvAddKeepsExistingSettings(t *testing.T) {
+	isolateConfigSet(t)
+	saveFileConfig(t, &client.FileConfig{
+		CurrentEnv: "dev",
+		Environments: map[string]*client.Config{
+			"dev": {APIKey: "old", APIURL: "https://dev.example.com", Debug: true, LocalOnly: true},
+		},
+	})
+	add := func(args ...string) {
+		t.Helper()
+		envAPIKey, envAPIURL, envDebug = "", "", false
+		configEnvAddCmd.Flags().VisitAll(func(f *pflag.Flag) { f.Changed = false })
+		if err := configEnvAddCmd.ParseFlags(args); err != nil {
+			t.Fatal(err)
+		}
+		configEnvAddCmd.SetOut(io.Discard)
+		if err := configEnvAddCmd.RunE(configEnvAddCmd, configEnvAddCmd.Flags().Args()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { envAPIKey, envAPIURL, envDebug = "", "", false })
+	add("dev", "--api-key=new")
+	add("fresh", "--api-key=k")
+
+	fc, err := client.LoadFileConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := *fc.Environments["dev"]; got.APIKey != "new" || got.APIURL != "https://dev.example.com" || !got.Debug || !got.LocalOnly {
+		t.Errorf("dev = %+v", got)
+	}
+	if got := *fc.Environments["fresh"]; got.APIKey != "k" || got.APIURL != client.DefaultAPIURL || got.Debug {
+		t.Errorf("fresh = %+v", got)
+	}
+
+	add("dev", "--api-key=new", "--debug-mode=false")
+	if fc, err = client.LoadFileConfig(); err != nil || fc.Environments["dev"].Debug {
+		t.Errorf("--debug-mode=false was ignored (%v)", err)
+	}
+}
+
 func TestConfigSet_ConnectionSettingsTargetActiveEnv(t *testing.T) {
 	isolateConfigSet(t)
 	saveFileConfig(t, &client.FileConfig{

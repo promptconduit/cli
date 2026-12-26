@@ -39,7 +39,7 @@ type paceReport struct {
 	DaysLeft       float64   `json:"days_left"`
 	DailyBudgetUSD float64   `json:"daily_budget_usd"`
 	// WorkDays and WorkDaysLeft are set only when working days are
-	// configured; the daily budget is then remaining / max(WorkDaysLeft, 1).
+	// configured; the daily budget is then divided by max(WorkDaysLeft, 1).
 	WorkDays     []string `json:"work_days,omitempty"`
 	WorkDaysLeft *int     `json:"work_days_left,omitempty"`
 	TodayUSD     float64  `json:"today_usd"`
@@ -111,12 +111,14 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 	}
 	rep.RemainingUSD = math.Max(0, lim.WeekUSD-rep.WeekUsedUSD)
 	rep.DaysLeft = math.Max(0, rep.WeekResetsAt.Sub(now).Hours()/24)
-	// Under a day left, the whole remainder is what's left to spend today.
-	rep.DailyBudgetUSD = rep.RemainingUSD / math.Max(rep.DaysLeft, 1)
+	// Today's budget comes from what was left when today began: taking today's
+	// spend out of it first would count that spend twice in the status.
+	left := math.Max(0, lim.WeekUSD-(rep.WeekUsedUSD-rep.TodayUSD))
+	rep.DailyBudgetUSD = left / math.Max(rep.WeekResetsAt.Sub(midnight).Hours()/24, 1)
 	if rep.WorkDays != nil {
 		n := workDaysLeft(now, rep.WeekResetsAt, workDays)
 		rep.WorkDaysLeft = &n
-		rep.DailyBudgetUSD = rep.RemainingUSD / float64(max(n, 1))
+		rep.DailyBudgetUSD = left / float64(max(n, 1))
 	}
 
 	switch {
@@ -201,10 +203,10 @@ var costPaceCmd = &cobra.Command{
 Reads the plan saved with 'promptconduit cost plan' (weekly limit and reset
 time) and the local event log, then prints the API-equivalent USD used this
 week, USD remaining, days left until the reset, a recommended daily budget
-(remaining divided by days left, with at least one day), and today's spend
-against it. With working days saved ('cost plan --work-days'), the remainder
-is divided by the working days left before the reset (today included, at least
-one) instead. Status is "ahead" when today is under budget, "on_pace" within 10%
+(what was left when today began, divided by the days from then to the reset,
+with at least one day), and today's spend against it. With working days saved
+('cost plan --work-days'), it is divided by the working days left before the
+reset (today included, at least one) instead. Status is "ahead" when today is under budget, "on_pace" within 10%
 of it, and "behind" when over.
 
 Limits are estimates. Only Claude Code requests count by default (--tool all

@@ -161,3 +161,33 @@ func TestExtractContextUnborn(t *testing.T) {
 		t.Errorf("unborn: %+v", ctx)
 	}
 }
+
+func TestStripUserinfo(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://user:fake-pw@host.example/org/repo.git": "https://host.example/org/repo.git",
+		"https://fake-token@host.example:8443/org/repo":  "https://host.example:8443/org/repo",
+		"https://user:fake@pw@host.example/org/repo":     "https://host.example/org/repo",
+		"ssh://git:fake-pw@host.example/org/repo.git":    "ssh://host.example/org/repo.git",
+		"ssh://git@host.example:22/org/repo.git":         "ssh://git@host.example:22/org/repo.git",
+		"git@host.example:org/repo.git":                  "git@host.example:org/repo.git",
+		"https://host.example/@scope/repo":               "https://host.example/@scope/repo",
+		"/srv/git/repo.git":                              "/srv/git/repo.git",
+		"":                                               "",
+	} {
+		if got := stripUserinfo(in); got != want {
+			t.Errorf("stripUserinfo(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestExtractContextRemoteHasNoLogin(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	repo := t.TempDir()
+	git(t, repo, "init", "-q")
+	git(t, repo, "remote", "add", "origin", "https://user:fake-pw@host.example/org/repo.git")
+	if got := ExtractContext(repo).RemoteURL; got != "https://host.example/org/repo.git" {
+		t.Errorf("RemoteURL = %q", got)
+	}
+}

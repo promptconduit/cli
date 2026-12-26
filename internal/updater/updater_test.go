@@ -1,6 +1,7 @@
 package updater
 
 import (
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -106,5 +107,28 @@ func TestRecordedVersion_KeepsPendingUpgrade(t *testing.T) {
 	}
 	if got := RecordedVersion(path, "0.43.1"); got != "0.43.1" {
 		t.Errorf("downgrade: got %q, want running version", got)
+	}
+}
+
+func TestSwapViaOldPutsTheBinaryBackOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	target, fresh := filepath.Join(dir, "pc.exe"), filepath.Join(dir, "pc.new")
+	if err := os.WriteFile(target, []byte("v1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := swapViaOld(target, fresh); err == nil {
+		t.Fatal("want an error: there is no new file")
+	}
+	if b, err := os.ReadFile(target); err != nil || string(b) != "v1" {
+		t.Fatalf("the current binary is gone: %q, %v", b, err)
+	}
+	if err := os.WriteFile(fresh, []byte("v2"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := swapViaOld(target, fresh); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(target); string(b) != "v2" {
+		t.Fatalf("target = %q, want v2", b)
 	}
 }

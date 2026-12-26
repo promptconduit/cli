@@ -43,7 +43,7 @@ Report a problem: promptconduit feedback`,
 	SilenceUsage: true,
 	PersistentPreRun: func(cmd *cobra.Command, args []string) {
 		maybeBackgroundUpdateCheck(cmd)
-		maybeMigrateHookTimeouts(cmd)
+		maybeMigrateHooks(cmd)
 		maybeTelemetry(cmd)
 	},
 }

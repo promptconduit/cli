@@ -19,10 +19,9 @@ var (
 )
 
 var graphCmd = &cobra.Command{
-	Use:           "graph",
-	Short:         "Watch your AI coding sessions as a live, breathing graph",
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Use:          "graph",
+	Short:        "Watch your AI coding sessions as a live, breathing graph",
+	SilenceUsage: true,
 	Long: `Serve a live Session Graph in your browser — one AI coding session
 rendered as a growing tree: the session, each prompt→Stop turn (with its
 tool activity and cost), and every subagent it spawned, branching off as

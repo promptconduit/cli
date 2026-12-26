@@ -164,3 +164,16 @@ func TestAnyValueToGoTypes(t *testing.T) {
 		}
 	}
 }
+
+// Exporters retry a 503; a 200 for rows that were never written loses them.
+func TestOTLPWriteFailureAsksForARetry(t *testing.T) {
+	const logs = `{"resourceLogs":[{"scopeLogs":[{"logRecords":[{"body":{"stringValue":"x"}}]}]}]}`
+	for signal, body := range map[signalKind]string{signalTraces: sampleTraces, signalLogs: logs} {
+		store := &Store{dir: filepath.Join(t.TempDir(), "missing")}
+		rec := httptest.NewRecorder()
+		newOTLPHandler(store, signal)(rec, httptest.NewRequest(http.MethodPost, "/", bytes.NewReader([]byte(body))))
+		if rec.Code != http.StatusServiceUnavailable {
+			t.Errorf("%s: status = %d, want 503", signal, rec.Code)
+		}
+	}
+}

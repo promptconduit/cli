@@ -57,3 +57,19 @@ func TestSinceResumesAfterEviction(t *testing.T) {
 		t.Fatalf("cursor = %d, want %d", b.Cursor, total-1)
 	}
 }
+
+// A tab left open while the server restarts has a cursor ahead of the new hub.
+func TestSinceStartsOverForACursorFromAnOlderServer(t *testing.T) {
+	h := newHubWith()
+	b := h.Since(500, 5000)
+	if len(b.Lines) != 0 {
+		t.Fatalf("empty hub = %+v", b)
+	}
+	h.append([]byte("a"))
+	h.append([]byte("b"))
+	for _, after := range []int{b.Cursor, 500, 2} {
+		if got := h.Since(after, 5000); len(got.Lines) != 2 || got.Cursor != 1 {
+			t.Errorf("after=%d: %+v, want both lines", after, got)
+		}
+	}
+}

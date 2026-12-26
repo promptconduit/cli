@@ -3,6 +3,7 @@ package sync
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -101,7 +102,7 @@ func (p *CopilotParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 
 	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 10*1024*1024), 10*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), 100*1024*1024) // as in claudecode.go
 
 	seq := 0
 	for scanner.Scan() {
@@ -149,6 +150,10 @@ func (p *CopilotParser) ParseFile(path string) (*ParsedConversation, error) {
 		seq++
 
 		conv.Messages = append(conv.Messages, pm)
+	}
+
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("error reading file: %w", err)
 	}
 
 	if conv.SessionID == "" {

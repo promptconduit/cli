@@ -119,7 +119,12 @@ func ciWindow(now time.Time) (string, string) {
 		if days < 1 {
 			days = 1
 		}
-		since = now.UTC().AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+		// Count back from --until, or an older one would give an empty range.
+		end := now.UTC()
+		if t, err := time.Parse("2006-01-02", until); err == nil {
+			end = t
+		}
+		since = end.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
 	}
 	return since, until
 }

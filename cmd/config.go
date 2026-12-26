@@ -391,15 +391,18 @@ Examples:
 			fc.Environments = make(map[string]*client.Config)
 		}
 
-		apiURL := envAPIURL
-		if apiURL == "" {
-			apiURL = client.DefaultAPIURL
+		// Adding a name that exists updates it: only what was passed changes.
+		env, verb := fc.Environments[envName], "Updated"
+		if env == nil {
+			env, verb = &client.Config{APIURL: client.DefaultAPIURL}, "Added"
+			fc.Environments[envName] = env
 		}
-
-		fc.Environments[envName] = &client.Config{
-			APIKey: envAPIKey,
-			APIURL: apiURL,
-			Debug:  envDebug,
+		env.APIKey = envAPIKey
+		if envAPIURL != "" {
+			env.APIURL = envAPIURL
+		}
+		if cmd.Flags().Changed("debug-mode") {
+			env.Debug = envDebug
 		}
 
 		// Auto-switch to first environment added
@@ -411,7 +414,7 @@ Examples:
 			return fmt.Errorf("failed to save config: %w", err)
 		}
 
-		cmd.Printf("Added environment '%s'\n", envName)
+		cmd.Printf("%s environment '%s'\n", verb, envName)
 		if fc.CurrentEnv == envName {
 			cmd.Printf("  (currently active)\n")
 		}

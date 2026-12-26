@@ -77,9 +77,10 @@ var redactRules = []redactRule{
 		tokenPrefix("gho_", "ghp_", "ghr_", "ghs_", "ghu_", "github_pat_"),
 	},
 	// Generic "<secret-ish key>": "<value>" JSON pairs (api_key, token,
-	// password, secret, access_token, ...). Keep the key, mask the value.
+	// password, secret, access_token, ...). Keep the key, mask the value. An
+	// escaped quote is part of the value, not its end.
 	{
-		regexp.MustCompile(`(?i)("(?:[a-z_]*(?:api[_-]?key|secret|token|password)[a-z_]*)"\s*:\s*")[^"]+(")`), []byte(`${1}` + RedactionMask + `${2}`),
+		regexp.MustCompile(`(?i)("(?:[a-z_]*(?:api[_-]?key|secret|token|password)[a-z_]*)"\s*:\s*")(?:[^"\\]|\\(?s:.))+(")`), []byte(`${1}` + RedactionMask + `${2}`),
 		secretPairMayMatch,
 	},
 }

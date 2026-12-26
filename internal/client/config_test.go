@@ -32,6 +32,27 @@ func TestConfigPath(t *testing.T) {
 	}
 }
 
+// A config file that can't be parsed may say local_only: nothing is sent, even
+// with an API key in the environment.
+func TestLoadConfigUnreadableFileSendsNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(EnvXDGConfigHome, dir)
+	t.Setenv(EnvAPIKey, "test-key")
+	t.Setenv(EnvLocalOnly, "")
+	if !LoadConfig().ShouldSend() {
+		t.Fatal("no config file: want sending on")
+	}
+	if err := os.MkdirAll(filepath.Join(dir, ConfigDirName), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(ConfigPath(), []byte(`{"local_only": true,}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if LoadConfig().ShouldSend() {
+		t.Error("unreadable config file: want nothing sent")
+	}
+}
+
 func TestShouldSend(t *testing.T) {
 	cases := []struct {
 		name      string
