@@ -5,6 +5,10 @@ import (
 	"strings"
 )
 
+// MarkdownFooter ends every Markdown export; `share --out` recognises its own
+// files by it, so changing it makes older exports look like someone else's.
+const MarkdownFooter = "\n---\nRecorded with [PromptConduit](https://promptconduit.dev). Secrets and personal details were masked before export.\n"
+
 // Markdown returns the document as a file to commit next to the code, for a
 // reader who asks for the prompt history in the repository.
 func Markdown(d *Doc) []byte {
@@ -71,7 +75,7 @@ func Markdown(d *Doc) []byte {
 			}
 		}
 	}
-	p("\n---\nRecorded with [PromptConduit](https://promptconduit.dev). Secrets and personal details were masked before export.\n")
+	b.WriteString(MarkdownFooter)
 	return []byte(b.String())
 }
 

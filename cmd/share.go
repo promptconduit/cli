@@ -355,10 +355,25 @@ func writeShareFile(path string, doc *share.Doc) error {
 	if err != nil {
 		return err
 	}
-	if old, err := os.ReadFile(path); err == nil && !bytes.Contains(old, []byte("promptconduit")) {
+	if old, err := os.ReadFile(path); err == nil && !isShareExport(old) {
 		return fmt.Errorf("%s exists and wasn't made by this command. Pick another name, or remove it first", path)
 	}
 	return os.WriteFile(path, data, 0o644)
+}
+
+// isShareExport reports whether data is a file `share --out` wrote, by the mark
+// each format carries. A file that only mentions PromptConduit doesn't count.
+func isShareExport(data []byte) bool {
+	if bytes.HasPrefix(data, []byte("<!DOCTYPE html>")) {
+		return bytes.Contains(data, []byte(`data-brand="promptconduit"`))
+	}
+	var doc struct {
+		Generator string `json:"generator"`
+	}
+	if json.Unmarshal(data, &doc) == nil {
+		return strings.HasPrefix(doc.Generator, "promptconduit ")
+	}
+	return bytes.HasSuffix(data, []byte(share.MarkdownFooter))
 }
 
 var redactionNames = map[string]string{
