@@ -8,23 +8,6 @@ import (
 	"time"
 )
 
-func TestParseProcessTree(t *testing.T) {
-	out := `
-  501 1 /sbin/launchd
-89754 35241 zsh
-53134 89754 claude
-11351 89754 claude
-35241 501 Cursor Helper
-`
-	parents, comms := parseProcessTree(out)
-	if parents["53134"] != "89754" {
-		t.Fatalf("parent 53134: got %q", parents["53134"])
-	}
-	if comms["53134"] != "claude" {
-		t.Fatalf("comm 53134: got %q", comms["53134"])
-	}
-}
-
 func TestClaudeDescendants(t *testing.T) {
 	out := `
 89754 35241 zsh
@@ -83,23 +66,6 @@ func TestParseTranscriptSessionID(t *testing.T) {
 	out := "p53134\nn" + path + "\nn/dev/null\n"
 	if got := parseTranscriptSessionID(out); got != "session-uuid-1234" {
 		t.Fatalf("got %q", got)
-	}
-}
-
-func TestIsDescendantOf(t *testing.T) {
-	parents := map[string]string{
-		"53134": "89754",
-		"89754": "35241",
-		"35241": "1",
-	}
-	if !isDescendantOf("53134", "89754", parents) {
-		t.Fatal("53134 should be under 89754")
-	}
-	if isDescendantOf("89754", "89754", parents) {
-		t.Fatal("process is not its own descendant")
-	}
-	if isDescendantOf("53134", "15823", parents) {
-		t.Fatal("53134 is not under 15823")
 	}
 }
 

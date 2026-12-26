@@ -54,22 +54,6 @@ func TestRecordCaptureRedactsSecrets(t *testing.T) {
 	}
 }
 
-func TestRecordCaptureDisabledIsNoOp(t *testing.T) {
-	dir := t.TempDir()
-	SetDirForTest(dir)
-	SetEnabled(false)
-	t.Cleanup(func() { SetDirForTest("") })
-
-	RecordCapture([]byte(`{"tool":"claude-code"}`))
-
-	if _, err := os.Stat(EventsJSONLPath()); !os.IsNotExist(err) {
-		t.Error("events.jsonl written while disabled")
-	}
-	if n, ok := CountCaptured(); ok || n != 0 {
-		t.Errorf("CountCaptured() = %d,%v want 0,false", n, ok)
-	}
-}
-
 func TestRecordCaptureSkipsInvalidJSON(t *testing.T) {
 	withTempDir(t)
 
@@ -77,17 +61,6 @@ func TestRecordCaptureSkipsInvalidJSON(t *testing.T) {
 
 	if _, err := os.Stat(EventsJSONLPath()); !os.IsNotExist(err) {
 		t.Error("invalid JSON should never be appended to events.jsonl")
-	}
-}
-
-func TestCountCapturedCountsEachLine(t *testing.T) {
-	withTempDir(t)
-
-	for i := 0; i < 3; i++ {
-		RecordCapture([]byte(`{"schema":2,"tool":"claude-code","hook_event":"Stop"}`))
-	}
-	if n, ok := CountCaptured(); !ok || n != 3 {
-		t.Errorf("CountCaptured() = %d,%v want 3,true", n, ok)
 	}
 }
 

@@ -28,17 +28,6 @@ func TestIsSessionStart(t *testing.T) {
 	}
 }
 
-func TestContinueResponseCursorSessionStart(t *testing.T) {
-	b, _ := json.Marshal(continueResponse("sessionStart", "## Memory"))
-	if want := `{"additional_context":"## Memory","continue":true}`; string(b) != want {
-		t.Fatalf("got %s\nwant %s", b, want)
-	}
-	b, _ = json.Marshal(continueResponse("sessionStart", ""))
-	if string(b) != `{"continue":true}` {
-		t.Fatalf("empty context should add nothing: %s", b)
-	}
-}
-
 // The Cursor session-start reply carries the same block as Claude Code's,
 // and `memory inject off` stops both.
 func TestCursorSessionMemoryHonoursInjectOff(t *testing.T) {

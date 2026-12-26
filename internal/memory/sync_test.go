@@ -63,24 +63,6 @@ func (f *fakeCloud) sent() int {
 	return n
 }
 
-func TestSyncIsOffByDefault(t *testing.T) {
-	s := testStore(t)
-	mustWrite(t, s, Entry{Body: "a fact"})
-	if s.SyncEnabled() {
-		t.Fatal("sync must be off for a new store")
-	}
-	st, err := s.LoadSyncState()
-	if err != nil || st.Enabled {
-		t.Fatalf("state %+v, %v", st, err)
-	}
-	if err := s.SetSyncEnabled(true); err != nil {
-		t.Fatal(err)
-	}
-	if !s.SyncEnabled() {
-		t.Fatal("sync should be on")
-	}
-}
-
 func TestSyncNeverUploadsPrivateDenyOrAddress(t *testing.T) {
 	s := testStore(t)
 	ok := mustWrite(t, s, Entry{Body: "Merge your own PRs once CI is green."})

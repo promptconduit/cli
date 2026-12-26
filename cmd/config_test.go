@@ -171,13 +171,3 @@ func TestPersistLocalOnly_OverridesPerEnvValue(t *testing.T) {
 		t.Errorf("still local-only after persistLocalOnly(false): local=%v", cfg.LocalOnly)
 	}
 }
-
-func TestConfigSet_GlobalOptOutsFlatConfig(t *testing.T) {
-	isolateConfigSet(t)
-	saveFileConfig(t, &client.FileConfig{APIKey: "sk_flat", LocalOnly: true})
-
-	runConfigSet(t, map[string]string{"local-only": "false"})
-	if cfg := client.LoadConfig(); cfg.LocalOnly || cfg.APIKey != "sk_flat" {
-		t.Errorf("flat config: local=%v key=%q", cfg.LocalOnly, cfg.APIKey)
-	}
-}

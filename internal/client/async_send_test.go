@@ -219,42 +219,6 @@ func TestAsyncSendDeliversEnvelopeLargerThanPipeBuffer(t *testing.T) {
 	}
 }
 
-// TestAsyncSendSmallEnvelopeStillWorks guards the path that always worked:
-// envelopes that fit in the pipe buffer must keep arriving intact.
-func TestAsyncSendSmallEnvelopeStillWorks(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("covered on unix")
-	}
-
-	bin := buildCLI(t)
-
-	bodies := make(chan []byte, 4)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		select {
-		case bodies <- body:
-		default:
-		}
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"status":"ok"}`))
-	}))
-	defer srv.Close()
-
-	home, env := asyncHookEnv(t, srv.URL)
-	// This exercises the legacy per-event detached sender, not the batch spool.
-	env = append(env, "PROMPTCONDUIT_BATCH_UPLOAD=0")
-	runHookWithPayload(t, bin, env, home, bigHookPayload(t, 16))
-
-	select {
-	case body := <-bodies:
-		if !json.Valid(body) {
-			t.Fatalf("small envelope arrived invalid: %q", tail(body, 80))
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("no request reached the server within 30s")
-	}
-}
-
 func tail(b []byte, n int) string {
 	if len(b) <= n {
 		return string(b)

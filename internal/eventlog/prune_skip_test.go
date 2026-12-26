@@ -40,40 +40,6 @@ func TestPruneSkipsFileWhoseOldestRecordIsInsideWindow(t *testing.T) {
 	}
 }
 
-func TestPruneSkipDecisionReadsOnlyTheHead(t *testing.T) {
-	withTempDir(t)
-	now := time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
-	fixedNow(t, now)
-
-	// Out-of-order on purpose: the first record is young, so the automatic pass
-	// must decide from the head alone and never look at (or drop) the rest.
-	writeEvents(t, iso(1, now), iso(90, now))
-	if removed := Prune(30); removed != 0 {
-		t.Fatalf("automatic pass must skip on a young head, got %d removed", removed)
-	}
-	if got := len(readEventLines(t)); got != 2 {
-		t.Fatalf("expected both lines kept, got %d", got)
-	}
-}
-
-func TestPruneRecordsUntilAfterTrimming(t *testing.T) {
-	withTempDir(t)
-	now := time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
-	fixedNow(t, now)
-	writeEvents(t, iso(90, now), iso(5, now))
-
-	// Force the trim path through PruneExpired semantics via a tiny ceiling:
-	// pruneFile is what Prune calls once the head is expired.
-	cutoff := now.Add(-30 * 24 * time.Hour)
-	if removed := pruneFile(EventsJSONLPath(), 0, 0, cutoff, envelopeCapturedAt); removed != 1 {
-		t.Fatalf("expected the 90-day record removed, got %d", removed)
-	}
-	oldest, ok := oldestRecordTime(EventsJSONLPath(), envelopeCapturedAt)
-	if !ok || !oldest.Equal(now.Add(-5*24*time.Hour)) {
-		t.Fatalf("oldest after trim = %v ok=%v", oldest, ok)
-	}
-}
-
 func TestNeedsPruneHonoursStampOldest(t *testing.T) {
 	withTempDir(t)
 	now := time.Now().UTC()

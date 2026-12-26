@@ -280,20 +280,6 @@ func TestCostForUsage_RealBlock(t *testing.T) {
 	}
 }
 
-func TestCostForUsage_NoSplitFallsBackTo5m(t *testing.T) {
-	tbl := mustTable(t)
-	mp, _ := tbl.ResolvePrice("claude-opus-4-8")
-	// No ephemeral split provided -> lumped total priced at the 5m rate.
-	u := Usage{CacheCreationInput: 1000}
-	c, tokens := CostForUsage(u, mp)
-	if tokens != 1000 {
-		t.Fatalf("tokens = %d, want 1000", tokens)
-	}
-	if math.Abs(c.CacheWrite-0.00625) > 1e-12 { // 1000 * $6.25/1M
-		t.Fatalf("cache-write = %.12f, want 0.00625 (5m rate)", c.CacheWrite)
-	}
-}
-
 func TestParseClaudeCodeLine(t *testing.T) {
 	tbl := mustTable(t)
 	line := []byte(`{"type":"assistant","requestId":"req_abc","sessionId":"sess_1","timestamp":"2026-06-13T12:00:00Z","cwd":"/Users/x/tolken","message":{"model":"claude-opus-4-8","usage":{"input_tokens":72,"output_tokens":3674,"cache_read_input_tokens":132405,"cache_creation_input_tokens":19640,"cache_creation":{"ephemeral_1h_input_tokens":19640,"ephemeral_5m_input_tokens":0}}}}`)

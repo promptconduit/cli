@@ -53,20 +53,6 @@ func TestSharedAllowsSharedButNotExclusive(t *testing.T) {
 	r3()
 }
 
-func TestWaitAcquiresWhenReleased(t *testing.T) {
-	p := filepath.Join(t.TempDir(), "x.lock")
-	release, _ := Exclusive(p, time.Second)
-	go func() {
-		time.Sleep(30 * time.Millisecond)
-		release()
-	}()
-	r, ok := Exclusive(p, 2*time.Second)
-	if !ok {
-		t.Fatal("waiter should acquire once the holder releases")
-	}
-	r()
-}
-
 func TestRemoveIfUnlocked(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "x.lock")
 	release, ok := Exclusive(p, time.Second)

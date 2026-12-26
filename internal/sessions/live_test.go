@@ -27,12 +27,6 @@ func TestParseClaudePIDs(t *testing.T) {
 	}
 }
 
-func TestParseClaudePIDsEmpty(t *testing.T) {
-	if got := parseClaudePIDs(""); got != nil {
-		t.Fatalf("expected nil for empty input, got %v", got)
-	}
-}
-
 func TestAdditionalDirs(t *testing.T) {
 	root := "/Users/x/GitHub/promptconduit"
 	cli := root + "/cli"

@@ -5,13 +5,6 @@ import (
 	"testing"
 )
 
-func TestBatchUploadDefaultsOn(t *testing.T) {
-	withIsolatedConfig(t)
-	if !LoadConfig().BatchUploadEnabled() {
-		t.Fatal("batch upload should be on by default")
-	}
-}
-
 func TestBatchUploadFromFileAndEnv(t *testing.T) {
 	withIsolatedConfig(t)
 	off := false

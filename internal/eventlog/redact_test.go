@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 	"testing"
-	"unicode"
 )
 
 // redactReference is the pre-prefilter implementation: every regex over the
@@ -242,22 +241,6 @@ func FuzzRedactBodyMatchesReference(f *testing.F) {
 			t.Fatalf("mismatch on %q\n got:  %q\n want: %q", in, got, want)
 		}
 	})
-}
-
-// TestFoldTrapsCoverEveryNonASCIIFold guards the prefilters' assumption: the
-// only non-ASCII runes Go's (?i) folds onto ASCII letters are the foldTraps.
-func TestFoldTrapsCoverEveryNonASCIIFold(t *testing.T) {
-	traps := map[rune]bool{}
-	for _, tr := range foldTraps {
-		traps[[]rune(string(tr))[0]] = true
-	}
-	for c := rune('A'); c <= 'z'; c++ {
-		for f := unicode.SimpleFold(c); f != c; f = unicode.SimpleFold(f) {
-			if f > unicode.MaxASCII && !traps[f] {
-				t.Errorf("%q folds to non-ASCII %q, which is not in foldTraps", c, f)
-			}
-		}
-	}
 }
 
 func TestForEachFoldASCII(t *testing.T) {

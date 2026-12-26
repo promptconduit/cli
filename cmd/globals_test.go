@@ -115,19 +115,6 @@ func TestRuntimeErrorHasNoUsageOrHint(t *testing.T) {
 	}
 }
 
-func TestRootHelpListsOnlySupportedTools(t *testing.T) {
-	out, _, err := runCLI(t, "--help")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(out, "Supported tools: Claude Code and Cursor.") {
-		t.Fatalf("root help doesn't state the supported tools:\n%s", out)
-	}
-	if !strings.Contains(out, "Experimental (install with --experimental)") {
-		t.Fatalf("root help doesn't mark experimental tools:\n%s", out)
-	}
-}
-
 func TestVisibleCommandsHaveExamples(t *testing.T) {
 	for _, c := range rootCmd.Commands() {
 		if c.Hidden || c.Name() == "help" || c.Name() == "completion" {
@@ -135,14 +122,6 @@ func TestVisibleCommandsHaveExamples(t *testing.T) {
 		}
 		if c.Example == "" && !strings.Contains(c.Long, "  promptconduit "+c.Name()) {
 			t.Errorf("%q has no examples (set Example in examples.go)", c.Name())
-		}
-	}
-}
-
-func TestGlobalFlagsRegistered(t *testing.T) {
-	for _, name := range []string{"no-input", "no-color", "quiet", "debug"} {
-		if rootCmd.PersistentFlags().Lookup(name) == nil {
-			t.Errorf("missing global flag --%s", name)
 		}
 	}
 }

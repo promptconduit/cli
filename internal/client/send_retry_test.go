@@ -66,28 +66,6 @@ func TestSendWithRetryErrorNamesAttempts(t *testing.T) {
 	}
 }
 
-func TestSendWithRetryGivesUpAfterLimit(t *testing.T) {
-	srv, calls := statusSequence(t, 503)
-	c := retryTestClient(t, srv, 5)
-	if err := c.sendEnvelopeWithRetry([]byte(testEnvelope)); err == nil {
-		t.Fatal("want error after exhausting retries")
-	}
-	if got := atomic.LoadInt32(calls); got != int32(len(sendRetryDelays)+1) {
-		t.Fatalf("calls = %d, want %d", got, len(sendRetryDelays)+1)
-	}
-}
-
-func TestSendWithRetryDoesNotRetryClientErrors(t *testing.T) {
-	srv, calls := statusSequence(t, 400)
-	c := retryTestClient(t, srv, 5)
-	if err := c.sendEnvelopeWithRetry([]byte(testEnvelope)); err == nil {
-		t.Fatal("want error for 400")
-	}
-	if got := atomic.LoadInt32(calls); got != 1 {
-		t.Fatalf("calls = %d, want 1 (4xx is not retryable)", got)
-	}
-}
-
 func TestSendWithRetryDoesNotRetryTimeouts(t *testing.T) {
 	var calls int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

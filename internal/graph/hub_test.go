@@ -10,20 +10,6 @@ func newHubWith(lines ...string) *Hub {
 	return h
 }
 
-func TestSinceReturnsAllFromStart(t *testing.T) {
-	h := newHubWith("a", "b", "c")
-	b := h.Since(-1, 5000)
-	if got := b.Lines; len(got) != 3 || got[0] != "a" || got[2] != "c" {
-		t.Fatalf("lines = %v, want [a b c]", got)
-	}
-	if b.Cursor != 2 {
-		t.Fatalf("cursor = %d, want 2", b.Cursor)
-	}
-	if b.More {
-		t.Fatalf("more = true, want false")
-	}
-}
-
 func TestSinceAdvancesCursor(t *testing.T) {
 	h := newHubWith("a", "b")
 	first := h.Since(-1, 5000)

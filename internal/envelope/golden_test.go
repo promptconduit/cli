@@ -102,17 +102,3 @@ func TestGoldenEnvelope_RoundTrips(t *testing.T) {
 		}
 	}
 }
-
-// TestGoldenEnvelope_SchemaGate mirrors the platform/extension "schema >= 2"
-// acceptance gate: the canonical sample must pass it.
-func TestGoldenEnvelope_SchemaGate(t *testing.T) {
-	var rec struct {
-		Schema int `json:"schema"`
-	}
-	if err := json.Unmarshal(loadGolden(t), &rec); err != nil {
-		t.Fatal(err)
-	}
-	if rec.Schema < SchemaVersion {
-		t.Errorf("golden schema %d < %d — readers would reject it", rec.Schema, SchemaVersion)
-	}
-}

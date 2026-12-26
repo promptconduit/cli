@@ -37,6 +37,14 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	}
 	hub := NewHub(ctx, opts.EventsPath, opts.Backfill)
 
+	return &Server{
+		http: &http.Server{Addr: opts.Addr, Handler: newMux(hub), ReadHeaderTimeout: 5 * time.Second},
+		hub:  hub,
+	}, nil
+}
+
+// newMux routes the page and the events endpoint.
+func newMux(hub *Hub) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
@@ -53,11 +61,7 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 		w.Header().Set("Cache-Control", "no-store")
 		_ = json.NewEncoder(w).Encode(hub.Since(after, limit))
 	})
-
-	return &Server{
-		http: &http.Server{Addr: opts.Addr, Handler: mux, ReadHeaderTimeout: 5 * time.Second},
-		hub:  hub,
-	}, nil
+	return mux
 }
 
 // Run serves until ctx is cancelled or the listener fails.
