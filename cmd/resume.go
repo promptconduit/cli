@@ -122,10 +122,10 @@ func pickSession(list []sessions.Session, id string) (sessions.Session, error) {
 	}
 }
 
-// shellQuote single-quotes a path for the --print form so directories with
-// spaces paste correctly.
+// shellQuote single-quotes a path a POSIX shell would otherwise split or
+// expand, such as a directory with spaces.
 func shellQuote(s string) string {
-	if !strings.ContainsAny(s, " \t'\"\\$") {
+	if !strings.ContainsAny(s, " \t'\"\\$`&;()<>|*?") {
 		return s
 	}
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"

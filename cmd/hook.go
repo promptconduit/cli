@@ -348,7 +348,7 @@ func captureEnvelope(env *envelope.RawEventEnvelope) {
 
 // detectTool identifies which AI tool generated the event.
 //
-// Precedence: --tool flag (set by install for Codex/Copilot whose payloads
+// Precedence: --tool flag (set by install for Codex, Copilot and Gemini CLI, whose payloads
 // can't be told apart from Claude Code by content) → PROMPTCONDUIT_TOOL
 // env var → heuristic field-presence detection.
 func detectTool(event map[string]interface{}) string {

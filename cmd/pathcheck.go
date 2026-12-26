@@ -47,8 +47,9 @@ func resolvePath(p string) string {
 }
 
 // hookCommandRe matches the absolute binary path `install` bakes into hook
-// configs, e.g. "/Users/x/.local/bin/promptconduit hook".
-var hookCommandRe = regexp.MustCompile(`"([^"]*promptconduit(?:\.exe)?) hook`)
+// configs, e.g. "/Users/x/.local/bin/promptconduit hook". The path may be
+// quoted (see hookCommand). It runs on raw JSON, where a double quote is \".
+var hookCommandRe = regexp.MustCompile(`"((?:[^"\\]|\\.)*promptconduit(?:\.exe)?(?:'|\\")?) hook`)
 
 // hookBinaryPaths returns the distinct binaries the installed hooks call, read
 // from each tool's hook config (the files `install` writes; see install.go).
@@ -78,6 +79,9 @@ func hookBinaryPaths(home string) []string {
 			var p string
 			if err := json.Unmarshal(append(append([]byte{'"'}, m[1]...), '"'), &p); err != nil {
 				continue
+			}
+			if n := len(p) - 1; n > 0 && p[0] == p[n] && (p[0] == '\'' || p[0] == '"') {
+				p = strings.ReplaceAll(p[1:n], `'\''`, `'`)
 			}
 			if !seen[resolvePath(p)] {
 				seen[resolvePath(p)] = true
