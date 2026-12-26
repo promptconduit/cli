@@ -100,6 +100,8 @@ func TestCodexRepoNameKeepsHyphens(t *testing.T) {
 		"/h/.codex/my-app/s.jsonl":  "my-app",
 		"/h/.codex/plain/s.jsonl":   "plain",
 		"/h/.codex/-my-app/s.jsonl": "my-app",
+
+		"/h/.codex/sessions/2026/12/25/rollout.jsonl": "",
 	} {
 		if got := repoNameFromPath(path); got != want {
 			t.Errorf("%s: %q, want %q", path, got, want)

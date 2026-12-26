@@ -36,12 +36,27 @@ func paceFixture(t *testing.T, weekUSD, todayUSD float64, now time.Time) paceRep
 var paceNow = time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
 
 func TestPaceOnPace(t *testing.T) {
-	// used 100+today; remaining/4.5 ≈ budget.
-	r := paceFixture(t, 700, 100, paceNow) // remaining 500, 4.5 days -> 111.11
-	if r.WeekUsedUSD != 200 || r.RemainingUSD != 500 || r.DaysLeft != 4.5 {
+	// 600 was left when today began, 5 days before the reset -> 120 a day.
+	r := paceFixture(t, 700, 115, paceNow)
+	if r.WeekUsedUSD != 215 || r.RemainingUSD != 485 || r.DaysLeft != 4.5 {
 		t.Fatalf("got %+v", r)
 	}
-	if r.DailyBudgetUSD != 111.1111 || r.TodayUSD != 100 || r.Status != paceOnPace {
+	if r.DailyBudgetUSD != 120 || r.TodayUSD != 115 || r.Status != paceOnPace {
+		t.Fatalf("got %+v", r)
+	}
+}
+
+// On the last day, spending part of what the morning had left is not "behind".
+func TestPaceCountsTodayOnce(t *testing.T) {
+	ms := []usageMinute{
+		{Minute: paceNow.AddDate(0, 0, -1).Unix(), Tool: "claude-code", USD: 500},
+		{Minute: paceNow.Add(-time.Hour).Unix(), Tool: "claude-code", USD: 120},
+	}
+	r, err := paceCompute(ms, paceNow, "claude-code", planConfig{Plan: "custom", WeekUSD: 700, WeekReset: "thu 00:00"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.RemainingUSD != 80 || r.DailyBudgetUSD != 200 || r.Status != paceAhead {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -62,7 +77,7 @@ func TestPaceBehind(t *testing.T) {
 
 func TestPaceOverLimit(t *testing.T) {
 	r := paceFixture(t, 150, 100, paceNow)
-	if r.RemainingUSD != 0 || r.DailyBudgetUSD != 0 || r.Status != paceBehind {
+	if r.RemainingUSD != 0 || r.DailyBudgetUSD != 10 || r.Status != paceBehind {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -74,15 +89,15 @@ func TestPaceResetBoundary(t *testing.T) {
 	if r.WeekUsedUSD != 0 || r.DaysLeft != 7 || r.DailyBudgetUSD != 100 || r.TodayUSD != 0 {
 		t.Fatalf("got %+v", r)
 	}
-	// One minute before: still last week, almost no time left, and the
-	// remainder is the whole budget for today.
+	// One minute before: still last week, and all that was left this morning
+	// is the budget for today.
 	before := now.Add(-time.Minute)
 	ms := []usageMinute{{Minute: before.Add(-time.Hour).Unix(), Tool: "claude-code", USD: 100}}
 	r2, err := paceCompute(ms, before, "claude-code", planConfig{Plan: "custom", WeekUSD: 700, WeekReset: "mon 00:00"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r2.RemainingUSD != 600 || r2.DailyBudgetUSD != 600 || r2.DaysLeft > 0.01 {
+	if r2.RemainingUSD != 600 || r2.DailyBudgetUSD != 700 || r2.DaysLeft > 0.01 {
 		t.Fatalf("got %+v", r2)
 	}
 }

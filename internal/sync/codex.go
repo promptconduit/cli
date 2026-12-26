@@ -187,9 +187,14 @@ func extractTextContent(raw json.RawMessage) string {
 
 // repoNameFromPath is a best-effort repo name: the folder the transcript is in,
 // without the leading dashes of a path-encoded one. Codex records no repo here,
-// and a hyphen in the name doesn't separate an owner from it.
+// and a hyphen in the name doesn't separate an owner from it. Codex's own
+// folders (sessions/2026/12/25) name no repo.
 func repoNameFromPath(path string) string {
-	return strings.TrimLeft(filepath.Base(filepath.Dir(path)), "-")
+	name := strings.TrimLeft(filepath.Base(filepath.Dir(path)), "-")
+	if strings.Trim(name, "0123456789") == "" || name == "sessions" || name == "archived_sessions" || name == ".codex" {
+		return ""
+	}
+	return name
 }
 
 // ensure CodexParser implements Parser at compile time
