@@ -78,6 +78,33 @@ func TestExtractWithWait_EmptyTextDoesNotMatchEveryPrompt(t *testing.T) {
 	}
 }
 
+// A new prompt that shares words with an earlier one must not get its image.
+func TestExtractForPrompt_MatchesOnlyThatPrompt(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "t.jsonl")
+	content := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Image #1] look at this"},{"type":"text","text":"and fix it"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"` + redPixelPNG + `"}}]}}
+`
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for prompt, want := range map[string]bool{
+		"[Image #1] look at this":              true,
+		"look  at this\n":                      true,
+		"[Image #1] look at this\nand fix it":  true,
+		"look at this function and fix it":     false,
+		"look":                                 false,
+		"[Image #1] look at this other screen": false,
+		"[Image #2] look at this":              false,
+	} {
+		found, atts, err := extractAttachmentsForPrompt(path, prompt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found != want || (len(atts) == 1) != want {
+			t.Errorf("%q: found=%v with %d attachment(s), want found=%v", prompt, found, len(atts), want)
+		}
+	}
+}
+
 func TestExtractLatestAttachments_Image(t *testing.T) {
 	// Create a temporary transcript file with test data
 	tmpDir := t.TempDir()

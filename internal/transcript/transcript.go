@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -93,15 +94,22 @@ func stringContent(msg TranscriptMessage) (string, bool) {
 	return s, true
 }
 
-// promptMatches reports whether transcript text is the hook's prompt. Either
-// may contain the other, to tolerate small differences between the two. An
-// empty text never matches (every string contains "").
+// imageMarker is what Claude Code puts in the text for a pasted image.
+var imageMarker = regexp.MustCompile(`\[Image #\d+\]`)
+
+// promptMatches reports whether transcript text is the hook's prompt, give or
+// take whitespace and image markers only the transcript has. One merely
+// containing the other is not enough: a prompt that repeats an earlier one's
+// words would be given that one's image. An empty text never matches.
 func promptMatches(text, expectedPrompt string) bool {
-	if text == "" {
+	text, expectedPrompt = oneSpace(text), oneSpace(expectedPrompt)
+	if text == "" || expectedPrompt == "" {
 		return false
 	}
-	return strings.Contains(text, expectedPrompt) || strings.Contains(expectedPrompt, text)
+	return text == expectedPrompt || oneSpace(imageMarker.ReplaceAllString(text, " ")) == expectedPrompt
 }
+
+func oneSpace(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // isAttachmentType returns true if the content type represents a file attachment
 func isAttachmentType(contentType string) bool {
@@ -245,18 +253,24 @@ func extractAttachmentsForPrompt(transcriptPath, expectedPrompt string) (bool, [
 				continue
 			}
 
-			// Check if this message contains the expected prompt text
+			// Check if this message is the expected prompt: one of its text
+			// blocks, or all of them together.
+			var texts []string
 			for _, item := range rawContent {
 				var textContent struct {
 					Type string `json:"type"`
 					Text string `json:"text"`
 				}
 				if err := json.Unmarshal(item, &textContent); err == nil && textContent.Type == "text" {
+					texts = append(texts, textContent.Text)
 					if promptMatches(textContent.Text, expectedPrompt) {
 						matchingMessage = &content
 						break
 					}
 				}
+			}
+			if promptMatches(strings.Join(texts, "\n"), expectedPrompt) {
+				matchingMessage = &content
 			}
 		}
 	}
