@@ -3,6 +3,7 @@ package cmd
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -145,7 +146,11 @@ func runSync(cmd *cobra.Command, args []string) error {
 	}
 	// Memory rides along when the user turned memory sync on (off by
 	// default); an automatic --file sync runs it at most every few minutes.
-	defer autoMemorySync(syncFile == "")
+	if !syncDryRun {
+		defer autoMemorySync(syncFile == "")
+	} else if syncFile != "" {
+		return dryRunSingleFile(cmd.OutOrStdout(), syncFile)
+	}
 
 	// Single-file (auto-)sync: never upload the same transcript from two
 	// processes at once. Wait for an in-flight upload of this file to finish,
@@ -630,6 +635,42 @@ func runSingleFileSync(config *client.Config, stateManager *sync.StateManager, f
 		syncSubagentTranscripts(config, stateManager, filePath)
 	}
 	return err
+}
+
+// dryRunSingleFile prints what `sync --file` would upload: the transcript and
+// its subagents' transcripts, as far as they changed. It writes nothing.
+func dryRunSingleFile(w io.Writer, filePath string) error {
+	stateManager, err := sync.NewStateManager()
+	if err != nil {
+		return fmt.Errorf("failed to initialize state manager: %w", err)
+	}
+	paths := []string{filePath}
+	if !isSubagentTranscript(filePath) {
+		paths = append(paths, cost.SubagentTranscripts(filePath)...)
+	}
+	found := false
+	for _, path := range paths {
+		if sync.IsWorkflowJournal(path) {
+			continue
+		}
+		parser, err := sync.NewParserForPath(path)
+		if err != nil {
+			return fmt.Errorf("failed to create parser: %w", err)
+		}
+		conversation, err := parser.ParseFile(path)
+		if err != nil {
+			return fmt.Errorf("failed to parse transcript: %w", err)
+		}
+		if len(conversation.Messages) == 0 || (!syncForce && stateManager.IsSynced(path, conversation.SourceFileHash)) {
+			continue
+		}
+		found = true
+		_, _ = fmt.Fprintf(w, "[dry-run] Would sync: %s (%d messages)\n", path, len(conversation.Messages))
+	}
+	if !found {
+		_, _ = fmt.Fprintln(w, "[dry-run] Nothing to sync: already synced or empty")
+	}
+	return nil
 }
 
 // syncSubagentTranscripts uploads the changed subagent transcripts of a
