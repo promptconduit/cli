@@ -796,6 +796,7 @@ func TestModelTier(t *testing.T) {
 		{"composer-2.5-fast", true, TierStandard},
 		{"claude-3-5-haiku", true, TierEconomy},
 		{"gemini-2.0-flash", true, TierEconomy},
+		{"gemini-3-pro", true, TierPremium},
 		{"gpt-4o-mini", true, TierEconomy},      // economy markers win over premium gpt-4
 		{"claude-opus-4-8", false, TierUnknown}, // unpriced overrides everything
 		{"", true, TierUnknown},

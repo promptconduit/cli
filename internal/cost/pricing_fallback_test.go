@@ -47,3 +47,19 @@ func TestSessionLine_Opus56(t *testing.T) {
 		t.Errorf("unknown opus: priced=%v priced_as=%q, want claude-opus-5", ev.ModelPriced, ev.PricedAs)
 	}
 }
+
+func TestResolvePrice_DatedFirstClaude4(t *testing.T) {
+	tbl := mustTable(t)
+	for model, row := range map[string]string{
+		"claude-sonnet-4-20250514": "claude-sonnet-4-0",
+		"claude-opus-4-20250514":   "claude-opus-4-0",
+	} {
+		key, got, ok := tbl.resolve(model)
+		if !ok || key != row || got.Input != tbl.models[row].Input {
+			t.Errorf("%s = %q %+v %v, want the %s row", model, key, got, ok, row)
+		}
+		if fb := tbl.FallbackKey(model); fb != "" {
+			t.Errorf("%s reported as priced like %s", model, fb)
+		}
+	}
+}
