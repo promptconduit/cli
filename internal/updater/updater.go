@@ -519,14 +519,24 @@ func extractZipBinary(archivePath, binaryName, targetDir string) (string, error)
 // the next invocation.
 func replaceBinary(target, newPath string) error {
 	if runtime.GOOS == "windows" {
-		old := target + ".old"
-		_ = os.Remove(old)
-		if err := os.Rename(target, old); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return fmt.Errorf("move current aside: %w", err)
-		}
-		return os.Rename(newPath, target)
+		return swapViaOld(target, newPath)
 	}
 	return os.Rename(newPath, target)
+}
+
+// swapViaOld moves target aside and newPath into its place. If the second step
+// fails (e.g. a virus scanner holds the new file), target is put back.
+func swapViaOld(target, newPath string) error {
+	old := target + ".old"
+	_ = os.Remove(old)
+	if err := os.Rename(target, old); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("move current aside: %w", err)
+	}
+	if err := os.Rename(newPath, target); err != nil {
+		_ = os.Rename(old, target)
+		return err
+	}
+	return nil
 }
 
 // compareSemver compares two semver strings (with optional leading "v" and
