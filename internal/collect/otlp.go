@@ -132,6 +132,9 @@ func newOTLPHandler(store *Store, signal signalKind) http.HandlerFunc {
 			return
 		}
 
+		// Stop at the first row that can't be written and ask for a retry; rows
+		// already written may then be stored twice.
+		var writeErr error
 		received := time.Now().UTC()
 		switch signal {
 		case signalTraces:
@@ -139,7 +142,9 @@ func newOTLPHandler(store *Store, signal signalKind) http.HandlerFunc {
 				resourceAttrs := flattenKV(rs.Resource.Attributes)
 				for _, ss := range rs.ScopeSpans {
 					for _, s := range ss.Spans {
-						_ = store.AppendSpan(spanToRow(received, resourceAttrs, ss.Scope, s))
+						if writeErr == nil {
+							writeErr = store.AppendSpan(spanToRow(received, resourceAttrs, ss.Scope, s))
+						}
 					}
 				}
 			}
@@ -148,10 +153,17 @@ func newOTLPHandler(store *Store, signal signalKind) http.HandlerFunc {
 				resourceAttrs := flattenKV(rl.Resource.Attributes)
 				for _, sl := range rl.ScopeLogs {
 					for _, lr := range sl.LogRecords {
-						_ = store.AppendLog(logRecordToRow(received, resourceAttrs, sl.Scope, lr))
+						if writeErr == nil {
+							writeErr = store.AppendLog(logRecordToRow(received, resourceAttrs, sl.Scope, lr))
+						}
 					}
 				}
 			}
+		}
+
+		if writeErr != nil {
+			http.Error(w, "write: "+writeErr.Error(), http.StatusServiceUnavailable)
+			return
 		}
 
 		// OTLP success response is an empty PartialSuccess.
