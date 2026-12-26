@@ -3,6 +3,7 @@ package sync
 import (
 	"bufio"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -95,7 +96,7 @@ func (p *CodexParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 
 	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 10*1024*1024), 10*1024*1024)
+	scanner.Buffer(make([]byte, 0, 64*1024), 100*1024*1024) // as in claudecode.go
 
 	seq := 0
 	for scanner.Scan() {
@@ -145,6 +146,10 @@ func (p *CodexParser) ParseFile(path string) (*ParsedConversation, error) {
 		conv.Messages = append(conv.Messages, pm)
 	}
 
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("error reading file: %w", err)
+	}
+
 	if conv.SessionID == "" {
 		conv.SessionID = filepath.Base(path)
 	}
@@ -180,21 +185,11 @@ func extractTextContent(raw json.RawMessage) string {
 	return ""
 }
 
-// repoNameFromPath extracts a best-effort repo name from the transcript path.
-// Codex doesn't embed repo metadata, so we infer from the working directory
-// path embedded in the file path (similar to Claude Code's project dir naming).
+// repoNameFromPath is a best-effort repo name: the folder the transcript is in,
+// without the leading dashes of a path-encoded one. Codex records no repo here,
+// and a hyphen in the name doesn't separate an owner from it.
 func repoNameFromPath(path string) string {
-	dir := filepath.Dir(path)
-	base := filepath.Base(dir)
-	// Strip leading dashes from path-encoded directory names
-	base = strings.TrimLeft(base, "-")
-	if strings.Contains(base, "-") {
-		parts := strings.Split(base, "-")
-		if len(parts) >= 2 {
-			return parts[len(parts)-2] + "/" + parts[len(parts)-1]
-		}
-	}
-	return ""
+	return strings.TrimLeft(filepath.Base(filepath.Dir(path)), "-")
 }
 
 // ensure CodexParser implements Parser at compile time
