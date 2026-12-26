@@ -67,10 +67,35 @@ func TestNeedsPruneHonoursStampOldest(t *testing.T) {
 		t.Fatalf("lowered retention: the 29-day-old record is expired, a pass is due")
 	}
 
-	savePruneStamp(&pruneStamp{Oldest: map[string]time.Time{"events.jsonl": now.Add(-31 * 24 * time.Hour)}})
-	_ = os.Chtimes(pruneStampPath(), old, old)
+	// Past the window but within the slack: wait, so the pass drops a day of
+	// records rather than a few minutes of them.
+	stampAt := func(age time.Duration, retentionDays int) {
+		savePruneStamp(&pruneStamp{
+			Oldest:        map[string]time.Time{"events.jsonl": now.Add(-age)},
+			RetentionDays: retentionDays,
+		})
+		_ = os.Chtimes(pruneStampPath(), old, old)
+	}
+	const day = 24 * time.Hour
+	stampAt(31*day, 30)
+	if NeedsPrune(30) {
+		t.Fatalf("oldest record is exactly the slack past the window: no pass is due yet")
+	}
+	stampAt(31*day+time.Second, 30)
 	if !NeedsPrune(30) {
-		t.Fatalf("oldest record has expired: a pass is due")
+		t.Fatalf("oldest record is more than the slack past the window: a pass is due")
+	}
+
+	// Lowering the retention, even by one day, gets no slack.
+	stampAt(89*day+time.Second, 90)
+	if !NeedsPrune(89) {
+		t.Fatalf("retention lowered to 89 days: the expired record is due at once")
+	}
+
+	// A stamp without retention_days (older version) gets no slack either.
+	stampAt(30*day+time.Second, 0)
+	if !NeedsPrune(30) {
+		t.Fatalf("stamp from an older version must not delay a pass")
 	}
 
 	// A stamp from the previous format ({"until":…}) never suppresses a pass.

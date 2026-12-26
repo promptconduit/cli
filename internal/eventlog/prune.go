@@ -22,6 +22,12 @@ import (
 // Data inside the window is never dropped, even if the file exceeds the ceiling.
 // Retention of 0 (or negative) means keep forever.
 //
+// When the window alone is over the ceiling, some record expires every few
+// minutes. With the default retention or longer, an automatic pass therefore
+// waits until the oldest one is pruneSlack past the window, so each rewrite drops
+// a day of records, not minutes. A shorter retention, a lowered one and the
+// explicit `promptconduit prune` never wait.
+//
 // The prune is a full-file atomic rewrite (temp + rename), so it never leaves a
 // half-written log. It never runs on the hook hot path: the hook only calls
 // NeedsPrune (a few stats) and hands the rewrite to a detached subprocess. A
@@ -46,13 +52,27 @@ const pruneTargetPercent = 80
 // pruneMinInterval is the minimum gap between automatic passes.
 const pruneMinInterval = 15 * time.Minute
 
+// pruneSlack is how far past the window a file's oldest record may be before an
+// automatic pass is due. It is a time, not a number of reclaimable bytes, so there
+// is a fixed limit on how long an expired record can outstay the window in an
+// over-ceiling log that is still in use, and NeedsPrune can check it without
+// reading the log.
+const pruneSlack = 24 * time.Hour
+
+// pruneSlackMinDays is the shortest retention that gets pruneSlack: the default
+// (client.DefaultEventLogRetentionDays). Someone who chose a shorter one wants
+// expired records gone, so it is enforced without delay.
+const pruneSlackMinDays = 30
+
 // pruneLockStale: a lock older than this was left by a pruner that was killed
 // mid-pass, and is broken. Comfortably above a full pass over a 500 MB log.
 const pruneLockStale = 10 * time.Minute
 
-// pruneTempStale: .prune-* temp files older than this are orphans of killed
-// passes and are swept.
-const pruneTempStale = time.Hour
+// pruneTempStale: .prune-* temp files not written to for this long are orphans
+// of killed passes and are swept. It must stay below pruneMinInterval: the retry
+// after a killed pass may be the last pass for a day, so it has to remove the
+// orphan, which can be as big as the log.
+const pruneTempStale = pruneLockStale
 
 // oldestProbeLines bounds how many leading timestamp-less lines
 // oldestRecordTime looks past before giving up (and falling back to a scan).
@@ -91,8 +111,9 @@ func prunedFiles() []prunedFile {
 }
 
 // NeedsPrune reports whether an automatic retention pass is due: retention is
-// on, a file is over its ceiling, that file's oldest record may already have
-// expired (see pruneStamp), and no pass was attempted within pruneMinInterval.
+// on, a file is over its ceiling, that file's oldest record may be more than
+// pruneSlack past the window (see pruneStamp), and no pass was attempted within
+// pruneMinInterval.
 // Only stats files, plus a tiny stamp read once a file is over its ceiling —
 // safe on the hook hot path.
 func NeedsPrune(retentionDays int) bool {
@@ -109,10 +130,15 @@ func NeedsPrune(retentionDays int) bool {
 		if st == nil {
 			st = loadPruneStamp()
 		}
-		// The last pass saw this file's oldest record; nothing in the file can
-		// expire before that record leaves the CURRENT window (computed here, so
-		// a retention change takes effect immediately).
-		if oldest, ok := st.oldestOf(pf.path); ok && !oldest.Before(nowUTC().Add(-window)) {
+		// The last pass saw this file's oldest record, and no other record can
+		// expire before it does. The CURRENT window is used, and a window shorter
+		// than the last pass's gets no slack, so lowering the retention takes
+		// effect immediately. A stamp that doesn't say gets none either.
+		var slack time.Duration
+		if retentionDays >= pruneSlackMinDays && st.RetentionDays > 0 && retentionDays >= st.RetentionDays {
+			slack = pruneSlack
+		}
+		if oldest, ok := st.oldestOf(pf.path); ok && !oldest.Before(nowUTC().Add(-window-slack)) {
 			continue
 		}
 		due = true
@@ -145,10 +171,12 @@ func MarkPruneAttempt() {
 // record leaves the retention window (oldest + the window in effect when
 // NeedsPrune runs) an automatic pass over that file cannot remove anything, so
 // it is skipped without reading the file. Storing the record time rather than
-// an absolute expiry keeps a lowered retention from being ignored. The stamp's mtime is the separate
-// pruneMinInterval throttle clock.
+// an absolute expiry keeps a lowered retention from being ignored. RetentionDays
+// is the window that pass used (0 in stamps from older versions). The stamp's
+// mtime is the separate pruneMinInterval throttle clock.
 type pruneStamp struct {
-	Oldest map[string]time.Time `json:"oldest,omitempty"`
+	Oldest        map[string]time.Time `json:"oldest,omitempty"`
+	RetentionDays int                  `json:"retention_days,omitempty"`
 }
 
 func (s *pruneStamp) oldestOf(path string) (time.Time, bool) {
@@ -255,7 +283,7 @@ func Prune(retentionDays int) int {
 	writeMu.Lock()
 	defer writeMu.Unlock()
 
-	st := &pruneStamp{Oldest: map[string]time.Time{}}
+	st := &pruneStamp{Oldest: map[string]time.Time{}, RetentionDays: retentionDays}
 	removed := 0
 	for _, pf := range prunedFiles() {
 		if oldest, ok := oldestRecordTime(pf.path, pf.tsOf); ok && !oldest.Before(cutoff) {

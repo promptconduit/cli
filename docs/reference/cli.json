@@ -1878,7 +1878,7 @@
       "path": "promptconduit prune",
       "usage": "promptconduit prune [flags]",
       "short": "Trim local hook history older than the retention window",
-      "long": "Remove locally-captured events older than the configured retention window\nfrom ~/.promptconduit/events.jsonl (and the hook-events trace).\n\nEvents within the retention window are ALWAYS kept — prune can only ever remove\nalready-expired data. The window defaults to 30 days and is configurable:\n\n  promptconduit config set --event-log-retention-days=90   # keep 90 days\n  promptconduit config set --event-log-retention-days=-1   # keep forever\n\nThe CLI also prunes automatically in the background once the log grows past its\nsize ceiling; this command lets you reclaim space on demand.",
+      "long": "Remove locally-captured events older than the configured retention window\nfrom ~/.promptconduit/events.jsonl (and the hook-events trace).\n\nEvents within the retention window are ALWAYS kept — prune can only ever remove\nalready-expired data. The window defaults to 30 days and is configurable:\n\n  promptconduit config set --event-log-retention-days=90   # keep 90 days\n  promptconduit config set --event-log-retention-days=-1   # keep forever\n\nThe CLI also prunes automatically in the background once the log grows past\n500 MB. To avoid rewriting a large log all day, a window of 30 days or more may be\nexceeded by up to a day before that happens. This command removes every expired\nevent right away.",
       "example": "promptconduit prune --dry-run\npromptconduit prune",
       "flags": [
         {
