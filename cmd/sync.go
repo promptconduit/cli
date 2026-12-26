@@ -103,6 +103,9 @@ const transcriptLockWait = 10 * time.Minute
 // either — automatic sync is already gated the same way.
 func checkSyncAllowed(cfg *client.Config) error {
 	if cfg.LocalOnly {
+		if _, err := client.LoadFileConfig(); err != nil {
+			return fmt.Errorf("sync is off because %s can't be read: %w", client.ConfigPath(), err)
+		}
 		return fmt.Errorf("sync is disabled in local-only mode: transcripts stay on this machine\n\nTo enable cloud sync, run: promptconduit config set --local-only=false")
 	}
 	if cfg.APIKey == "" {

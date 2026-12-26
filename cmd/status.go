@@ -166,7 +166,9 @@ func runStatus(cmd *cobra.Command, args []string) error {
 		fmt.Printf("API Key: %s (configured)\n", client.MaskAPIKey(cfg.APIKey))
 	} else {
 		fmt.Println("Mode:    Free (local-only) — events captured locally, nothing sent")
-		if cfg.LocalOnly {
+		if _, err := client.LoadFileConfig(); err != nil {
+			fmt.Printf("  The config file can't be read, so nothing is sent until it is fixed: %s (%v)\n", client.ConfigPath(), err)
+		} else if cfg.LocalOnly {
 			fmt.Println("  local_only is on. Enable cloud sync with: promptconduit config set --local-only=false")
 		}
 		if cfg.IsConfigured() {
