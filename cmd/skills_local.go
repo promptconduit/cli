@@ -670,7 +670,10 @@ func callViaOpenAI(apiKey, systemPrompt, userPrompt string) (string, error) {
 // RESPONSE PARSER
 // ============================================================================
 
-var codeFenceRe = regexp.MustCompile("(?s)```(?:json)?\\s*(.*?)```")
+// codeFenceRe matches a fence around the whole JSON reply. Fences must start a
+// line: one inside a JSON string (a skill's own code block) never does, since
+// newlines are escaped there.
+var codeFenceRe = regexp.MustCompile("(?ms)^[ \\t]*```(?:json)?[ \\t]*$(.*?)^[ \\t]*```")
 
 func parseLocalSkillResponse(text string) ([]localDetectedSkill, error) {
 	text = strings.TrimSpace(text)
