@@ -72,7 +72,7 @@ func ExtractContext(workingDir string) *envelope.GitContext {
 		}
 	}
 
-	ctx.RemoteURL = runGitCmd(workingDir, "remote", "get-url", "origin")
+	ctx.RemoteURL = stripUserinfo(runGitCmd(workingDir, "remote", "get-url", "origin"))
 	ctx.RepoName = repoNameFromRemote(ctx.RemoteURL, workingDir)
 	ctx.DefaultBranch = defaultBranchFromCommonDir(workingDir, commonDir)
 
@@ -266,4 +266,23 @@ func repoNameFromRemote(remote, workingDir string) string {
 		}
 	}
 	return filepath.Base(workingDir)
+}
+
+// stripUserinfo removes a login from a scheme://user:password@host remote:
+// it can be an access token and has no use outside git. A plain ssh user
+// (ssh://git@host/...) stays, and so does the scp form (git@host:org/repo).
+func stripUserinfo(remote string) string {
+	scheme, rest, ok := strings.Cut(remote, "://")
+	if !ok {
+		return remote
+	}
+	authority, path := rest, ""
+	if i := strings.Index(rest, "/"); i >= 0 {
+		authority, path = rest[:i], rest[i:]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 || (strings.Contains(scheme, "ssh") && !strings.Contains(authority[:at], ":")) {
+		return remote
+	}
+	return scheme + "://" + authority[at+1:] + path
 }
