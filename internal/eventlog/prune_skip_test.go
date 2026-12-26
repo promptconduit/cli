@@ -121,9 +121,9 @@ func TestNeedsPruneHonoursStampOldest(t *testing.T) {
 	}
 
 	// Lowering the retention, even by one day, gets no slack.
-	stampAt(29*day+time.Second, 30)
-	if !NeedsPrune(29) {
-		t.Fatalf("retention lowered to 29 days: the expired record is due at once")
+	stampAt(89*day+time.Second, 90)
+	if !NeedsPrune(89) {
+		t.Fatalf("retention lowered to 89 days: the expired record is due at once")
 	}
 
 	// A stamp without retention_days (older version) gets no slack either.

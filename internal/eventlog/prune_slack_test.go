@@ -7,17 +7,29 @@ import (
 	"time"
 )
 
-func TestPruneSlackIsATenthOfTheWindowUpToADay(t *testing.T) {
-	const day = 24 * time.Hour
-	for days, want := range map[int]time.Duration{
-		1:  144 * time.Minute,
-		7:  1008 * time.Minute,
-		10: day,
-		30: day,
-		90: day,
-	} {
-		if got := pruneSlack(time.Duration(days) * day); got != want {
-			t.Errorf("pruneSlack(%d days) = %v, want %v", days, got, want)
+// A retention shorter than the default is enforced without delay, also long
+// after it was set.
+func TestShortRetentionGetsNoSlack(t *testing.T) {
+	withTempDir(t)
+	now := time.Now().UTC()
+	fixedNow(t, now)
+	f, err := os.Create(EventsJSONLPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(EventsCeiling + 1); err != nil { // sparse: no real disk
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	lapsed := time.Now().Add(-2 * pruneMinInterval)
+	for days, want := range map[int]bool{1: true, 7: true, 29: true, 30: false, 90: false} {
+		savePruneStamp(&pruneStamp{
+			Oldest:        map[string]time.Time{"events.jsonl": now.Add(-time.Duration(days)*24*time.Hour - time.Minute)},
+			RetentionDays: days,
+		})
+		_ = os.Chtimes(pruneStampPath(), lapsed, lapsed)
+		if got := NeedsPrune(days); got != want {
+			t.Errorf("retention %d days, oldest record a minute past it: NeedsPrune = %v, want %v", days, got, want)
 		}
 	}
 }

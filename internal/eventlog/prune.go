@@ -23,9 +23,10 @@ import (
 // Retention of 0 (or negative) means keep forever.
 //
 // When the window alone is over the ceiling, some record expires every few
-// minutes. An automatic pass therefore waits until the oldest one is pruneSlack
-// past the window, so each rewrite drops hours of records, not minutes. The
-// explicit `promptconduit prune` never waits.
+// minutes. With the default retention or longer, an automatic pass therefore
+// waits until the oldest one is pruneSlack past the window, so each rewrite drops
+// a day of records, not minutes. A shorter retention, a lowered one and the
+// explicit `promptconduit prune` never wait.
 //
 // The prune is a full-file atomic rewrite (temp + rename), so it never leaves a
 // half-written log. It never runs on the hook hot path: the hook only calls
@@ -51,20 +52,17 @@ const pruneTargetPercent = 80
 // pruneMinInterval is the minimum gap between automatic passes.
 const pruneMinInterval = 15 * time.Minute
 
-// maxPruneSlack caps pruneSlack.
-const maxPruneSlack = 24 * time.Hour
-
 // pruneSlack is how far past the window a file's oldest record may be before an
-// automatic pass is due: a tenth of the window, at most a day. It is a time, not
-// a number of reclaimable bytes, so there is a fixed limit on how long an expired
-// record can outstay the window in an over-ceiling log that is still in use, and
-// NeedsPrune can check it without reading the log.
-func pruneSlack(window time.Duration) time.Duration {
-	if s := window / 10; s < maxPruneSlack {
-		return s
-	}
-	return maxPruneSlack
-}
+// automatic pass is due. It is a time, not a number of reclaimable bytes, so there
+// is a fixed limit on how long an expired record can outstay the window in an
+// over-ceiling log that is still in use, and NeedsPrune can check it without
+// reading the log.
+const pruneSlack = 24 * time.Hour
+
+// pruneSlackMinDays is the shortest retention that gets pruneSlack: the default
+// (client.DefaultEventLogRetentionDays). Someone who chose a shorter one wants
+// expired records gone, so it is enforced without delay.
+const pruneSlackMinDays = 30
 
 // pruneLockStale: a lock older than this was left by a pruner that was killed
 // mid-pass, and is broken. Comfortably above a full pass over a 500 MB log.
@@ -136,9 +134,9 @@ func NeedsPrune(retentionDays int) bool {
 		// expire before it does. The CURRENT window is used, and a window shorter
 		// than the last pass's gets no slack, so lowering the retention takes
 		// effect immediately. A stamp that doesn't say gets none either.
-		slack := pruneSlack(window)
-		if retentionDays < st.RetentionDays || st.RetentionDays == 0 {
-			slack = 0
+		var slack time.Duration
+		if retentionDays >= pruneSlackMinDays && st.RetentionDays > 0 && retentionDays >= st.RetentionDays {
+			slack = pruneSlack
 		}
 		if oldest, ok := st.oldestOf(pf.path); ok && !oldest.Before(nowUTC().Add(-window-slack)) {
 			continue
