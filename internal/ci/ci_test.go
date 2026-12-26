@@ -171,3 +171,22 @@ func TestCollectResolvesSquashMergePR(t *testing.T) {
 		t.Fatalf("runs %s calls %d", b, ds.APICalls)
 	}
 }
+
+// Standard runners are free for public repos, so a slow job there wastes
+// minutes but no money.
+func TestSlowJobCostsNothingOnPublicRepos(t *testing.T) {
+	for private, want := range map[bool]float64{false: 0, true: 35 * Rates["actions_linux"]} {
+		ds := &Dataset{Repo: "acme/web", Private: private, Since: "2026-11-01", Until: "2026-11-30"}
+		for i, minutes := range []int{5, 5, 5, 5, 40} {
+			start := time.Date(2026, 11, 5+i, 10, 0, 0, 0, time.UTC)
+			end := start.Add(time.Duration(minutes) * time.Minute)
+			ds.Runs = append(ds.Runs, &Run{ID: int64(i + 1), Name: "ci", Event: "schedule", CreatedAt: start, UpdatedAt: end, Conclusion: "success",
+				Jobs: []Job{{ID: int64(i + 1), Name: "test", Labels: []string{"ubuntu-latest"}, StartedAt: start, CompletedAt: end}}})
+		}
+		for _, w := range Analyze(ds, nil).Waste {
+			if w.Signal == "slow_job" && (w.Minutes != 35 || !near(w.USD, want)) {
+				t.Errorf("private=%v: %d min, $%v; want 35 min, $%v", private, w.Minutes, w.USD, want)
+			}
+		}
+	}
+}
