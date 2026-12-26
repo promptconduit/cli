@@ -262,12 +262,19 @@ func runMemoryPropose(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	if !proposeFlags.json {
-		_, _ = fmt.Fprintf(out, "Reading %d session(s) with %s...\n", len(sessions), providerLabel(provider))
-	}
 
 	existing := proposeExistingEntries(st, sessions)
-	text, err := memoryProposeAI(provider, memoryProposeSystemPrompt, buildMemoryProposePrompt(sessions, existing, time.Now()))
+	prompt, read := buildMemoryProposePrompt(sessions, existing, time.Now())
+	if !proposeFlags.json {
+		left := ""
+		if n := len(sessions) - read; n > 0 {
+			left = fmt.Sprintf(" (%d more didn't fit; run this again for them)", n)
+		}
+		_, _ = fmt.Fprintf(out, "Reading %d session(s) with %s%s...\n", read, providerLabel(provider), left)
+	}
+	// Only what the model reads counts as read below.
+	sessions = sessions[:read]
+	text, err := memoryProposeAI(provider, memoryProposeSystemPrompt, prompt)
 	if err != nil {
 		return fmt.Errorf("drafting memories failed: %w", err)
 	}
@@ -497,13 +504,17 @@ Rules:
 
 Output JSON only.`
 
-func buildMemoryProposePrompt(sessions []proposeSession, existing []memory.Entry, now time.Time) string {
+// buildMemoryProposePrompt returns the prompt and how many of the sessions fit
+// in it (the first n).
+func buildMemoryProposePrompt(sessions []proposeSession, existing []memory.Entry, now time.Time) (string, int) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Today is %s.\n\nSESSIONS:\n", now.Format("2006-01-02"))
+	read := 0
 	for i, s := range sessions {
 		if b.Len() > proposeMaxDigestChars {
 			break
 		}
+		read++
 		date := ""
 		if !s.end.IsZero() {
 			date = s.end.Format("2006-01-02")
@@ -536,7 +547,7 @@ func buildMemoryProposePrompt(sessions []proposeSession, existing []memory.Entry
 Return at most %d entries:
 {"memories":[{"session":1,"kind":"decision|fact|lesson","scope":"project|portfolio","text":"...","date":"YYYY-MM-DD","why":"one line: what in the session shows it","supersedes":[],"confidence":0.0}]}
 "session" is the [number] above. "scope" is "project" when it only applies to that session's project, "portfolio" when it applies everywhere.`, proposeMaxCandidates)
-	return b.String()
+	return b.String(), read
 }
 
 type draftedMemory struct {
