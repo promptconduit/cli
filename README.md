@@ -657,8 +657,7 @@ the CLI would POST to `/v1/events/raw`:
 This format is a stable contract for local tooling (e.g. an editor extension
 that reads `events.jsonl` to show a live cost estimator). Secrets matching
 well-known patterns (API keys, bearer tokens) are redacted before write; the
-file always keeps the last 30 days by default. Older events are removed in the background only once
-the file passes 500 MB; `promptconduit prune` removes them all right away. Disable all local logging — including
+file keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
 this file — with `PROMPTCONDUIT_EVENT_LOG=0` or
 `promptconduit config set --disable-event-log=true`.
 
@@ -1041,8 +1040,7 @@ make snapshot
   cloud**. See [Free Tier — Local-Only Mode](#free-tier--local-only-mode).
 - **Local event capture log**: Every event is written to
   `~/.promptconduit/events.jsonl` (mode `0644`) before any send, with secrets
-  redacted; the last 30 days are always kept by default, and
-  `promptconduit prune` removes older events right away. Disable with `PROMPTCONDUIT_EVENT_LOG=0`.
+  redacted; kept 30 days by default. Disable with `PROMPTCONDUIT_EVENT_LOG=0`.
 - **Local outbound mirror**: Every HTTP request the CLI makes is also
   written to `~/.config/promptconduit/outbound.ndjson` (mode `0600`,
   owner-only) so you can tail it with `promptconduit watch`.
