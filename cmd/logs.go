@@ -120,17 +120,27 @@ func pollFollow(cmd *cobra.Command, path string) error {
 	}
 	for {
 		time.Sleep(500 * time.Millisecond)
-		f, err := os.Open(path)
-		if err != nil {
-			continue
+		var data string
+		if data, offset = readLogFrom(path, offset); data != "" {
+			cmd.Print(data)
 		}
-		if _, err := f.Seek(offset, io.SeekStart); err == nil {
-			data, _ := io.ReadAll(f)
-			if len(data) > 0 {
-				cmd.Print(string(data))
-				offset += int64(len(data))
-			}
-		}
-		_ = f.Close()
 	}
+}
+
+// readLogFrom returns what path holds past offset, and the new offset. A file
+// that shrank (rotated or cleared) is read from its start.
+func readLogFrom(path string, offset int64) (string, int64) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", offset
+	}
+	defer func() { _ = f.Close() }()
+	if info, err := f.Stat(); err == nil && info.Size() < offset {
+		offset = 0
+	}
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return "", offset
+	}
+	data, _ := io.ReadAll(f)
+	return string(data), offset + int64(len(data))
 }

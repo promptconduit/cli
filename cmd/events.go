@@ -25,10 +25,9 @@ var (
 )
 
 var eventsCmd = &cobra.Command{
-	Use:           "events",
-	Short:         "Inspect the local event log (captured v2 envelopes)",
-	SilenceUsage:  true,
-	SilenceErrors: true,
+	Use:          "events",
+	Short:        "Inspect the local event log (captured v2 envelopes)",
+	SilenceUsage: true,
 	Long: `Show the events the CLI has captured, exactly as they are (or would be)
 sent to the platform.
 
