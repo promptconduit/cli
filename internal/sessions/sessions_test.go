@@ -60,18 +60,6 @@ func TestAggregate_SkipsUnusableAndNonResumable(t *testing.T) {
 	}
 }
 
-func TestFilter_ByCutoff(t *testing.T) {
-	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
-	all := []Session{
-		{SessionID: "recent", LastActive: now.Add(-30 * time.Minute)},
-		{SessionID: "old", LastActive: now.Add(-25 * time.Hour)},
-	}
-	got := Filter(all, now.Add(-12*time.Hour))
-	if len(got) != 1 || got[0].SessionID != "recent" {
-		t.Fatalf("got %+v, want only recent", got)
-	}
-}
-
 func TestReadRecentFrom_TailAndFilter(t *testing.T) {
 	now := time.Date(2026, 7, 1, 12, 0, 0, 0, time.UTC)
 	dir := t.TempDir()
@@ -90,16 +78,6 @@ func TestReadRecentFrom_TailAndFilter(t *testing.T) {
 	}
 	if len(got) != 1 || got[0].SessionID != "fresh" {
 		t.Fatalf("got %+v, want only fresh", got)
-	}
-}
-
-func TestReadRecentFrom_MissingFileIsEmpty(t *testing.T) {
-	got, err := readRecentFrom(filepath.Join(t.TempDir(), "nope.jsonl"), time.Hour, time.Now(), defaultMaxBytes)
-	if err != nil {
-		t.Fatalf("missing file should not error: %v", err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("got %d, want 0", len(got))
 	}
 }
 

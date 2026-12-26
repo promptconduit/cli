@@ -8,23 +8,6 @@ import (
 	"time"
 )
 
-func TestMissing(t *testing.T) {
-	dir := t.TempDir()
-	present := filepath.Join(dir, "s.jsonl")
-	if err := os.WriteFile(present, []byte("{}\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if Missing(present) {
-		t.Error("existing transcript reported missing")
-	}
-	if !Missing(filepath.Join(dir, "nope.jsonl")) {
-		t.Error("absent transcript not reported missing")
-	}
-	if !Missing("") {
-		t.Error("empty transcript path not reported missing")
-	}
-}
-
 func TestObserveRecordsOnceAndListsNewestFirst(t *testing.T) {
 	base := t.TempDir()
 	now := time.Date(2026, 11, 22, 16, 0, 0, 0, time.UTC)

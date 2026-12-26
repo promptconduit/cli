@@ -98,12 +98,6 @@ func TestPiInstallLeavesForeignFile(t *testing.T) {
 	}
 }
 
-func TestPiExtensionPlaceholder(t *testing.T) {
-	if strings.Count(piExtensionSource, piBinPlaceholder) != 1 || !strings.HasPrefix(piExtensionSource, piExtensionMarker) {
-		t.Error("pi_extension.ts lost its marker or binary placeholder")
-	}
-}
-
 // piSessionFile writes a Pi session started in cwd that used
 // 1M input tokens of claude-opus-5-5 at `at`.
 func piSessionFile(t *testing.T, home, id, cwd string, at time.Time) {

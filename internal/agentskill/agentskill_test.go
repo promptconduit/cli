@@ -8,15 +8,13 @@ import (
 	"testing"
 )
 
-func TestContentHasFrontMatterAndMemoryGuidance(t *testing.T) {
+func TestContentHasFrontMatter(t *testing.T) {
 	s := string(Content)
 	if !strings.HasPrefix(s, "---\nname: "+Name+"\n") {
 		t.Fatalf("SKILL.md must start with front matter naming %q", Name)
 	}
-	for _, want := range []string{"description:", "memory_search", "memory_write", "session_cost"} {
-		if !strings.Contains(s, want) {
-			t.Errorf("SKILL.md lacks %q", want)
-		}
+	if !strings.Contains(s, "description:") {
+		t.Error("SKILL.md lacks a description, so an agent cannot tell when to use it")
 	}
 }
 

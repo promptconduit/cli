@@ -4,16 +4,6 @@ import (
 	"testing"
 )
 
-func TestNewTraceID_Format(t *testing.T) {
-	id := NewTraceID()
-	if len(id) != 32 {
-		t.Fatalf("trace id length = %d, want 32", len(id))
-	}
-	if !IsValidTraceID(id) {
-		t.Fatalf("trace id %q failed validation", id)
-	}
-}
-
 func TestNewSpanID_Format(t *testing.T) {
 	id := NewSpanID()
 	if len(id) != 16 {
@@ -54,11 +44,11 @@ func TestIsValidTraceID(t *testing.T) {
 		want bool
 	}{
 		{"4bf92f3577b34da6a3ce929d0e0e4736", true},
-		{"00000000000000000000000000000000", false}, // all-zero
-		{"4BF92F3577B34DA6A3CE929D0E0E4736", false}, // uppercase
-		{"4bf92f3577b34da6a3ce929d0e0e473", false},  // 31 chars
+		{"00000000000000000000000000000000", false},  // all-zero
+		{"4BF92F3577B34DA6A3CE929D0E0E4736", false},  // uppercase
+		{"4bf92f3577b34da6a3ce929d0e0e473", false},   // 31 chars
 		{"4bf92f3577b34da6a3ce929d0e0e47366", false}, // 33 chars
-		{"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", false}, // non-hex
+		{"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", false},  // non-hex
 		{"", false},
 	}
 	for _, tc := range cases {

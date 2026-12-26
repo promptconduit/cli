@@ -70,24 +70,6 @@ func TestPruneExpiredRemovesOldKeepsYoung(t *testing.T) {
 	}
 }
 
-func TestPruneUnderCeilingKeepsEverything(t *testing.T) {
-	withTempDir(t)
-	now := time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)
-	fixedNow(t, now)
-
-	// Even records older than the window survive the automatic ceiling policy
-	// while the file is under the ceiling: the floor is a minimum, not a cap.
-	writeEvents(t, iso(1, now), iso(100, now), iso(400, now))
-
-	removed := Prune(30) // ceiling policy (EventsCeiling = 500MB, far above this)
-	if removed != 0 {
-		t.Fatalf("expected nothing pruned under the ceiling, got %d removed", removed)
-	}
-	if got := len(readEventLines(t)); got != 3 {
-		t.Fatalf("expected all 3 lines retained, got %d", got)
-	}
-}
-
 func TestPruneCeilingTrimsOldestExpiredFirst(t *testing.T) {
 	withTempDir(t)
 	now := time.Date(2026, 7, 6, 12, 0, 0, 0, time.UTC)

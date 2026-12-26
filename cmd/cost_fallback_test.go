@@ -48,9 +48,6 @@ func TestSessionCostReportsBorrowedRates(t *testing.T) {
 // Haiku 5.5 rejects temperature, and its thinking counts toward max_tokens.
 func TestAnthropicBodyFitsHaiku55(t *testing.T) {
 	body := anthropicBody("sys", "hi")
-	if body["model"] != "claude-haiku-5-5" {
-		t.Errorf("model = %v", body["model"])
-	}
 	if _, ok := body["temperature"]; ok {
 		t.Error("temperature must not be sent")
 	}

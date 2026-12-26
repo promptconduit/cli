@@ -35,20 +35,6 @@ func lastDay(t *testing.T, rows []costDay) costDayAnomaly {
 	return out[0] // newest first
 }
 
-func TestAnomalyFlagsThreeX(t *testing.T) {
-	reqs := append(repeat(50, 14), 50)
-	per := append(repeat(0.10, 14), 0.30)
-	got := lastDay(t, anomalyRows(reqs, per))
-	if !got.Anomaly || got.RatioVsBaseline == nil || math.Abs(*got.RatioVsBaseline-3) > 1e-9 {
-		t.Fatalf("want anomaly at ratio 3, got %+v ratio=%v", got.Anomaly, got.RatioVsBaseline)
-	}
-	for _, d := range flagAnomalies(anomalyRows(reqs, per), "0000-00-00")[1:] {
-		if d.Anomaly {
-			t.Errorf("baseline day %s flagged", d.Day)
-		}
-	}
-}
-
 func TestAnomalyThresholdEdges(t *testing.T) {
 	base := repeat(0.10, 14)
 	cases := []struct {

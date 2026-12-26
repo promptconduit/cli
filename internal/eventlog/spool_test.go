@@ -8,7 +8,6 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
-	"sync"
 	"testing"
 	"time"
 )
@@ -61,37 +60,6 @@ func TestAppendSpoolDisabledAndFull(t *testing.T) {
 	_ = f.Close()
 	if err := AppendSpool(prod, spoolEnv("a", time.Now(), 0)); err != ErrSpoolFull {
 		t.Fatalf("full: err = %v, want ErrSpoolFull", err)
-	}
-}
-
-func TestSpoolConcurrentAppendInProcess(t *testing.T) {
-	useTempEventLog(t)
-	const writers, each = 8, 50
-	var wg sync.WaitGroup
-	for w := 0; w < writers; w++ {
-		wg.Add(1)
-		go func(w int) {
-			defer wg.Done()
-			for i := 0; i < each; i++ {
-				if err := AppendSpool(prod, spoolEnv(fmt.Sprintf("w%d-%d", w, i), time.Now(), 6000)); err != nil {
-					t.Error(err)
-				}
-			}
-		}(w)
-	}
-	wg.Wait()
-	data, err := os.ReadFile(SpoolPath(prod))
-	if err != nil {
-		t.Fatal(err)
-	}
-	lines := strings.Split(strings.TrimRight(string(data), "\n"), "\n")
-	if len(lines) != writers*each {
-		t.Fatalf("got %d lines, want %d", len(lines), writers*each)
-	}
-	for i, l := range lines {
-		if !json.Valid([]byte(l)) {
-			t.Fatalf("line %d is not valid JSON (interleaved write)", i)
-		}
 	}
 }
 

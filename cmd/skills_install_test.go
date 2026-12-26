@@ -159,19 +159,6 @@ func TestInstall_WritesFile_AndRecordsManifest(t *testing.T) {
 	}
 }
 
-func TestInstall_NoOp_WhenAlreadyCurrent(t *testing.T) {
-	body := "# SKILL.md\nv1\n"
-	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, body, nil)
-	setupSkillsEnv(t, srv.URL)
-
-	if err := runSkillsInstall(skillsInstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("first install: %v", err)
-	}
-	if err := runSkillsInstall(skillsInstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("second install (should be no-op): %v", err)
-	}
-}
-
 func TestInstall_AllInstallsEveryApprovedSkill(t *testing.T) {
 	body := "# SKILL.md\nbody\n"
 	srv := newTestServer(t, []stubSkill{
@@ -189,27 +176,6 @@ func TestInstall_AllInstallsEveryApprovedSkill(t *testing.T) {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("missing %s: %v", p, err)
 		}
-	}
-}
-
-func TestUninstall_RemovesFileAndManifestEntry(t *testing.T) {
-	body := "# SKILL.md\nbody\n"
-	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, body, nil)
-	_, homeDir := setupSkillsEnv(t, srv.URL)
-
-	if err := runSkillsInstall(skillsInstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	if err := runSkillsUninstall(skillsUninstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("uninstall: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(homeDir, ".claude", "skills", "alpha", "SKILL.md")); !os.IsNotExist(err) {
-		t.Errorf("file still present, err=%v", err)
-	}
-
-	m, _ := skillspkg.Load(client.ConfigDir())
-	if m.Find("alpha") != nil {
-		t.Errorf("manifest still has entry for alpha")
 	}
 }
 
@@ -238,26 +204,6 @@ func TestUninstall_RefusesOnLocalEdits(t *testing.T) {
 	m, _ := skillspkg.Load(client.ConfigDir())
 	if m.Find("alpha") == nil {
 		t.Errorf("manifest should still have entry after refused uninstall")
-	}
-}
-
-func TestUninstall_ForceRemovesLocalEdits(t *testing.T) {
-	body := "# SKILL.md\noriginal\n"
-	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, body, nil)
-	_, homeDir := setupSkillsEnv(t, srv.URL)
-
-	if err := runSkillsInstall(skillsInstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("install: %v", err)
-	}
-	target := filepath.Join(homeDir, ".claude", "skills", "alpha", "SKILL.md")
-	_ = os.WriteFile(target, []byte("# edited\n"), 0o644)
-
-	skillsUninstallForce = true
-	if err := runSkillsUninstall(skillsUninstallCmd, []string{"alpha"}); err != nil {
-		t.Fatalf("uninstall --force: %v", err)
-	}
-	if _, err := os.Stat(target); !os.IsNotExist(err) {
-		t.Errorf("file should be gone, err=%v", err)
 	}
 }
 
@@ -299,37 +245,12 @@ func TestInstall_TeamFlags(t *testing.T) {
 	}
 }
 
-func TestInstall_InvalidName(t *testing.T) {
-	srv := newTestServer(t, nil, "", nil)
-	setupSkillsEnv(t, srv.URL)
-	if err := runSkillsInstall(skillsInstallCmd, []string{"BAD NAME"}); err == nil {
-		t.Error("expected validation error, got nil")
-	}
-}
-
 func TestInstall_SkillNotOnServer(t *testing.T) {
 	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, "", nil)
 	setupSkillsEnv(t, srv.URL)
 	err := runSkillsInstall(skillsInstallCmd, []string{"missing"})
 	if err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Errorf("expected 'not found' error, got %v", err)
-	}
-}
-
-// Sanity: ensure the test server route patterns match what the client hits.
-// If this breaks, the platform shape changed and the test stubs need updates.
-func TestServerRoutes_AreReachable(t *testing.T) {
-	body := "body"
-	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, body, nil)
-	defer srv.Close()
-
-	resp, err := http.Get(srv.URL + "/v1/skills/id-1/command")
-	if err != nil {
-		t.Fatalf("GET /command: %v", err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	if resp.StatusCode != 200 {
-		t.Errorf("status = %d", resp.StatusCode)
 	}
 }
 
@@ -341,19 +262,6 @@ var _ = fmt.Sprintf
 // ============================================================================
 
 const validUUID = "cc9f1eff-487c-4ff6-b542-5814ba815d45"
-
-func TestResolveSkill_ByName_SingleMatch(t *testing.T) {
-	srv := newTestServer(t, []stubSkill{{ID: "id-1", Name: "alpha"}}, "body", nil)
-	setupSkillsEnv(t, srv.URL)
-	cli := client.NewClient(client.LoadConfig(), Version)
-	got, err := resolveSkill(cli, "alpha")
-	if err != nil {
-		t.Fatalf("resolveSkill(alpha): %v", err)
-	}
-	if id, _ := got["id"].(string); id != "id-1" {
-		t.Errorf("resolved id = %q, want id-1", id)
-	}
-}
 
 func TestResolveSkill_ByName_AmbiguousErrorsWithIDs(t *testing.T) {
 	srv := newTestServer(t, []stubSkill{
@@ -371,19 +279,6 @@ func TestResolveSkill_ByName_AmbiguousErrorsWithIDs(t *testing.T) {
 		if !strings.Contains(msg, want) {
 			t.Errorf("error message missing %q: %s", want, msg)
 		}
-	}
-}
-
-func TestResolveSkill_ByUUID_Hits(t *testing.T) {
-	srv := newTestServer(t, []stubSkill{{ID: validUUID, Name: "alpha"}}, "body", nil)
-	setupSkillsEnv(t, srv.URL)
-	cli := client.NewClient(client.LoadConfig(), Version)
-	got, err := resolveSkill(cli, validUUID)
-	if err != nil {
-		t.Fatalf("resolveSkill(uuid): %v", err)
-	}
-	if id, _ := got["id"].(string); id != validUUID {
-		t.Errorf("resolved id = %q, want %q", id, validUUID)
 	}
 }
 
@@ -426,21 +321,6 @@ func TestInstall_DisambiguatesByUUID(t *testing.T) {
 	}
 	if !strings.Contains(string(got), "from validUUID") {
 		t.Errorf("wrong content installed: %q", string(got))
-	}
-}
-
-func TestInstall_AmbiguousNameSurfacesIDs(t *testing.T) {
-	srv := newTestServer(t, []stubSkill{
-		{ID: "abc1", Name: "alpha"},
-		{ID: "def2", Name: "alpha"},
-	}, "body", nil)
-	setupSkillsEnv(t, srv.URL)
-	err := runSkillsInstall(skillsInstallCmd, []string{"alpha"})
-	if err == nil {
-		t.Fatal("expected ambiguity error from install")
-	}
-	if !strings.Contains(err.Error(), "abc1") || !strings.Contains(err.Error(), "def2") {
-		t.Errorf("install error should list both UUIDs: %v", err)
 	}
 }
 

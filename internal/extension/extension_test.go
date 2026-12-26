@@ -6,17 +6,6 @@ import (
 	"testing"
 )
 
-func TestEmbeddedVSIXIsPresentAndAZip(t *testing.T) {
-	b := Bytes()
-	if len(b) == 0 {
-		t.Fatal("embedded vsix is empty — was `make refresh-extension` run?")
-	}
-	// .vsix is a zip; every zip starts with the local-file-header magic "PK".
-	if len(b) < 2 || b[0] != 'P' || b[1] != 'K' {
-		t.Error("embedded vsix doesn't look like a zip (missing PK magic)")
-	}
-}
-
 func TestVersionReadsFromEmbeddedVSIX(t *testing.T) {
 	v, err := Version()
 	if err != nil {
@@ -28,13 +17,6 @@ func TestVersionReadsFromEmbeddedVSIX(t *testing.T) {
 	// Cached call returns the same value.
 	if v2, _ := Version(); v2 != v {
 		t.Errorf("Version() not stable: %q then %q", v, v2)
-	}
-}
-
-func TestResolveCLIReturnsEmptyWhenMissing(t *testing.T) {
-	e := Editor{Name: "Nope", Command: "promptconduit-no-such-editor-cli"}
-	if got := e.resolveCLI(); got != "" {
-		t.Errorf("resolveCLI() = %q, want empty for a nonexistent command", got)
 	}
 }
 

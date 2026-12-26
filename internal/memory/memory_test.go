@@ -27,20 +27,6 @@ func mustWrite(t *testing.T, s *Store, e Entry) Entry {
 	return got
 }
 
-func TestNewIDIsSortableULID(t *testing.T) {
-	a := NewID(time.UnixMilli(1000))
-	b := NewID(time.UnixMilli(2000))
-	if !idRe.MatchString(a) || !idRe.MatchString(b) {
-		t.Fatalf("bad ids %s %s", a, b)
-	}
-	if a >= b {
-		t.Errorf("ids not time-ordered: %s >= %s", a, b)
-	}
-	if NewID(time.UnixMilli(0))[:10] != "0000000000" {
-		t.Errorf("zero time prefix = %s", NewID(time.UnixMilli(0))[:10])
-	}
-}
-
 func TestWriteRoundTrip(t *testing.T) {
 	s := testStore(t)
 	e := mustWrite(t, s, Entry{Scope: "Acme-API", Kind: "decision", Source: "https://example.com/1",

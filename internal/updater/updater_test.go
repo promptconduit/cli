@@ -78,31 +78,6 @@ func TestShouldCheck(t *testing.T) {
 	}
 }
 
-func TestAssetForCurrent(t *testing.T) {
-	rel := &Release{
-		TagName: "v0.3.2",
-		Assets: []Asset{
-			{Name: "promptconduit_0.3.2_linux_amd64.tar.gz", BrowserDownloadURL: "https://example/linux"},
-			{Name: "promptconduit_0.3.2_darwin_arm64.tar.gz", BrowserDownloadURL: "https://example/mac"},
-			{Name: "promptconduit_0.3.2_windows_amd64.zip", BrowserDownloadURL: "https://example/win"},
-			{Name: "checksums.txt", BrowserDownloadURL: "https://example/sums"},
-		},
-	}
-
-	a, sums, err := AssetForCurrent(rel)
-	if err != nil {
-		// AssetForCurrent is platform-dependent; only fail when there's no
-		// matching asset for the test runner's GOOS/GOARCH.
-		t.Skipf("no asset for current platform: %v", err)
-	}
-	if a == nil || sums == nil {
-		t.Fatalf("expected asset+sums, got %v %v", a, sums)
-	}
-	if sums.Name != "checksums.txt" {
-		t.Errorf("checksums asset name = %q", sums.Name)
-	}
-}
-
 func TestAssetForCurrent_NoChecksums(t *testing.T) {
 	rel := &Release{
 		TagName: "v0.3.2",

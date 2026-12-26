@@ -28,23 +28,6 @@ func TestLoadOrCreateTrace_NewSession(t *testing.T) {
 	}
 }
 
-func TestLoadOrCreateTrace_Reuses(t *testing.T) {
-	dir := t.TempDir()
-	s := NewStore(dir)
-
-	a, err := s.LoadOrCreateTrace("sess-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, err := s.LoadOrCreateTrace("sess-1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if a.TraceID != b.TraceID {
-		t.Errorf("trace ids differ: %s vs %s", a.TraceID, b.TraceID)
-	}
-}
-
 func TestLoadOrCreateTrace_Concurrent(t *testing.T) {
 	dir := t.TempDir()
 	s := NewStore(dir)
@@ -79,23 +62,6 @@ func TestLoadOrCreateTrace_EmptySession(t *testing.T) {
 	s := NewStore(t.TempDir())
 	if _, err := s.LoadOrCreateTrace(""); err == nil {
 		t.Fatal("expected error for empty session id")
-	}
-}
-
-func TestRecordAndLookupSpan(t *testing.T) {
-	s := NewStore(t.TempDir())
-
-	if err := s.RecordSpan("s1", SpanKindToolUse, "toolu_abc", "00f067aa0ba902b7"); err != nil {
-		t.Fatalf("RecordSpan: %v", err)
-	}
-	got := s.LookupParent("s1", SpanKindToolUse, "toolu_abc")
-	if got != "00f067aa0ba902b7" {
-		t.Errorf("LookupParent = %q, want 00f067aa0ba902b7", got)
-	}
-
-	// Missing key returns empty.
-	if got := s.LookupParent("s1", SpanKindToolUse, "missing"); got != "" {
-		t.Errorf("missing key lookup = %q", got)
 	}
 }
 

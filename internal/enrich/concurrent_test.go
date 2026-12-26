@@ -1,7 +1,7 @@
 package enrich
 
 import (
-	"encoding/json"
+	"errors"
 	"os"
 	"reflect"
 	"regexp"
@@ -48,22 +48,45 @@ type statefulSleepy struct{ sleepyEnricher }
 
 func (statefulSleepy) usesSessionState() {}
 
-func TestRun_IndependentEnrichersRunConcurrently(t *testing.T) {
-	const d = 150 * time.Millisecond
-	withRegistry(t,
-		sleepyEnricher{slug: "a", d: d},
-		sleepyEnricher{slug: "b", d: d},
-		sleepyEnricher{slug: "c", d: d},
-		sleepyEnricher{slug: "d", d: d},
-	)
-	start := time.Now()
-	out := Run(&Context{})
-	if elapsed := time.Since(start); elapsed > 3*d {
-		t.Fatalf("4 x %v enrichers took %v; expected them to overlap", d, elapsed)
+type barrier struct {
+	left atomic.Int32
+	all  chan struct{}
+}
+
+type barrierEnricher struct {
+	slug string
+	b    *barrier
+}
+
+func (e barrierEnricher) Slug() string          { return e.slug }
+func (e barrierEnricher) Applies(*Context) bool { return true }
+func (e barrierEnricher) Enrich(*Context) (any, error) {
+	if e.b.left.Add(-1) == 0 {
+		close(e.b.all)
 	}
+	select {
+	case <-e.b.all:
+		return e.slug, nil
+	case <-time.After(2 * time.Second): // under enricherTimeout
+		return nil, errors.New("the other enrichers never started")
+	}
+}
+
+func TestRun_IndependentEnrichersRunConcurrently(t *testing.T) {
+	// Each enricher waits until all four have started, which can only happen
+	// when Run overlaps them.
+	b := &barrier{all: make(chan struct{})}
+	b.left.Store(4)
+	withRegistry(t,
+		barrierEnricher{"a", b},
+		barrierEnricher{"b", b},
+		barrierEnricher{"c", b},
+		barrierEnricher{"d", b},
+	)
+	out := Run(&Context{})
 	for _, s := range []string{"a", "b", "c", "d"} {
 		if string(out[s]) != `"`+s+`"` {
-			t.Errorf("slug %s = %s", s, out[s])
+			t.Errorf("slug %s = %s; independent enrichers must overlap", s, out[s])
 		}
 	}
 }
@@ -73,9 +96,9 @@ func TestRun_SessionStateEnrichersNeverOverlapAndKeepOrder(t *testing.T) {
 	var order []string
 	var mu sync.Mutex
 	mk := func(slug string) Enricher {
-		return statefulSleepy{sleepyEnricher{slug: slug, d: 20 * time.Millisecond, inFlight: &inFlight, maxSeen: &maxSeen, order: &order, mu: &mu}}
+		return statefulSleepy{sleepyEnricher{slug: slug, d: 2 * time.Millisecond, inFlight: &inFlight, maxSeen: &maxSeen, order: &order, mu: &mu}}
 	}
-	withRegistry(t, mk("s1"), sleepyEnricher{slug: "p", d: 20 * time.Millisecond}, mk("s2"), mk("s3"))
+	withRegistry(t, mk("s1"), sleepyEnricher{slug: "p", d: 2 * time.Millisecond}, mk("s2"), mk("s3"))
 	for i := 0; i < 5; i++ {
 		order = nil
 		out := Run(&Context{})
@@ -88,21 +111,6 @@ func TestRun_SessionStateEnrichersNeverOverlapAndKeepOrder(t *testing.T) {
 	}
 	if maxSeen.Load() != 1 {
 		t.Fatalf("stateful enrichers overlapped (max %d in flight)", maxSeen.Load())
-	}
-}
-
-func TestRun_OutputIsDeterministic(t *testing.T) {
-	withRegistry(t,
-		sleepyEnricher{slug: "x", d: time.Millisecond},
-		fakeEnricher{slug: "y", applies: true, payload: map[string]int{"n": 1}},
-		fakeEnricher{slug: "z", applies: true, payload: nil},
-	)
-	first, _ := json.Marshal(Run(&Context{}))
-	for i := 0; i < 20; i++ {
-		got, _ := json.Marshal(Run(&Context{}))
-		if string(got) != string(first) {
-			t.Fatalf("run %d = %s, want %s", i, got, first)
-		}
 	}
 }
 

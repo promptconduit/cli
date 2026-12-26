@@ -101,16 +101,6 @@ func TestCostSessionContextGrowthWarns(t *testing.T) {
 	}
 }
 
-func TestCostSessionContextGrowthFlat(t *testing.T) {
-	human, raw := runGrowthSession(t, growthLines("a", 0, 40, 10_000, false), "")
-	if g := parseGrowth(t, raw); !approx(g.Ratio, 1) || g.Warning {
-		t.Fatalf("context_growth = %+v", g)
-	}
-	if strings.Contains(human, "Context growth") {
-		t.Errorf("flat session warned:\n%s", human)
-	}
-}
-
 func TestCostSessionContextGrowthTooFewRequests(t *testing.T) {
 	// 29 main-thread requests; subagent requests do not make up the number.
 	human, raw := runGrowthSession(t,

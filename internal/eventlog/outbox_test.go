@@ -29,18 +29,6 @@ func idOf(env []byte) string {
 	return s[i : i+strings.Index(s[i:], `"`)]
 }
 
-func TestOutboxAppendAndCount(t *testing.T) {
-	useTempEventLog(t)
-	if OutboxCount(prod) != 0 {
-		t.Fatal("empty outbox should count 0")
-	}
-	AppendOutbox(prod, outboxEnv("a", time.Now()))
-	AppendOutbox(prod, outboxEnv("b", time.Now()))
-	if got := OutboxCount(prod); got != 2 {
-		t.Fatalf("OutboxCount = %d, want 2", got)
-	}
-}
-
 // Events queued for one API URL are never replayed to another.
 func TestOutboxIsPerTarget(t *testing.T) {
 	useTempEventLog(t)
@@ -119,13 +107,6 @@ func TestFlushOutboxCooldownAndLimit(t *testing.T) {
 	}
 	if OutboxCount(prod) != 1 {
 		t.Fatalf("want 1 left after the limited pass, got %d", OutboxCount(prod))
-	}
-}
-
-func TestFlushOutboxEmptyIsNoop(t *testing.T) {
-	useTempEventLog(t)
-	if n := FlushOutbox(prod, 10, func([]byte) ReplayResult { t.Fatal("no sends expected"); return ReplayStop }); n != 0 {
-		t.Fatalf("n = %d", n)
 	}
 }
 

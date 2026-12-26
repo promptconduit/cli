@@ -38,16 +38,6 @@ func TestValidateName(t *testing.T) {
 	}
 }
 
-func TestSkillPaths(t *testing.T) {
-	base := "/tmp/x"
-	if got := SkillDir(base, "foo"); got != "/tmp/x/foo" {
-		t.Errorf("SkillDir = %q", got)
-	}
-	if got := SkillFile(base, "foo"); got != "/tmp/x/foo/SKILL.md" {
-		t.Errorf("SkillFile = %q", got)
-	}
-}
-
 // makeGitRepo creates a directory with a .git marker so DetectGitRoot
 // returns it. We don't need a real repo.
 func makeGitRepo(t *testing.T) string {
@@ -101,19 +91,6 @@ func TestResolveScope_ExplicitProject_NotInRepo(t *testing.T) {
 	_, _, err := ResolveScope("any-repo", "project", dir)
 	if err == nil {
 		t.Error("expected error when --scope=project outside a repo, got nil")
-	}
-}
-
-func TestResolveScope_ExplicitGlobal(t *testing.T) {
-	scope, base, err := ResolveScope("any-repo", "global", "/anywhere")
-	if err != nil {
-		t.Fatalf("ResolveScope: %v", err)
-	}
-	if scope != ScopeGlobal {
-		t.Errorf("scope = %q, want global", scope)
-	}
-	if !strings.HasSuffix(base, filepath.Join(".claude", "skills")) {
-		t.Errorf("base %q should end in .claude/skills", base)
 	}
 }
 

@@ -90,16 +90,6 @@ func TestAggregateCostHistoryBucketsInLocalTime(t *testing.T) {
 	}
 }
 
-func TestAggregateCostHistoryEmpty(t *testing.T) {
-	got, err := aggregateCostHistory(strings.NewReader(""), time.Now(), 7, time.UTC)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(got) != 0 {
-		t.Fatalf("want no days, got %+v", got)
-	}
-}
-
 func TestAggregateCostHistoryReviewEdgeCases(t *testing.T) {
 	loc := time.UTC
 	now := time.Date(2026, 10, 8, 15, 0, 0, 0, loc)

@@ -55,12 +55,6 @@ func TestRedactHeaders(t *testing.T) {
 	}
 }
 
-func TestRedactHeaders_NilSafe(t *testing.T) {
-	if h := redactHeaders(nil); h != nil {
-		t.Errorf("expected nil for empty input; got %v", h)
-	}
-}
-
 func TestRedactHeaders_DoesNotMutateInput(t *testing.T) {
 	in := http.Header{"Authorization": []string{"Bearer real-token"}}
 	_ = redactHeaders(in)

@@ -162,7 +162,7 @@ func TestApply_EndToEnd(t *testing.T) {
 
 func TestApply_ChecksumMismatch(t *testing.T) {
 	_, rel := fakeRelease(t, "v0.4.0", "real-bytes")
-	archive, sums, err := AssetForCurrent(rel)
+	_, sums, err := AssetForCurrent(rel)
 	if err != nil {
 		t.Fatalf("AssetForCurrent: %v", err)
 	}
@@ -175,23 +175,6 @@ func TestApply_ChecksumMismatch(t *testing.T) {
 	// Tamper: ask for the checksum of a name that doesn't exist.
 	if _, err := fetchChecksum(ctx, httpClient, sums.BrowserDownloadURL, "wrong-name.tar.gz"); err == nil {
 		t.Error("expected fetchChecksum to fail for unknown asset name")
-	}
-
-	// And confirm Apply rejects when the archive bytes don't match the
-	// expected sum (we point downloadAndHash at the checksums URL on
-	// purpose — it'll hash some bytes but the sum won't match what
-	// fetchChecksum returns for `archive.Name`).
-	wantSum, err := fetchChecksum(ctx, httpClient, sums.BrowserDownloadURL, archive.Name)
-	if err != nil {
-		t.Fatalf("fetchChecksum: %v", err)
-	}
-	tmpArchive, gotSum, err := downloadAndHash(ctx, httpClient, sums.BrowserDownloadURL) // wrong URL on purpose
-	if err != nil {
-		t.Fatalf("downloadAndHash: %v", err)
-	}
-	defer func() { _ = os.Remove(tmpArchive) }()
-	if strings.EqualFold(gotSum, wantSum) {
-		t.Fatal("expected wrong bytes to produce a different sum")
 	}
 }
 

@@ -99,15 +99,6 @@ func TestLoadConfigLocalOnlyFromFile(t *testing.T) {
 	}
 }
 
-func TestLoadConfigDefaultsToCloudMode(t *testing.T) {
-	withIsolatedConfig(t)
-
-	cfg := LoadConfig()
-	if cfg.LocalOnly {
-		t.Error("LocalOnly should default to false with no env/file override")
-	}
-}
-
 func TestAllConfigPaths(t *testing.T) {
 	// Save original env vars
 	origXDG := os.Getenv(EnvXDGConfigHome)

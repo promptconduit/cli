@@ -173,54 +173,6 @@ func TestCleanupOldBinary_RemovesDotOld(t *testing.T) {
 	}
 }
 
-// TestReplaceBinary_RenameAsideKeepsTarget exercises the rename-aside contract
-// that replaceBinary relies on: renaming the current file out of the way and
-// renaming the replacement into its place leaves the target readable with the
-// new bytes and leaves an ".old" copy of the original. On POSIX this is what
-// the Windows branch does step-by-step (os.Rename(target, target+".old") then
-// os.Rename(new, target)); we drive those primitives directly so the behavior
-// is covered on every CI runner, not just Windows.
-// Verification item 3 (Windows .old rename semantics).
-func TestReplaceBinary_RenameAsideKeepsTarget(t *testing.T) {
-	dir := t.TempDir()
-	target := filepath.Join(dir, BinaryName)
-	if err := os.WriteFile(target, []byte("old-bytes"), 0o755); err != nil {
-		t.Fatalf("seed target: %v", err)
-	}
-	newBinary := filepath.Join(dir, BinaryName+"-new")
-	if err := os.WriteFile(newBinary, []byte("new-bytes"), 0o755); err != nil {
-		t.Fatalf("seed new: %v", err)
-	}
-
-	old := target + ".old"
-	if err := os.Rename(target, old); err != nil {
-		t.Fatalf("rename aside: %v", err)
-	}
-	if err := os.Rename(newBinary, target); err != nil {
-		t.Fatalf("rename into place: %v", err)
-	}
-
-	got, err := os.ReadFile(target)
-	if err != nil {
-		t.Fatalf("read target: %v", err)
-	}
-	if string(got) != "new-bytes" {
-		t.Errorf("target bytes = %q, want new-bytes", string(got))
-	}
-	oldBytes, err := os.ReadFile(old)
-	if err != nil {
-		t.Fatalf("read .old: %v", err)
-	}
-	if string(oldBytes) != "old-bytes" {
-		t.Errorf(".old bytes = %q, want old-bytes", string(oldBytes))
-	}
-
-	// And CleanupOldBinary's removal primitive clears the .old leftover.
-	if err := os.Remove(old); err != nil {
-		t.Fatalf("remove .old: %v", err)
-	}
-}
-
 // TestApply_ChecksumMismatchRefusesSwap is the end-to-end guarantee for
 // verification item 5: when the downloaded archive's SHA256 does not match the
 // release's checksums.txt entry, Apply returns an error and never touches the

@@ -9,30 +9,9 @@ import (
 	"testing"
 )
 
-// newTestServer builds a Server's mux directly with a pre-seeded hub, avoiding a
-// real listener and the file tailer.
-func testHandler(h *Hub) http.Handler {
-	mux := http.NewServeMux()
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = w.Write(graphHTML)
-	})
-	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
-		after := intParam(r, "after", -1)
-		limit := intParam(r, "limit", 5000)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(h.Since(after, limit))
-	})
-	return mux
-}
-
 func TestServesEmbeddedPage(t *testing.T) {
 	rec := httptest.NewRecorder()
-	testHandler(&Hub{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	newMux(&Hub{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -49,7 +28,7 @@ func TestServesEmbeddedPage(t *testing.T) {
 func TestEventsEndpointReturnsSeededLines(t *testing.T) {
 	h := newHubWith(`{"schema":2,"hook_event":"UserPromptSubmit"}`, `{"schema":2,"hook_event":"Stop"}`)
 	rec := httptest.NewRecorder()
-	testHandler(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/events?after=-1", nil))
+	newMux(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/events?after=-1", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
@@ -66,7 +45,7 @@ func TestEventsEndpointReturnsSeededLines(t *testing.T) {
 func TestEventsEndpointIncremental(t *testing.T) {
 	h := newHubWith("a", "b")
 	rec := httptest.NewRecorder()
-	testHandler(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/events?after=1", nil))
+	newMux(h).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/events?after=1", nil))
 	var b Batch
 	_ = json.Unmarshal(rec.Body.Bytes(), &b)
 	if len(b.Lines) != 0 || b.Cursor != 1 {
@@ -76,7 +55,7 @@ func TestEventsEndpointIncremental(t *testing.T) {
 
 func TestUnknownPathIs404(t *testing.T) {
 	rec := httptest.NewRecorder()
-	testHandler(&Hub{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
+	newMux(&Hub{}).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/nope", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404", rec.Code)
 	}
