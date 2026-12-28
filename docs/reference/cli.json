@@ -602,13 +602,23 @@
       "path": "promptconduit cost pace",
       "usage": "promptconduit cost pace [flags]",
       "short": "Daily budget for what's left of your weekly plan limit",
-      "long": "Turn your saved weekly plan limit into a daily budget.\n\nReads the plan saved with 'promptconduit cost plan' (weekly limit and reset\ntime) and the local event log, then prints the API-equivalent USD used this\nweek, USD remaining, days left until the reset, a recommended daily budget\n(what was left when today began, divided by the days from then to the reset,\nwith at least one day), and today's spend against it. With working days saved\n('cost plan --work-days'), it is divided by the working days left before the\nreset (today included, at least one) instead. Status is \"ahead\" when today is under budget, \"on_pace\" within 10%\nof it, and \"behind\" when over.\n\nLimits are estimates. Only Claude Code requests count by default (--tool all\ncounts every tool). Local only: no network.",
-      "example": "promptconduit cost pace\npromptconduit cost pace --json",
+      "long": "Turn your saved weekly plan limit into a daily budget.\n\nReads the plan saved with 'promptconduit cost plan' (weekly limit and reset\ntime) and the local event log, then prints the API-equivalent USD used this\nweek, USD remaining, days left until the reset, a recommended daily budget\n(what was left when today began, divided by the days from then to the reset,\nwith at least one day), and today's spend against it. With working days saved\n('cost plan --work-days'), it is divided by the working days left before the\nreset (today included, at least one) instead. Status is \"ahead\" when today is under budget, \"on_pace\" within 10%\nof it, and \"behind\" when over.\n\nIf your limit was reset off schedule, pass the time with --reset-at (local\n\"2026-12-25 10:00\", or RFC 3339): usage before it is not counted. The window\nstill ends at the scheduled reset; add --new-window if a new 7-day window\nstarted instead. It applies to this run only; 'cost plan --week-reset' changes\nthe saved schedule.\n\nLimits are estimates. Only Claude Code requests count by default (--tool all\ncounts every tool). Local only: no network.",
+      "example": "promptconduit cost pace\npromptconduit cost pace --json\npromptconduit cost pace --reset-at \"2026-12-25 10:00\"\npromptconduit cost pace --reset-at \"2026-12-25 10:00\" --new-window",
       "flags": [
         {
           "name": "json",
           "type": "bool",
           "usage": "emit JSON instead of a summary"
+        },
+        {
+          "name": "new-window",
+          "type": "bool",
+          "usage": "with --reset-at: a new 7-day window started then"
+        },
+        {
+          "name": "reset-at",
+          "type": "string",
+          "usage": "time of an off-schedule limit reset; usage before it is not counted"
         },
         {
           "name": "tool",

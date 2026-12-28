@@ -52,11 +52,35 @@ type paceReport struct {
 	// Boost is set when WeekLimitUSD includes a limit boost.
 	Boost     *planBoost `json:"boost,omitempty"`
 	BoostHint string     `json:"boost_hint,omitempty"`
+	// ResetAt is the off-schedule reset given with --reset-at; WeekStart is
+	// then that time. NewWindow says a new 7-day window started with it.
+	ResetAt   *time.Time `json:"reset_at,omitempty"`
+	NewWindow bool       `json:"new_window,omitempty"`
+}
+
+// paceReset is an off-schedule reset of the weekly limit. It applies to one
+// run and leaves the saved schedule (plan.json week_reset) alone.
+type paceReset struct {
+	At time.Time
+	// NewWindow ends the window 7 days after At, not at the scheduled reset.
+	NewWindow bool
+}
+
+// parsePaceReset parses --reset-at: RFC 3339, or a local date and time.
+func parsePaceReset(s string, loc *time.Location) (time.Time, error) {
+	s = strings.TrimSpace(s)
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.In(loc), nil
+	}
+	if t, err := time.ParseInLocation("2006-01-02 15:04", s, loc); err == nil {
+		return t, nil
+	}
+	return time.Time{}, fmt.Errorf("--reset-at %q: want a local time like \"2026-12-25 10:00\" or RFC 3339 like \"2026-12-25T10:00:00Z\"", s)
 }
 
 // paceCompute derives the pace from minute buckets. With no weekly limit it
-// returns HasPlan=false.
-func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (paceReport, error) {
+// returns HasPlan=false. At most one off-schedule reset may be given.
+func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig, resets ...paceReset) (paceReport, error) {
 	wd, h, m, err := parseWeekReset(cfg.WeekReset)
 	if err != nil {
 		return paceReport{}, err
@@ -69,13 +93,34 @@ func paceCompute(ms []usageMinute, now time.Time, tool string, cfg planConfig) (
 	}
 	lim := cfg.limits()
 	ws := weekStart(now, wd, h, m)
+	end := ws.Add(weekLength)
+	var resetAt *time.Time
+	newWindow := false
+	for _, r := range resets {
+		at := r.At.In(now.Location())
+		if at.After(now) {
+			return paceReport{}, fmt.Errorf("--reset-at %s is in the future", at.Format("2006-01-02 15:04 MST"))
+		}
+		ws, resetAt, newWindow = at, &at, r.NewWindow
+		// The scheduled end is the one of the week the reset happened in.
+		end = weekStart(at, wd, h, m).AddDate(0, 0, 7)
+		if newWindow {
+			end = at.Add(weekLength)
+		}
+		if !end.After(now) {
+			return paceReport{}, fmt.Errorf("--reset-at %s: that window already ended %s; run without --reset-at",
+				at.Format("2006-01-02 15:04"), end.Format("2006-01-02 15:04"))
+		}
+	}
 	rep := paceReport{
 		GeneratedAt:  now.Truncate(time.Second),
 		Tool:         tool,
 		Plan:         lim.Plan,
 		WeekLimitUSD: lim.WeekUSD,
 		WeekStart:    ws,
-		WeekResetsAt: ws.Add(weekLength),
+		WeekResetsAt: end,
+		ResetAt:      resetAt,
+		NewWindow:    newWindow,
 		Estimate:     true,
 		Currency:     cost.Currency,
 		Note:         paceNote,
@@ -193,7 +238,13 @@ func workDaysLeft(now, reset time.Time, days []time.Weekday) int {
 	return n
 }
 
-var paceTool string
+const paceTimeLayout = "Mon Jan 2 15:04"
+
+var (
+	paceTool      string
+	paceResetAt   string
+	paceNewWindow bool
+)
 
 var costPaceCmd = &cobra.Command{
 	Use:   "pace",
@@ -209,10 +260,18 @@ with at least one day), and today's spend against it. With working days saved
 reset (today included, at least one) instead. Status is "ahead" when today is under budget, "on_pace" within 10%
 of it, and "behind" when over.
 
+If your limit was reset off schedule, pass the time with --reset-at (local
+"2026-12-25 10:00", or RFC 3339): usage before it is not counted. The window
+still ends at the scheduled reset; add --new-window if a new 7-day window
+started instead. It applies to this run only; 'cost plan --week-reset' changes
+the saved schedule.
+
 Limits are estimates. Only Claude Code requests count by default (--tool all
 counts every tool). Local only: no network.`,
 	Example: `  promptconduit cost pace
-  promptconduit cost pace --json`,
+  promptconduit cost pace --json
+  promptconduit cost pace --reset-at "2026-12-25 10:00"
+  promptconduit cost pace --reset-at "2026-12-25 10:00" --new-window`,
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE:         runCostPace,
@@ -221,12 +280,24 @@ counts every tool). Local only: no network.`,
 func init() {
 	costPaceCmd.Flags().StringVar(&paceTool, "tool", defaultBlocksTool, "capture tool to count, or \"all\"")
 	costPaceCmd.Flags().BoolVar(&costJSON, "json", false, "emit JSON instead of a summary")
+	costPaceCmd.Flags().StringVar(&paceResetAt, "reset-at", "", "time of an off-schedule limit reset; usage before it is not counted")
+	costPaceCmd.Flags().BoolVar(&paceNewWindow, "new-window", false, "with --reset-at: a new 7-day window started then")
 	costCmd.AddCommand(costPaceCmd)
 }
 
 func runCostPace(cmd *cobra.Command, args []string) error {
 	cfg := readPlanConfig(planPath())
 	now := time.Now()
+	var resets []paceReset
+	if cmd.Flags().Changed("reset-at") {
+		at, err := parsePaceReset(paceResetAt, now.Location())
+		if err != nil {
+			return err
+		}
+		resets = []paceReset{{At: at, NewWindow: paceNewWindow}}
+	} else if paceNewWindow {
+		return fmt.Errorf("--new-window needs --reset-at")
+	}
 	var ms []usageMinute
 	if cfg.limits().WeekUSD > 0 {
 		var err error
@@ -238,7 +309,7 @@ func runCostPace(cmd *cobra.Command, args []string) error {
 			return fmt.Errorf("read event log: %w", err)
 		}
 	}
-	rep, err := paceCompute(ms, now, paceTool, cfg)
+	rep, err := paceCompute(ms, now, paceTool, cfg, resets...)
 	if err != nil {
 		return err
 	}
@@ -258,7 +329,15 @@ func renderPaceHuman(out io.Writer, r paceReport) {
 	_, _ = fmt.Fprintf(out, "Weekly pace (%s; limits are estimates)\n\n", r.Tool)
 	_, _ = fmt.Fprintf(out, "  used this week  %s of %s\n", fmtUSD(r.WeekUsedUSD), fmtUSD(r.WeekLimitUSD))
 	_, _ = fmt.Fprintf(out, "  remaining       %s\n", fmtUSD(r.RemainingUSD))
-	_, _ = fmt.Fprintf(out, "  days left       %.1f (resets %s)\n", r.DaysLeft, r.WeekResetsAt.Format("Mon Jan 2 15:04"))
+	_, _ = fmt.Fprintf(out, "  days left       %.1f (resets %s)\n", r.DaysLeft, r.WeekResetsAt.Format(paceTimeLayout))
+	if r.ResetAt != nil {
+		window := "as scheduled"
+		if r.NewWindow {
+			window = "new 7-day window"
+		}
+		_, _ = fmt.Fprintf(out, "  counted from    %s (off-schedule reset; window ends %s, %s)\n",
+			r.ResetAt.Format(paceTimeLayout), r.WeekResetsAt.Format(paceTimeLayout), window)
+	}
 	if r.WorkDaysLeft != nil {
 		_, _ = fmt.Fprintf(out, "  work days       %s (%d left)\n", strings.Join(r.WorkDays, ","), *r.WorkDaysLeft)
 	}
