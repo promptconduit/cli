@@ -620,7 +620,7 @@
     {
       "name": "skills_install",
       "title": "Install a skill",
-      "description": "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. With Pi set up it is also linked into .agents/skills, where Pi runs it as /skill:<name>. Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
+      "description": "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. With Pi set up it is also linked into .agents/skills, where Pi runs it as /skill:<name>. Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill; skills that belong to another repo than cwd's are skipped unless scope is global. Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
       "read_only": false,
       "destructive": false,
       "idempotent": true,
@@ -629,7 +629,7 @@
         "additionalProperties": false,
         "properties": {
           "all": {
-            "description": "Install every approved skill instead of one.",
+            "description": "Install every approved skill instead of one, except other repos' skills (scope global includes them).",
             "type": "boolean"
           },
           "cwd": {

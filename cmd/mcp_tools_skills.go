@@ -117,12 +117,12 @@ func skillsMCPTools() []*mcp.Tool {
 			Description: "Download an approved skill to .claude/skills/<name>/SKILL.md so it is available as a slash command, and record it so it can be uninstalled. " +
 				"With Pi set up it is also linked into .agents/skills, where Pi runs it as /skill:<name>. " +
 				"Project-scoped skills go in the repo at cwd, global ones in ~/.claude/skills, unless scope says otherwise. " +
-				"A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill. " +
+				"A file edited since install is skipped unless force is true. Pass all instead of skill to install every approved skill; skills that belong to another repo than cwd's are skipped unless scope is global. " +
 				"Pass org (without skill or all) to install the team's bundle for the repo at cwd: every teammate's approved skills for that repo, merged, " +
 				"as .claude/skills/INDEX.md plus one SKILL.md per skill; team skills that left the bundle are removed unless edited locally.",
 			InputSchema: objectSchema(schemaProps{
 				"skill": skillProp,
-				"all":   boolProp("Install every approved skill instead of one."),
+				"all":   boolProp("Install every approved skill instead of one, except other repos' skills (scope global includes them)."),
 				"org":   strProp("Team id, slug or name: install that team's skill bundle for the repo instead of your own skills."),
 				"repo":  strProp("With org: the repo whose team skills to install. Must match the checkout at cwd (default: its repo)."),
 				"scope": strProp("Where to install.", "project", "global"),
@@ -492,9 +492,19 @@ func toolSkillsInstall(_ context.Context, raw json.RawMessage) (interface{}, err
 
 		var notes []string
 		opts := installOptions{cwd: cwd, scope: a.Scope, force: a.Force, note: func(m string) { notes = append(notes, m) }}
+		skipOther := func(string) bool { return false }
+		if a.All && a.Scope != string(skillspkg.ScopeGlobal) {
+			skipOther = otherRepoSkills(cwd)
+		}
 		var installed, skipped, failed []map[string]interface{}
 		for _, skill := range targets {
 			name, _ := skill["name"].(string)
+			if repoName, _ := skill["repo_name"].(string); skipOther(repoName) {
+				skipped = append(skipped, map[string]interface{}{
+					"name": name, "reason": fmt.Sprintf("belongs to %s; install it from that repo", repoName),
+				})
+				continue
+			}
 			path, err := installSkill(c, manifest, skill, opts)
 			row := map[string]interface{}{"name": name, "path": path}
 			switch {
