@@ -8,7 +8,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestRunUpgrade_DevBuildSkips covers verification item 6 from
+// TestRunUpgrade_DevBuildSkips covers
 // https://github.com/promptconduit/cli/issues/73: a development build
 // (Version == "dev") must not attempt a network check or a self-replace. It
 // prints a skip notice and returns nil — without --force it never reaches

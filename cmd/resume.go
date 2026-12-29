@@ -70,7 +70,7 @@ for shell integration).`,
 		}
 
 		_, _ = fmt.Fprintf(cmd.ErrOrStderr(), "Resuming %s in %s …\n",
-			shortID(target.SessionID), prettyDir(target.Cwd))
+			shortSessionID(target.SessionID), prettyDir(target.Cwd))
 
 		child := exec.Command(claude, claudeArgs...)
 		child.Dir = target.Cwd

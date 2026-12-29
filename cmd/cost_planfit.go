@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
+	"slices"
 	"time"
 
 	"github.com/promptconduit/cli/internal/cost"
@@ -104,14 +104,9 @@ func planFitCompute(ms []usageMinute, now time.Time, tool string, weeks int, cfg
 		}
 		total += x.USD
 	}
-	for _, v := range weekUSD {
-		if v > rep.PeakWeekUSD {
-			rep.PeakWeekUSD = v
-		}
-	}
 	blocks := buildBlocks(mine, loc)
 	rep.MonthlyUSD = round4(total / float64(weeks) * 30.0 / 7.0)
-	rep.PeakWeekUSD = round4(rep.PeakWeekUSD)
+	rep.PeakWeekUSD = round4(slices.Max(weekUSD))
 
 	weekBoost := make([]float64, weeks)
 	for i := range weekBoost {
@@ -160,9 +155,6 @@ func planFitCompute(ms []usageMinute, now time.Time, tool string, weeks int, cfg
 }
 
 func pct1(n, total int) float64 {
-	if total == 0 {
-		return 100
-	}
 	return float64(int(float64(n)/float64(total)*1000+0.5)) / 10
 }
 
@@ -180,31 +172,14 @@ func scanUsageSince(logPath string, cutoff, now time.Time) ([]usageMinute, error
 
 	byKey := map[string]*usageMinute{}
 	seen := map[string]bool{}
-	bucket := func(t time.Time, tool string) (string, costDay) {
-		if tool == "" {
-			tool = "unknown"
-		}
-		unix := t.Truncate(time.Minute).Unix()
-		return minuteKey(unix, tool), costDay{Day: strconv.FormatInt(unix, 10), Tool: tool}
-	}
 	r := bufio.NewReaderSize(f, 256<<10)
 	for {
 		line, err := r.ReadBytes('\n')
 		if len(line) > 0 && line[len(line)-1] == '\n' &&
 			(bytes.Contains(line, costEnrichmentKey) || bytes.Contains(line, subagentEnrichmentKey)) {
 			rows := map[string]*costDay{}
-			aggregateLineBy(line, cutoff, now, time.UTC, seen, rows, bucket)
-			for k, d := range rows {
-				unix, _ := strconv.ParseInt(d.Day, 10, 64)
-				m := byKey[k]
-				if m == nil {
-					m = &usageMinute{Minute: unix, Tool: d.Tool}
-					byKey[k] = m
-				}
-				m.USD += d.CostTotal
-				m.Tokens += d.Input + d.Output + d.CacheRead + d.CacheWrite
-				m.Requests += d.Requests
-			}
+			aggregateLineBy(line, cutoff, now, time.UTC, seen, rows, minuteBucket)
+			foldMinutes(byKey, rows)
 		}
 		if err != nil {
 			if !errors.Is(err, io.EOF) {

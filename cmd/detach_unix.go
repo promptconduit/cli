@@ -12,8 +12,5 @@ import (
 // not in the terminal's/agent's process group and survives it exiting or
 // being signalled (SIGHUP/SIGINT to the group).
 func detachProcess(c *exec.Cmd) {
-	if c.SysProcAttr == nil {
-		c.SysProcAttr = &syscall.SysProcAttr{}
-	}
-	c.SysProcAttr.Setsid = true
+	c.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }

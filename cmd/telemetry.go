@@ -2,9 +2,7 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -103,7 +101,7 @@ func maybeTelemetry(cmd *cobra.Command) {
 		if !outbound.IsTerminal(os.Stderr) || quiet() {
 			return
 		}
-		printTelemetryNotice(cmd.ErrOrStderr())
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), telemetry.Notice)
 		st.MarkNoticeShown()
 		_ = telemetry.Save(dir, st)
 		return
@@ -147,10 +145,6 @@ func spawnTelemetryIfDue(dir string, st *telemetry.State) {
 	_ = c.Process.Release()
 }
 
-func printTelemetryNotice(w io.Writer) {
-	_, _ = fmt.Fprintln(w, telemetry.Notice)
-}
-
 // installedHookTools lists the tools whose hook config references promptconduit,
 // using the same checks as `promptconduit status`.
 func installedHookTools() []string {
@@ -158,66 +152,14 @@ func installedHookTools() []string {
 	if err != nil {
 		return nil
 	}
-	hookFiles := map[string]string{
-		"claude-code": filepath.Join(home, ".claude", "settings.json"),
-		"cursor":      filepath.Join(home, ".cursor", "hooks.json"),
-		"gemini-cli":  filepath.Join(home, ".gemini", "settings.json"),
-		"codex":       filepath.Join(home, ".codex", "hooks.json"),
-	}
 	var tools []string
-	for tool, path := range hookFiles {
-		if hooksReferencePromptConduit(path) {
-			tools = append(tools, tool)
+	for _, t := range inspectToolInstalls(home) {
+		if t.Installed {
+			tools = append(tools, t.Tool)
 		}
-	}
-	if copilotHooksInstalled(filepath.Join(home, ".copilot", "hooks")) {
-		tools = append(tools, "copilot")
-	}
-	if fileReferencesPromptConduit(filepath.Join(home, ".grok", "hooks", GrokHookFile)) {
-		tools = append(tools, "grok")
-	}
-	if piActive(home) {
-		tools = append(tools, "pi")
 	}
 	sort.Strings(tools)
 	return tools
-}
-
-// hooksReferencePromptConduit reports whether the "hooks" object of a JSON
-// settings file mentions promptconduit.
-func hooksReferencePromptConduit(path string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	var settings map[string]interface{}
-	if json.Unmarshal(data, &settings) != nil {
-		return false
-	}
-	hooks, ok := settings["hooks"].(map[string]interface{})
-	return ok && containsPromptConduitString(hooks)
-}
-
-func fileReferencesPromptConduit(path string) bool {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return false
-	}
-	var v map[string]interface{}
-	return json.Unmarshal(data, &v) == nil && containsPromptConduitString(v)
-}
-
-func copilotHooksInstalled(dir string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return false
-	}
-	for _, e := range entries {
-		if !e.IsDir() && fileReferencesPromptConduit(filepath.Join(dir, e.Name())) {
-			return true
-		}
-	}
-	return false
 }
 
 // installedExtensionVersion returns the cost extension version installed in

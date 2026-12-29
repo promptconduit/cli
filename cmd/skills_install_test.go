@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -253,9 +252,6 @@ func TestInstall_SkillNotOnServer(t *testing.T) {
 		t.Errorf("expected 'not found' error, got %v", err)
 	}
 }
-
-// Helpful failure message if ConfigDir somehow can't resolve.
-var _ = fmt.Sprintf
 
 // ============================================================================
 // resolveSkill — UUID vs name dispatch + ambiguity handling

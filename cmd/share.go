@@ -110,7 +110,7 @@ var shareListCmd = &cobra.Command{
 			return err
 		}
 		if shareJSON {
-			return writeIndented(cmd.OutOrStdout(), data)
+			return printMemoryJSON(cmd.OutOrStdout(), data)
 		}
 		rows, _ := data["shares"].([]interface{})
 		if len(rows) == 0 {
@@ -139,7 +139,7 @@ var shareRevokeCmd = &cobra.Command{
 			return err
 		}
 		if shareJSON {
-			return writeIndented(cmd.OutOrStdout(), map[string]interface{}{"id": id, "revoked": true})
+			return printMemoryJSON(cmd.OutOrStdout(), map[string]interface{}{"id": id, "revoked": true})
 		}
 		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "Link taken down. The page and its content are deleted.")
 		return nil
@@ -188,7 +188,7 @@ func runShare(cmd *cobra.Command, args []string) error {
 			return err
 		}
 		if shareJSON {
-			return writeIndented(out, map[string]interface{}{"path": shareOut, "stats": doc.Stats(), "redactions": doc.Redactions})
+			return printMemoryJSON(out, map[string]interface{}{"path": shareOut, "stats": doc.Stats(), "redactions": doc.Redactions})
 		}
 		printShareSummary(out, doc)
 		_, _ = fmt.Fprintf(out, "\nWrote %s. Read it before you send it.\n", shareOut)
@@ -201,7 +201,7 @@ func runShare(cmd *cobra.Command, args []string) error {
 	}
 	if sharePreview {
 		if shareJSON {
-			return writeIndented(out, draftJSON(doc, draft))
+			return printMemoryJSON(out, draftJSON(doc, draft))
 		}
 		printShareSummary(out, doc)
 		openPreview(cmd, draft)
@@ -282,21 +282,14 @@ func buildShare(in shareInput, now time.Time) (*share.Doc, error) {
 // holdsHome reports whether dir is the home directory or above it, by any
 // spelling.
 func holdsHome(dir, home string) bool {
-	for _, d := range []string{dir, realPath(dir)} {
-		for _, h := range []string{home, realPath(home)} {
+	for _, d := range []string{dir, resolvePath(dir)} {
+		for _, h := range []string{home, resolvePath(home)} {
 			if rel, err := filepath.Rel(d, h); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 				return true
 			}
 		}
 	}
 	return false
-}
-
-func realPath(p string) string {
-	if real, err := filepath.EvalSymlinks(p); err == nil {
-		return real
-	}
-	return p
 }
 
 func gitLine(dir string, args ...string) string {
@@ -486,7 +479,7 @@ func newShareClient() (*client.Client, error) {
 
 func printPublished(w io.Writer, res map[string]interface{}, asJSON bool) error {
 	if asJSON {
-		return writeIndented(w, res)
+		return printMemoryJSON(w, res)
 	}
 	url := jsonStr(res["url"])
 	_, _ = fmt.Fprintf(w, "\n%s\n\n", url)
@@ -536,10 +529,4 @@ func dayOf(v interface{}, none string) string {
 		return none
 	}
 	return t.Local().Format("2006-01-02")
-}
-
-func writeIndented(w io.Writer, v interface{}) error {
-	enc := json.NewEncoder(w)
-	enc.SetIndent("", "  ")
-	return enc.Encode(v)
 }

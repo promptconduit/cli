@@ -37,7 +37,6 @@ func runTest(cmd *cobra.Command, args []string) error {
 
 	fmt.Printf("Testing connection to %s...\n", cfg.APIURL)
 
-	// Send a test request using the new envelope-based API
 	apiClient := client.NewClient(cfg, Version)
 	response := apiClient.TestConnection()
 

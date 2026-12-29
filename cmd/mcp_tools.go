@@ -331,15 +331,9 @@ func toolSessionCost(_ context.Context, raw json.RawMessage) (interface{}, error
 		return nil, err
 	}
 	explicit := a.Cwd != ""
-	cwd := a.Cwd
-	if !explicit {
-		// Claude Code starts MCP servers in the project directory; other hosts
-		// may not, which the fallback below covers.
-		cwd, _ = os.Getwd()
-	}
-	if abs, err := filepath.Abs(cwd); err == nil {
-		cwd = abs
-	}
+	// Claude Code starts MCP servers in the project directory; other hosts
+	// may not, which the fallback below covers.
+	cwd := absCwd(a.Cwd)
 	summary, ok, err := latestSessionCost(cwd)
 	if err != nil {
 		return nil, err
@@ -833,10 +827,7 @@ func toolTeamInvite(_ context.Context, raw json.RawMessage) (interface{}, error)
 	}
 	return teamCall(a.Org, func(c *client.Client, o teamOrgInfo) (interface{}, error) {
 		out, err := teamData("failed to invite", c.InviteMember(o.ID, a.Email, a.Role), o)
-		if m, ok := out.(map[string]interface{}); ok {
-			m["next_step"] = "Send them the inviteUrl. They can open it or run `promptconduit team join <link>`."
-		}
-		return out, err
+		return withNextStep(out, err, "Send them the inviteUrl. They can open it or run `promptconduit team join <link>`.")
 	})
 }
 

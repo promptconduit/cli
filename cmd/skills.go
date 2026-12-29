@@ -9,6 +9,7 @@ import (
 
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/promptconduit/cli/internal/git"
+	skillspkg "github.com/promptconduit/cli/internal/skills"
 	"github.com/spf13/cobra"
 )
 
@@ -26,7 +27,6 @@ var (
 	skillsOrg      string
 )
 
-// skillsCmd is the parent command
 var skillsCmd = &cobra.Command{
 	Use:   "skills",
 	Short: "Manage AI-generated skills and slash commands",
@@ -46,7 +46,6 @@ Examples:
   promptconduit skills patterns         # Show recurring prompt patterns`,
 }
 
-// skillsListCmd lists skills from the platform
 var skillsListCmd = &cobra.Command{
 	Use:   "list",
 	Short: "List detected skills",
@@ -112,7 +111,6 @@ Examples:
 	RunE: runSkillsSync,
 }
 
-// skillsPatternsCmd shows detected prompt patterns
 var skillsPatternsCmd = &cobra.Command{
 	Use:   "patterns",
 	Short: "Show recurring prompt patterns from your usage",
@@ -357,7 +355,7 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 
 	// Detect git root for project-scoped skill routing (.claude/commands/ in repo)
 	cwd, _ := os.Getwd()
-	gitRoot := detectGitRoot(cwd)
+	gitRoot := skillspkg.DetectGitRoot(cwd)
 	var repoNames []string // the names a skill may use for this repo
 	if gitRoot != "" {
 		repoNames = projectScopes(cwd)
@@ -421,7 +419,6 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 			continue
 		}
 
-		// Fetch the formatted command file
 		content, err := apiClient.GetSkillCommandFile(id)
 		if err != nil {
 			fmt.Printf("  [FAIL] %s: %v\n", name, err)
@@ -459,24 +456,6 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 	}
 
 	return nil
-}
-
-// detectGitRoot walks up from dir to find the git repository root.
-// Returns empty string if not in a git repo.
-func detectGitRoot(dir string) string {
-	if dir == "" {
-		return ""
-	}
-	for {
-		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
-			return dir
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return ""
-		}
-		dir = parent
-	}
 }
 
 func runSkillsPatterns(cmd *cobra.Command, args []string) error {
@@ -552,7 +531,6 @@ func outputSkillsList(data map[string]interface{}) error {
 		confidence, _ := skill["confidence"].(float64)
 		isApproved := skill["is_approved"]
 
-		// Approval status indicator
 		status := "[pending]"
 		if isApproved == true || isApproved == float64(1) {
 			status = "[approved]"
@@ -562,11 +540,7 @@ func outputSkillsList(data map[string]interface{}) error {
 
 		// Show short ID (first 8 chars) so users can disambiguate when
 		// multiple skills share a name. Full UUID is in --format json.
-		shortID := id
-		if len(shortID) > 8 {
-			shortID = shortID[:8]
-		}
-		fmt.Printf("%-8s  /%s  %s  %s  %.0f%%\n", shortID, name, skillType, status, confidence*100)
+		fmt.Printf("%-8s  /%s  %s  %s  %.0f%%\n", shortSessionID(id), name, skillType, status, confidence*100)
 		if displayName != "" && displayName != name {
 			fmt.Printf("          %s\n", displayName)
 		}

@@ -27,10 +27,6 @@ var (
 	skillsDeleteYes      bool
 )
 
-// Exit codes the commands can return through cobra. We surface them via
-// fmt.Errorf — main.go currently exits 1 on any RunE error; richer exit
-// codes would require a wrapper around Execute(). Out of scope for Phase 1.
-
 // ============================================================================
 // install
 // ============================================================================

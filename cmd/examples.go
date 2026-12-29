@@ -83,8 +83,6 @@ func init() {
   promptconduit --version`,
 	}
 	for field, ex := range examples {
-		if *field == "" {
-			*field = ex
-		}
+		*field = ex
 	}
 }

@@ -222,8 +222,7 @@ func TestStatusReadyWhenHooksInstalled(t *testing.T) {
 	}
 }
 
-// A global --debug on `config set` must not persist debug mode (it used to be
-// shadowed by config set's own --debug flag); saving it is --debug-mode.
+// A global --debug on `config set` must not persist debug mode; --debug-mode saves it.
 func TestGlobalDebugDoesNotPersistDebugMode(t *testing.T) {
 	t.Cleanup(func() { logger.SetEcho(nil); logger.SetDebug(false); flagDebug = false })
 	_, _, err := runCLI(t, "--debug", "config", "set", "--api-url=http://localhost:8787")

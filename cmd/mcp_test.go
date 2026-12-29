@@ -379,19 +379,6 @@ func TestMCPPromptsRender(t *testing.T) {
 
 // ---- registration ----
 
-func readJSONFile(t *testing.T, path string) map[string]interface{} {
-	t.Helper()
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var m map[string]interface{}
-	if err := json.Unmarshal(data, &m); err != nil {
-		t.Fatal(err)
-	}
-	return m
-}
-
 func TestMCPRegisterJSONTargetsMerge(t *testing.T) {
 	home := isolatedHome(t)
 	gemini, _ := mcpTargetFor("gemini-cli")
@@ -401,7 +388,7 @@ func TestMCPRegisterJSONTargetsMerge(t *testing.T) {
 	if err := gemini.register(home, "/bin/pc"); err != nil {
 		t.Fatal(err)
 	}
-	m := readJSONFile(t, path)
+	m := readJSON(t, path)
 	servers := m["mcpServers"].(map[string]interface{})
 	ours := servers["promptconduit"].(map[string]interface{})
 	if m["theme"] != "dark" || m["hooks"] == nil || servers["other"] == nil || ours["command"] != "/bin/pc" || ours["args"].([]interface{})[0] != "mcp" {
@@ -414,7 +401,7 @@ func TestMCPRegisterJSONTargetsMerge(t *testing.T) {
 	if removed, err := gemini.unregister(home); err != nil || !removed {
 		t.Fatalf("unregister = %v, %v", removed, err)
 	}
-	m = readJSONFile(t, path)
+	m = readJSON(t, path)
 	if servers := m["mcpServers"].(map[string]interface{}); servers["promptconduit"] != nil || servers["other"] == nil {
 		t.Errorf("after unregister = %v", m)
 	}
@@ -426,7 +413,7 @@ func TestMCPRegisterJSONTargetsMerge(t *testing.T) {
 	if _, err := cursor.unregister(home); err != nil {
 		t.Fatal(err)
 	}
-	if m := readJSONFile(t, cursor.configFile(home)); m["mcpServers"] != nil {
+	if m := readJSON(t, cursor.configFile(home)); m["mcpServers"] != nil {
 		t.Errorf("empty mcpServers should be dropped: %v", m)
 	}
 	if removed, _ := cursor.unregister(home); removed {

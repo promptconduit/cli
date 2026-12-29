@@ -10,7 +10,6 @@ import (
 	"sort"
 	"time"
 
-	"github.com/promptconduit/cli/internal/cost"
 	"github.com/spf13/cobra"
 )
 
@@ -33,23 +32,6 @@ type costModelRow struct {
 	// Surprise marks a model with at least modelSurpriseShare of the day's
 	// requests that was not the day's top model.
 	Surprise bool `json:"surprise"`
-}
-
-type modelsEnvelope struct {
-	Tool        string `json:"tool"`
-	CapturedAt  string `json:"captured_at"`
-	Enrichments struct {
-		Cost *struct {
-			Requests []struct {
-				RequestID   string      `json:"request_id"`
-				Timestamp   string      `json:"ts"`
-				Model       string      `json:"model"`
-				ModelPriced bool        `json:"model_priced"`
-				USD         cost.Cost   `json:"usd"`
-				Tokens      cost.Tokens `json:"tokens"`
-			} `json:"requests"`
-		} `json:"cost"`
-	} `json:"enrichments"`
 }
 
 type modelAgg struct {
@@ -81,7 +63,7 @@ func computeModelMix(r io.Reader, now time.Time, days int, loc *time.Location, t
 	for {
 		line, readErr := br.ReadBytes('\n')
 		if len(line) > 0 && bytes.Contains(line, costEnrichmentKey) {
-			var env modelsEnvelope
+			var env historyEnvelope
 			if json.Unmarshal(line, &env) == nil && env.Enrichments.Cost != nil && (tool == "" || env.Tool == tool) {
 				for _, req := range env.Enrichments.Cost.Requests {
 					if req.RequestID == "" || seen[req.RequestID] {

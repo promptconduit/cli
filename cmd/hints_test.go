@@ -9,8 +9,6 @@ import (
 	"github.com/promptconduit/cli/internal/client"
 )
 
-// TestTestFailureNamesNextStep: `promptconduit test` used to end with the raw
-// reply ("HTTP 401: {...json...}") and no way forward.
 func TestTestFailureNamesNextStep(t *testing.T) {
 	cases := []struct {
 		name   string

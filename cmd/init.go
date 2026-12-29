@@ -218,13 +218,7 @@ func selectToolsForInit(cmd *cobra.Command, detected []string) ([]string, error)
 	}
 	_, _ = fmt.Fprintf(out, "Enter numbers (e.g. 1,2), names, or 'all' [%s]: ", defaultHint)
 
-	line, err := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
-	if err != nil && strings.TrimSpace(line) == "" {
-		if len(detected) > 0 {
-			return detected, nil
-		}
-		return toolNames(), nil
-	}
+	line, _ := bufio.NewReader(cmd.InOrStdin()).ReadString('\n')
 	if strings.TrimSpace(line) == "" {
 		if len(detected) > 0 {
 			return detected, nil
@@ -255,15 +249,11 @@ func detectInstalledTools() []string {
 	}
 
 	var detected []string
-	seen := map[string]bool{}
 	for _, c := range checks {
 		for _, rel := range c.paths {
 			p := filepath.Join(home, rel)
 			if _, err := os.Stat(p); err == nil {
-				if !seen[c.tool] {
-					seen[c.tool] = true
-					detected = append(detected, c.tool)
-				}
+				detected = append(detected, c.tool)
 				break
 			}
 		}

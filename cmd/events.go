@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/eventlog"
+	"github.com/promptconduit/cli/internal/outbound"
 	"github.com/spf13/cobra"
 )
 
@@ -149,7 +150,7 @@ func renderEventLine(line string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s  %-18s %-12s %-8s %7s  %s\n",
 		ts, dashIfEmpty(env.HookEvent), dashIfEmpty(env.Tool), dashIfEmpty(session),
-		humanBytes(len(trimmed)), strings.Join(slugs, ","))
+		outbound.HumanBytes(len(trimmed)), strings.Join(slugs, ","))
 	if eventsRaw {
 		var pretty bytes.Buffer
 		if err := json.Indent(&pretty, []byte(trimmed), "          ", "  "); err == nil {
@@ -168,17 +169,6 @@ func dashIfEmpty(s string) string {
 	return s
 }
 
-func humanBytes(n int) string {
-	switch {
-	case n >= 1<<20:
-		return fmt.Sprintf("%.1fMB", float64(n)/(1<<20))
-	case n >= 1<<10:
-		return fmt.Sprintf("%.1fKB", float64(n)/(1<<10))
-	default:
-		return fmt.Sprintf("%dB", n)
-	}
-}
-
 // followFile tails path, rendering each newly appended line with render. It
 // backfills the last eventsTailN lines first, then polls for growth. Kept
 // dependency-free (no external `tail`) so it behaves identically everywhere,
@@ -195,44 +185,58 @@ func followFile(cmd *cobra.Command, path string, render func(string) string) err
 		}
 	}
 
+	return pollFile(path, func(line string) {
+		if !eventsErrors {
+			line = render(line)
+		}
+		cmd.Print(line)
+	})
+}
+
+// pollFile passes each line appended to path from now on to onLine, newline
+// included. It never returns.
+func pollFile(path string, onLine func(string)) error {
 	var offset int64
 	if info, err := os.Stat(path); err == nil {
 		offset = info.Size()
 	}
 	for {
 		time.Sleep(500 * time.Millisecond)
-		info, err := os.Stat(path)
+		offset = readAppended(path, offset, onLine)
+	}
+}
+
+// readAppended passes the lines path holds past offset to onLine and returns
+// the new offset. A file that shrank (rotated or cleared) is read from its
+// start.
+func readAppended(path string, offset int64, onLine func(string)) int64 {
+	info, err := os.Stat(path)
+	if err != nil {
+		return offset
+	}
+	if info.Size() < offset {
+		offset = 0
+	}
+	if info.Size() == offset {
+		return offset
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return offset
+	}
+	defer func() { _ = f.Close() }()
+	if _, err := f.Seek(offset, io.SeekStart); err != nil {
+		return offset
+	}
+	r := bufio.NewReader(f)
+	for {
+		line, err := r.ReadString('\n')
+		if line != "" {
+			offset += int64(len(line))
+			onLine(line)
+		}
 		if err != nil {
-			continue
+			return offset
 		}
-		// Rotation (or truncate) shrank the file — start over from the top.
-		if info.Size() < offset {
-			offset = 0
-		}
-		if info.Size() == offset {
-			continue
-		}
-		f, err := os.Open(path)
-		if err != nil {
-			continue
-		}
-		if _, err := f.Seek(offset, io.SeekStart); err == nil {
-			r := bufio.NewReader(f)
-			for {
-				lineBytes, err := r.ReadBytes('\n')
-				if len(lineBytes) > 0 {
-					offset += int64(len(lineBytes))
-					if eventsErrors {
-						cmd.Print(string(lineBytes))
-					} else {
-						cmd.Print(render(string(lineBytes)))
-					}
-				}
-				if err != nil {
-					break
-				}
-			}
-		}
-		_ = f.Close()
 	}
 }
