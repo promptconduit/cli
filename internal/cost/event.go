@@ -269,6 +269,8 @@ type CostEvent struct {
 	toolCalls []toolCall
 	// sidechain marks a subagent request (never serialized).
 	sidechain bool
+	// cwd is the request's full working directory (never serialized).
+	cwd string
 }
 
 // toolCall is one tool_use block: a dedup key (its tool_use id) and its name.

@@ -11,6 +11,14 @@ Your agent forgets everything when the session ends. This open-source CLI writes
 
 ## No Account? Start Here
 
+See what Claude Code has cost you, by day, model and repo:
+
+```bash
+curl -fsSL https://promptconduit.dev/report | bash
+```
+
+It downloads the CLI to a temporary folder, runs `promptconduit report` and deletes it. The report reads Claude Code's own transcripts in `~/.claude/projects`. Nothing is installed or uploaded.
+
 Turn your existing AI coding transcripts into reusable Claude Code skills — **no sign-up required**.
 
 ```bash
@@ -399,6 +407,7 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 |------|------------------|--------------|
 | `session_cost` | no | Cost of the current session (tokens, per-model USD) |
 | `cost_history` | no | Daily cost on this machine |
+| `cost_report` | no | Claude Code spend by day, model and repo, from its transcripts |
 | `recent_sessions` | no | Recent sessions with their resume ids |
 | `setup_status` | no | What's installed, signed in, local or syncing |
 | `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |
