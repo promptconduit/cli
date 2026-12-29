@@ -96,8 +96,12 @@ func writeMySpend(out io.Writer, data map[string]interface{}) error {
 	if s := jsonNum(cache["savingsUsd"]); s > 0 {
 		_, _ = fmt.Fprintf(out, "  Cache saved  %s (%.0f%% hit rate)\n", fmtUSD(s), jsonNum(cache["hitRate"])*100)
 	}
+	writeUnpricedLines(out, data["unpriced"])
 	models, _ := data["byModel"].([]interface{})
 	if len(models) == 0 {
+		if unpriced, _ := data["unpriced"].(map[string]interface{}); jsonNum(unpriced["requests"]) > 0 {
+			return nil // there is usage, just none with a price
+		}
 		_, _ = fmt.Fprintln(out, "\n  No synced spend in this period. Events sync when you're signed in and not in local-only mode.")
 		return nil
 	}

@@ -415,15 +415,9 @@ const fallbackNote = "These models have no rates of their own yet and were price
 // withUnpriced names the session's unpriced models at the top level so an
 // agent can't read a partial total as the whole cost.
 func withUnpriced(out map[string]interface{}, s cost.SessionSummary) map[string]interface{} {
-	var models []string
-	for _, m := range s.ByModel {
-		if !m.ModelPriced {
-			models = append(models, m.Model)
-		}
-	}
-	if len(models) > 0 {
+	if models := unpricedModels(s); len(models) > 0 {
 		out["unpriced_models"] = models
-		out["unpriced_note"] = "These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound."
+		out["unpriced_note"] = unpricedNote("These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound.", models...)
 	}
 	if fb := sessionFallbacks(s); len(fb) > 0 {
 		out["fallback_models"] = fb
@@ -504,7 +498,7 @@ func toolCostHistory(_ context.Context, raw json.RawMessage) (interface{}, error
 		out["fallback_note"] = fallbackNote
 	}
 	if unpriced > 0 {
-		out["unpriced_note"] = "Requests on models missing from the rate table count tokens but no cost, so total_usd is a lower bound."
+		out["unpriced_note"] = unpricedNote("Requests on models missing from the rate table count tokens but no cost, so total_usd is a lower bound.", modelNames(mergeModelCounts(days))...)
 	}
 	if retention := client.LoadConfig().RetentionDays(); retention > 0 && a.Days > retention {
 		out["note"] = fmt.Sprintf("Local history is kept for at least %d days; earlier days may be incomplete.", retention)
