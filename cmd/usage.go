@@ -300,7 +300,7 @@ func runUsageMCP(cmd *cobra.Command, args []string) error {
 		}
 	}
 	var r io.Reader = bytes.NewReader(nil)
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := eventlog.Open(eventlog.EventsJSONLPath(), since)
 	if err == nil {
 		defer func() { _ = f.Close() }()
 		r = f

@@ -278,7 +278,8 @@ func runCostPrompts(cmd *cobra.Command, args []string) error {
 		rows  []costPromptRow
 		total float64
 	)
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	// The whole log: a turn's prompt can be older than the window.
+	f, err := eventlog.Open(eventlog.EventsJSONLPath(), time.Time{})
 	switch {
 	case os.IsNotExist(err):
 	case err != nil:

@@ -320,7 +320,7 @@ func runCostSubagents(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("--reread-threshold can't be negative")
 	}
 	var r io.Reader = bytes.NewReader(nil)
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := eventlog.Open(eventlog.EventsJSONLPath(), costWindowStart(subagentsDays))
 	if err == nil {
 		defer func() { _ = f.Close() }()
 		r = f

@@ -4,8 +4,10 @@ import (
 	"bufio"
 	"encoding/json"
 	"io"
-	"os"
 	"strings"
+	"time"
+
+	"github.com/promptconduit/cli/internal/eventlog"
 )
 
 // Session is what the local event log says about one agent session in a repo.
@@ -53,7 +55,7 @@ type indexEnvelope struct {
 // Every hook event records HEAD, so a session that pushed commit X has an
 // event with HEAD = X. Token $ sums each priced request once.
 func IndexSessions(path, repo string) (*SessionIndex, error) {
-	f, err := os.Open(path)
+	f, err := eventlog.Open(path, time.Time{})
 	if err != nil {
 		return nil, err
 	}

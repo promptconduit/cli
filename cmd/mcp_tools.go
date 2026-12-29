@@ -560,13 +560,13 @@ func toolSetupStatus(_ context.Context, raw json.RawMessage) (interface{}, error
 	if cfg.ShouldSend() {
 		mode = "cloud sync (events also sent to the platform)"
 	}
-	_, logErr := os.Stat(eventlog.EventsJSONLPath())
+	logFiles, _ := eventlog.Files(eventlog.EventsJSONLPath(), time.Time{})
 	out := map[string]interface{}{
 		"cli_version": Version,
 		"signed_in":   cfg.IsConfigured(),
 		"mode":        mode,
 		"api_url":     cfg.APIURL,
-		"event_log":   map[string]interface{}{"path": eventlog.EventsJSONLPath(), "exists": logErr == nil},
+		"event_log":   map[string]interface{}{"path": eventlog.EventsJSONLPath(), "exists": len(logFiles) > 0},
 		"tools":       tools,
 	}
 	if !cfg.IsConfigured() {

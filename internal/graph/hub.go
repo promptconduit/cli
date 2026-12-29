@@ -8,10 +8,10 @@ package graph
 
 import (
 	"context"
+	"strings"
 	"sync"
 
 	"github.com/promptconduit/cli/internal/eventlog"
-	"github.com/promptconduit/cli/internal/outbound"
 )
 
 // ringCap bounds the in-memory buffer of recent lines. events.jsonl is retention-
@@ -43,9 +43,18 @@ func NewHub(ctx context.Context, path string, backfill int) *Hub {
 }
 
 func (h *Hub) run(ctx context.Context, path string, backfill int) {
-	for raw := range outbound.Tail(ctx, path, backfill) {
-		h.append(raw)
+	var pos eventlog.Position
+	if out, at, err := eventlog.Tail(path, max(backfill, 1)); err == nil {
+		pos = at
+		if backfill > 0 {
+			for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+				if line != "" {
+					h.append([]byte(line))
+				}
+			}
+		}
 	}
+	eventlog.Follow(ctx, path, pos, h.append)
 }
 
 func (h *Hub) append(line []byte) {

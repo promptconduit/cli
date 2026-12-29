@@ -151,7 +151,7 @@ type repriceScan struct {
 
 func scanReprice(path string, table *cost.PriceTable, onChange func(line []byte, res repriceResult) error) (repriceScan, error) {
 	var s repriceScan
-	f, err := os.Open(path)
+	f, err := eventlog.Open(path, time.Time{})
 	if os.IsNotExist(err) {
 		return s, nil
 	}

@@ -657,7 +657,15 @@ Every captured event is written — **before any network send** — to:
 This file is the durable, send-independent record of your events. It is written
 in **both** Free and Cloud modes (in Cloud mode the same envelope is then also
 sent to the platform). Each line is exactly one event envelope — the same JSON
-the CLI would POST to `/v1/events/raw`:
+the CLI would POST to `/v1/events/raw`.
+
+When it reaches 64 MB, the CLI renames it to `events-<UTC time>.jsonl` (the time
+it was closed) in the same folder and starts a new `events.jsonl`. A tool that
+reads the log directly should read those files too, in name order, before
+`events.jsonl`. No record in a closed file is newer than the time in its name, so
+you can skip the ones that are too old for you.
+
+A line looks like this:
 
 ```json
 {"envelope_version":"1.2","tool":"claude-code","hook_event":"UserPromptSubmit","captured_at":"2026-06-23T21:11:57Z","native_payload":{ ... },"enrichment":{ ... }}
@@ -666,7 +674,7 @@ the CLI would POST to `/v1/events/raw`:
 This format is a stable contract for local tooling (e.g. an editor extension
 that reads `events.jsonl` to show a live cost estimator). Secrets matching
 well-known patterns (API keys, bearer tokens) are redacted before write; the
-file keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
+log keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
 this file — with `PROMPTCONDUIT_EVENT_LOG=0` or
 `promptconduit config set --disable-event-log=true`.
 

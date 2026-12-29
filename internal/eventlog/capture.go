@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // RecordCapture appends one v2 event envelope to events.jsonl, exactly as it
@@ -31,9 +32,9 @@ func RecordCapture(payload []byte) {
 	}
 
 	migrateOnce.Do(migrateV1Files)
-	// rotateAt=0: no blind size rotation. Disk is bounded by time-based
-	// retention pruning instead (see prune.go), which never drops
-	// records inside the retention window.
+	// A full live file becomes a closed segment (see segments.go); nothing is
+	// dropped. rotateAt=0: no blind rotation, which would discard a backup.
+	closeFullSegment(EventsJSONLPath())
 	appendLine(EventsJSONLPath(), line, 0)
 }
 
@@ -76,11 +77,11 @@ func headIsV1(path string) bool {
 	return probe.Schema < 2
 }
 
-// CountCaptured returns the number of events currently in events.jsonl and
-// false if the file doesn't exist yet. Best-effort; streams the file in fixed
+// CountCaptured returns the number of events currently in the event log and
+// false if there is none yet. Best-effort; streams the file in fixed
 // chunks (it can be hundreds of MB) instead of loading it into memory.
 func CountCaptured() (int, bool) {
-	f, err := os.Open(EventsJSONLPath())
+	f, err := Open(EventsJSONLPath(), time.Time{})
 	if err != nil {
 		return 0, false
 	}

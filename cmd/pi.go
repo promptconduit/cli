@@ -276,7 +276,7 @@ func openCostLog(since time.Time) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := os.Open(eventlog.EventsJSONLPath())
+	f, err := eventlog.Open(eventlog.EventsJSONLPath(), since)
 	switch {
 	case len(pi) == 0:
 		if err != nil {
