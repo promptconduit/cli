@@ -141,6 +141,17 @@ func mcpTools() []*mcp.Tool {
 			Handler:     toolCostHistory,
 		},
 		{
+			Name:  "cost_report",
+			Title: "Claude Code cost report",
+			Description: "Claude Code spend on this machine by day, model and repo, read straight from Claude Code's own transcripts, so it covers sessions from " +
+				"before PromptConduit was installed. USD at API list rates, subagents included. Models missing from the rate table count in unpriced_requests. No account needed.",
+			InputSchema: objectSchema(schemaProps{
+				"days": intProp("Number of days including today (default 30).", 1, maxCostDays),
+			}),
+			Annotations: readOnly("Claude Code cost report"),
+			Handler:     toolCostReport,
+		},
+		{
 			Name:  "cost_blocks",
 			Title: "Plan limit forecast",
 			Description: "Subscription plan usage on this machine: the current 5-hour block and the week, with API-equivalent USD used, burn rate per hour, " +

@@ -340,6 +340,7 @@ func parseClaudeCodeLine(line []byte, table *PriceTable, sessionFallback string)
 		Tokens:      tokens,
 		Cost:        c,
 		CwdBase:     filepath.Base(l.Cwd),
+		cwd:         l.Cwd,
 		Tools:       tools,
 		Signals:     computeSignals(tokens, c, l.Message.Model, priced, tools.Total),
 		toolCalls:   calls,

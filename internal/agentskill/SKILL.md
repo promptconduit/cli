@@ -23,6 +23,7 @@ When the user asks what this session, a day or the team has cost, use the tools 
 
 - `session_cost`: the current session.
 - `cost_history`: daily totals for recent days.
+- `cost_report`: Claude Code spend by day, model and repo, from its transcripts.
 - `recent_sessions`: recent sessions you can resume.
 - `setup_status`: what is installed and signed in, plus warnings (for example sessions that saved no transcript, so their cost is missing).
 - `team_spend`, `team_budgets` and the other `team_*` tools: the team product (they need `promptconduit login`). Confirm with the user before any tool that changes shared team settings.
