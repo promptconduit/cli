@@ -2,6 +2,7 @@ package eventlog
 
 import (
 	"bufio"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -34,6 +35,9 @@ const (
 	childStartEnv  = "PROMPTCONDUIT_EVENTLOG_CHILD_START"
 	childWritesEnv = "PROMPTCONDUIT_EVENTLOG_CHILD_WRITES"
 	childPadEnv    = "PROMPTCONDUIT_EVENTLOG_CHILD_PAD"
+
+	// Small enough that the workers close many segments while they append.
+	concurrentSegmentBytes = 2 << 20
 )
 
 // TestEventLogAppendWorker is not an assertion-bearing test. It is the worker
@@ -61,6 +65,7 @@ func TestEventLogAppendWorker(t *testing.T) {
 
 	SetDirForTest(dir)
 	SetEnabled(true)
+	SegmentBytes = concurrentSegmentBytes
 
 	// All workers idle until a common wall-clock instant so their writes
 	// actually overlap instead of being staggered by process startup.
@@ -70,6 +75,11 @@ func TestEventLogAppendWorker(t *testing.T) {
 
 	filler := strings.Repeat("x", pad)
 	for i := 0; i < writes; i++ {
+		// The first half hammers the log. The second leaves the gaps real hooks
+		// do, so the exclusive lock that closes a segment can be taken.
+		if i >= writes/2 {
+			time.Sleep(2 * time.Millisecond)
+		}
 		RecordCapture([]byte(fmt.Sprintf(
 			`{"schema":2,"event_id":"%s-%d","pad":"%s"}`, id, i, filler)))
 	}
@@ -103,6 +113,28 @@ func TestAppendLineIsAtomicAcrossProcesses(t *testing.T) {
 	dir := withTempDir(t)
 	start := time.Now().Add(750 * time.Millisecond)
 
+	// An incremental reader and a whole-log reader running meanwhile.
+	ctx, stopFollow := context.WithCancel(context.Background())
+	followed := make(chan map[string]int, 1)
+	go func() {
+		got := map[string]int{}
+		var pos Position
+		for done := false; !done; time.Sleep(5 * time.Millisecond) {
+			done = ctx.Err() != nil // one more read after the last append
+			r, err := Resume(EventsJSONLPath(), pos, time.Time{})
+			if err != nil {
+				continue
+			}
+			if r.Reset {
+				got["reset"]++
+			}
+			_ = r.Lines(func(line []byte) { got[string(line[:min(len(line), 60)])]++ })
+			pos = r.Position()
+			r.Close()
+		}
+		followed <- got
+	}()
+
 	var wg sync.WaitGroup
 	errs := make([]error, workers)
 	output := make([]string, workers)
@@ -123,6 +155,8 @@ func TestAppendLineIsAtomicAcrossProcesses(t *testing.T) {
 		}(i)
 	}
 	wg.Wait()
+	stopFollow()
+	got := <-followed
 
 	for i, err := range errs {
 		if err != nil {
@@ -130,7 +164,19 @@ func TestAppendLineIsAtomicAcrossProcesses(t *testing.T) {
 		}
 	}
 
-	f, err := os.Open(EventsJSONLPath())
+	if segs, _ := segmentsOf(EventsJSONLPath()); len(segs) < 5 {
+		t.Errorf("only %d segments closed: the test no longer covers closing one mid-append", len(segs))
+	}
+	if len(got) != workers*writesPerWorker {
+		t.Errorf("incremental reader saw %d distinct lines, want %d", len(got), workers*writesPerWorker)
+	}
+	for line, n := range got {
+		if n != 1 {
+			t.Errorf("incremental reader saw %q %d times", line, n)
+			break
+		}
+	}
+	f, err := Open(EventsJSONLPath(), time.Time{})
 	if err != nil {
 		t.Fatalf("open events.jsonl: %v", err)
 	}

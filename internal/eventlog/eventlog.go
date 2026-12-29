@@ -39,11 +39,9 @@ import (
 	"time"
 )
 
-// events.jsonl is NOT size-rotated: its disk footprint is governed by
-// time-based retention (see prune.go — every record within the retention
-// window is kept, older ones trimmed only past EventsCeiling). Blind size
-// rotation is avoided here precisely because it would discard a whole backup at
-// once, dropping recent data and breaking the "keep at least N days" guarantee.
+// events.jsonl is closed into a segment when it is full (see segments.go), and
+// no segment is overwritten or capped in number: disk is governed by time-based
+// retention (see prune.go), which keeps every record within the window.
 
 // ErrorsRotateAt is the (smaller) rotation threshold for the human-readable
 // errors.log — sized like internal/logger so a tail/cat finishes instantly.
@@ -110,7 +108,8 @@ func Dir() string {
 // EventsJSONLPath is the absolute path of the event log: one v2 envelope per
 // line, written at capture time BEFORE any network send. The durable local
 // substrate of the events themselves — written even when nothing is sent
-// (Free / local-only mode), and the file external local tooling reads.
+// (Free / local-only mode). This is the live file; older records are in the
+// segments beside it (see segments.go).
 func EventsJSONLPath() string { return filepath.Join(Dir(), "events.jsonl") }
 
 // ErrorsPath is the absolute path of the human-readable error log.

@@ -178,7 +178,7 @@ owns it. `internal/graph/` is a thin **tail-and-serve** shell:
 
 - `internal/graph/server.go` — one `http.Server`: `GET /` serves the embedded
   page, `GET /api/events?after=<n>&limit=<m>` returns new raw envelope lines.
-- `internal/graph/hub.go` — tails `events.jsonl` once (`outbound.Tail`) into an
+- `internal/graph/hub.go` — tails the event log once (`eventlog.Follow`) into an
   in-memory ring; the browser polls `/api/events` and builds the graph itself.
 - `internal/graph/ui/graph.html` — the embedded page (`go:embed`), a
   self-contained build of the portable core. Committed artifact (like the
@@ -332,6 +332,12 @@ required. A missing API key is a normal Free state, not an error (the old
 ONE local event log under `~/.promptconduit/`:
 - `events.jsonl` — v2 envelopes, one per line, written at capture time (before
   send) for *every* event. The stable substrate every local reader consumes.
+- `events-<UTC time>.jsonl` — closed segments of the same log. At 64 MB the next
+  capture renames `events.jsonl` to a segment named after that moment. Go code
+  reads the log through `internal/eventlog/segments.go` (`Open`, `Files`, `Tail`,
+  `TailBytes`, `Resume`, `Follow`), never by opening `events.jsonl` itself.
+  Retention deletes a segment whole once it was closed before the window. The
+  editor extension's reader is `closedLogFiles` in its `src/eventPaths.ts`.
 
 (`events.ndjson` was removed in the v2 redesign; send outcomes live in
 `status.json`/`errors.log`, raw HTTP diagnostics in `outbound.ndjson` via

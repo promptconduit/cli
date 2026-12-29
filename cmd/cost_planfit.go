@@ -166,10 +166,10 @@ func pct1(n, total int) float64 {
 	return float64(int(float64(n)/float64(total)*1000+0.5)) / 10
 }
 
-// scanUsageSince reads the whole event log (no cache: the blocks cache only
-// keeps a week) and returns per-minute usage since cutoff, sorted by time.
+// scanUsageSince reads the event log back to cutoff (no cache: the blocks cache
+// only keeps a week) and returns per-minute usage since cutoff, sorted by time.
 func scanUsageSince(logPath string, cutoff, now time.Time) ([]usageMinute, error) {
-	f, err := os.Open(logPath)
+	f, err := eventlog.Open(logPath, cutoff)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}

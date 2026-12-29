@@ -14,7 +14,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 - **Pi package** — `pi install npm:pi-promptconduit` (or `git:github.com/promptconduit/cli`): the same memory-at-start extension, the MCP server (registered while Pi runs) and the PromptConduit skill, without `install pi`; installed skills are linked for Pi too. Works alongside it: memory is added once. Without the CLI, Pi starts normally and shows one line on how to install it.
 - **`promptconduit install [tool...] | all`** — interactive multi-select or several tools at once; `--no-mcp`, `--no-extension`, `--local-only`, `--experimental`.
 - **`promptconduit uninstall <tool>`** — removes PromptConduit hooks from a tool.
-- **Local event log** — every event is written as a v2 envelope to `~/.promptconduit/events.jsonl` before any send, with secret-looking values redacted.
+- **Local event log** — every event is written as a v2 envelope to `~/.promptconduit/events.jsonl` before any send, with secret-looking values redacted. At 64 MB the file is closed as `events-<UTC time>.jsonl` and a new one starts.
 - **Enrichments** — each event carries slug-keyed context: `env`, `trace`, `vcs` (repo, branch, commit, PR), `prompt`, `cost`, `tools`, `turn`, `subagent`, `diff`, `permission`, `transcript`.
 - **Attachment capture** — extracts images, documents and text files referenced in prompts and uploads them with the event.
 - **Cloud forwarding** — with an API key, events are sent to `/v1/events/raw` in batches (spooled, flushed at turn/session end; `--batch-upload=false` sends one request per event).

@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -225,44 +224,34 @@ type usageMinute struct {
 // request ids already counted (with their minute, for pruning), and the
 // minute buckets of the last blocksKeepDays.
 type blocksCache struct {
-	Offset  int64            `json:"offset"`
+	eventlog.Position
 	Seen    map[string]int64 `json:"seen"`
 	Minutes []usageMinute    `json:"minutes"`
 }
 
 // usageSince brings the cache at cachePath up to date with the event log at
 // logPath and returns its minute buckets. Like the statusline's today cache it
-// reads only appended bytes; a log shorter than the saved offset was rewritten
-// by prune, so it rescans.
+// reads only appended bytes; when prune rewrote the log and the saved position no
+// longer fits, it rescans.
 func usageSince(logPath, cachePath string, now time.Time) ([]usageMinute, error) {
 	var c blocksCache
 	if b, err := os.ReadFile(cachePath); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
-	f, err := os.Open(logPath)
+	cutoff := now.Add(-blocksKeepDays * 24 * time.Hour)
+	log, err := eventlog.Resume(logPath, c.Position, cutoff)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return c.Minutes, err
 	}
-	defer func() { _ = f.Close() }()
-	st, err := f.Stat()
-	if err != nil {
-		return c.Minutes, err
-	}
-	if st.Size() < c.Offset {
+	defer log.Close()
+	if log.Reset {
 		c = blocksCache{}
 	}
 	if c.Seen == nil {
 		c.Seen = map[string]int64{}
-	}
-	cutoff := now.Add(-blocksKeepDays * 24 * time.Hour)
-	if st.Size() == c.Offset {
-		return pruneMinutes(c.Minutes, cutoff), nil
-	}
-	if _, err := f.Seek(c.Offset, io.SeekStart); err != nil {
-		return c.Minutes, err
 	}
 
 	byKey := map[string]*usageMinute{}
@@ -282,34 +271,29 @@ func usageSince(logPath, cachePath string, now time.Time) ([]usageMinute, error)
 		return minuteKey(unix, tool), costDay{Day: strconv.FormatInt(unix, 10), Tool: tool}
 	}
 
-	r := bufio.NewReaderSize(f, 256<<10)
-	read := c.Offset
-	for {
-		line, err := r.ReadBytes('\n')
-		if len(line) > 0 && line[len(line)-1] == '\n' {
-			read += int64(len(line))
-			if bytes.Contains(line, costEnrichmentKey) || bytes.Contains(line, subagentEnrichmentKey) {
-				rows := map[string]*costDay{}
-				aggregateLineBy(line, cutoff, now, time.UTC, seen, rows, minuteBucket)
-				for k, d := range rows {
-					unix, _ := strconv.ParseInt(d.Day, 10, 64)
-					m := byKey[k]
-					if m == nil {
-						m = &usageMinute{Minute: unix, Tool: d.Tool}
-						byKey[k] = m
-					}
-					m.USD += d.CostTotal
-					m.Tokens += d.Input + d.Output + d.CacheRead + d.CacheWrite
-					m.Requests += d.Requests
-				}
+	// A read error keeps what was counted up to it; the next run goes on there.
+	_ = log.Lines(func(line []byte) {
+		if !bytes.Contains(line, costEnrichmentKey) && !bytes.Contains(line, subagentEnrichmentKey) {
+			return
+		}
+		rows := map[string]*costDay{}
+		aggregateLineBy(line, cutoff, now, time.UTC, seen, rows, minuteBucket)
+		for k, d := range rows {
+			unix, _ := strconv.ParseInt(d.Day, 10, 64)
+			m := byKey[k]
+			if m == nil {
+				m = &usageMinute{Minute: unix, Tool: d.Tool}
+				byKey[k] = m
 			}
+			m.USD += d.CostTotal
+			m.Tokens += d.Input + d.Output + d.CacheRead + d.CacheWrite
+			m.Requests += d.Requests
 		}
-		// A partial last line (a hook mid-write) is left for next time.
-		if err != nil {
-			break
-		}
+	})
+	if log.Position() == c.Position {
+		return pruneMinutes(c.Minutes, cutoff), nil
 	}
-	c.Offset = read
+	c.Position = log.Position()
 	for id := range seen {
 		if _, ok := c.Seen[id]; !ok {
 			c.Seen[id] = now.Unix()

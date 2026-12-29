@@ -7,7 +7,6 @@ package sessions
 
 import (
 	"encoding/json"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -188,37 +187,16 @@ func readRecentFrom(path string, since time.Duration, now time.Time, maxBytes in
 	return Filter(all, now.Add(-since)), nil
 }
 
-// tailLines reads the last maxBytes of path and returns complete lines. When the
+// tailLines reads the last maxBytes of the event log at path and returns complete lines. When the
 // read starts mid-file the leading partial line is dropped. A missing file is
 // not an error — it returns no lines.
 func tailLines(path string, maxBytes int64) ([]string, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-
-	fi, err := f.Stat()
-	if err != nil {
-		return nil, err
-	}
-	size := fi.Size()
-	if size == 0 {
-		return nil, nil
-	}
-	start := int64(0)
-	if size > maxBytes {
-		start = size - maxBytes
-	}
-	buf := make([]byte, size-start)
-	if _, err := f.ReadAt(buf, start); err != nil && err.Error() != "EOF" {
+	buf, partial, err := eventlog.TailBytes(path, maxBytes)
+	if err != nil || len(buf) == 0 {
 		return nil, err
 	}
 	parts := strings.Split(string(buf), "\n")
-	if start > 0 && len(parts) > 0 {
+	if partial {
 		parts = parts[1:] // drop the leading partial line
 	}
 	return parts, nil

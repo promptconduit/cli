@@ -18,10 +18,12 @@ var ErrRewriteBusy = errors.New("event log is busy (a prune or rewrite is runnin
 // with a nil out drops the record.
 type LineTransform func(line []byte) (out []byte, changed bool)
 
-// LockedRewrite applies transform to every record in events.jsonl and
-// atomically replaces the file, returning how many records changed. prepare,
-// if set, runs first under the same lock with the log path (e.g. a read-only
-// pass that writes a backup); a prepare error aborts with the log untouched.
+// LockedRewrite applies transform to every record in the event log and
+// atomically replaces each file that changes, returning how many records
+// changed. prepare, if set, runs first under the same lock with the log path
+// (e.g. a read-only pass that writes a backup); a prepare error aborts with the
+// log untouched. An error part-way leaves the files before it rewritten. The
+// lock also keeps the live file from being closed into a segment meanwhile.
 //
 // It reuses the pruner's safety model: the cross-process prune lock (kept
 // fresh, so a long pass is never declared stale and raced), a temp file in the
@@ -46,7 +48,19 @@ func LockedRewrite(prepare func(path string) error, transform LineTransform) (in
 			return 0, err
 		}
 	}
-	return rewriteFile(path, transform)
+	files, err := Files(path, time.Time{})
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	for _, f := range files {
+		n, err := rewriteFile(f, transform)
+		changed += n
+		if err != nil {
+			return changed, err
+		}
+	}
+	return changed, nil
 }
 
 // keepLockFresh bumps the lock file's mtime every interval until stop is called.

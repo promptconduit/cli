@@ -6,10 +6,11 @@ import (
 	"os"
 )
 
-// TailCaptured returns up to maxLines lines from the end of events.jsonl (the
-// capture log), or an empty string when the file doesn't exist yet.
+// TailCaptured returns up to maxLines records from the end of the event log, or
+// an empty string when there is none yet. maxLines <= 0 returns all of it.
 func TailCaptured(maxLines int) (string, error) {
-	return tailFile(EventsJSONLPath(), maxLines)
+	out, _, err := Tail(EventsJSONLPath(), maxLines)
+	return out, err
 }
 
 // tailChunk is how much tailFile reads per step backwards from the end.
@@ -28,20 +29,19 @@ func tailFile(path string, maxLines int) (string, error) {
 		return "", err
 	}
 	defer func() { _ = f.Close() }()
-
-	if maxLines <= 0 {
-		data, err := io.ReadAll(f)
-		if err != nil {
-			return "", err
-		}
-		return string(data), nil
-	}
-
 	info, err := f.Stat()
 	if err != nil {
 		return "", err
 	}
-	size := info.Size()
+	return tailOf(f, info.Size(), maxLines)
+}
+
+// tailOf is tailFile over the first size bytes of an open file.
+func tailOf(f io.ReaderAt, size int64, maxLines int) (string, error) {
+	if maxLines <= 0 {
+		data, err := io.ReadAll(io.NewSectionReader(f, 0, size))
+		return string(data), err
+	}
 	off := size
 	var (
 		chunks   [][]byte // newest first
