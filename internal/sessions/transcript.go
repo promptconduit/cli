@@ -24,7 +24,7 @@ func claudeProjectsDir() string {
 	return filepath.Join(home, ".claude", "projects")
 }
 
-// ResolveLaunchDir returns the directory `claude --resume <id>` must be run from
+// resolveLaunchDir returns the directory `claude --resume <id>` must be run from
 // — the directory Claude Code launched the session in, which is where it stored
 // the transcript. This is deliberately NOT the session's tool cwd
 // (native_payload.cwd), which can point at an --add-dir subdirectory: Claude
@@ -34,10 +34,6 @@ func claudeProjectsDir() string {
 // reading its recorded cwd (exact, unlike decoding the mangled folder name).
 // Returns "" when no transcript is found, so callers can fall back to the event
 // cwd.
-func ResolveLaunchDir(sessionID string) string {
-	return resolveLaunchDir(claudeProjectsDir(), sessionID)
-}
-
 func resolveLaunchDir(projectsRoot, sessionID string) string {
 	if projectsRoot == "" || sessionID == "" {
 		return ""

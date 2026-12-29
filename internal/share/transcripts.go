@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/promptconduit/cli/internal/sessions"
 	"github.com/promptconduit/cli/internal/transcript"
 )
 
@@ -37,7 +38,7 @@ func findTranscripts(home string, roots []string) []source {
 	for _, dir := range subdirs(claude) {
 		name := filepath.Base(dir)
 		for _, root := range roots {
-			enc := encodePath(root)
+			enc := sessions.EncodeProjectPath(root)
 			if name != enc && !strings.HasPrefix(name, enc+"-") {
 				continue
 			}
@@ -58,7 +59,7 @@ func findTranscripts(home string, roots []string) []source {
 	cursor := filepath.Join(home, ".cursor", "projects")
 	for _, dir := range subdirs(cursor) {
 		for _, root := range roots {
-			if filepath.Base(dir) != strings.Trim(encodePath(root), "-") {
+			if filepath.Base(dir) != strings.Trim(sessions.EncodeProjectPath(root), "-") {
 				continue
 			}
 			for _, pattern := range []string{"*.jsonl", filepath.Join("*", "*.jsonl")} {
@@ -81,7 +82,7 @@ var reAbsPath = regexp.MustCompile(`(?:/|[A-Za-z]:\\{1,2})[^\s"'` + "`" + `<>|*?
 // the same way. Paths in the transcript decide; without any, the transcript
 // counts only when no such directory exists.
 func cursorBelongs(file, root string, roots []string) bool {
-	enc := encodePath(root)
+	enc := sessions.EncodeProjectPath(root)
 	ours, theirs := false, false
 	_ = eachLine(file, func(line []byte) error {
 		for _, p := range reAbsPath.FindAllString(string(line), -1) {
@@ -90,7 +91,7 @@ func cursorBelongs(file, root string, roots []string) bool {
 				ours = true
 				return errStop
 			}
-			if e := encodePath(p); e == enc || strings.HasPrefix(e, enc+"-") {
+			if e := sessions.EncodeProjectPath(p); e == enc || strings.HasPrefix(e, enc+"-") {
 				theirs = true
 			}
 		}
@@ -103,11 +104,11 @@ func cursorBelongs(file, root string, roots []string) bool {
 // folder name as root.
 func hasTwin(root string) bool {
 	vol := filepath.VolumeName(root) + string(filepath.Separator)
-	want := encodePath(strings.TrimPrefix(root, vol))
+	want := sessions.EncodeProjectPath(strings.TrimPrefix(root, vol))
 	var walk func(dir, rest string) bool
 	walk = func(dir, rest string) bool {
 		for _, sub := range subdirs(dir) {
-			e := encodePath(filepath.Base(sub))
+			e := sessions.EncodeProjectPath(filepath.Base(sub))
 			if e == rest && sub != root {
 				return true
 			}
@@ -132,17 +133,6 @@ func subdirs(dir string) []string {
 		}
 	}
 	return out
-}
-
-// encodePath mirrors how both tools name a project folder: every character
-// that isn't a letter or digit becomes a dash.
-func encodePath(p string) string {
-	return strings.Map(func(r rune) rune {
-		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
-			return r
-		}
-		return '-'
-	}, p)
 }
 
 func under(base, p string) bool {

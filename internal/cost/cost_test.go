@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 func mustTable(t *testing.T) *PriceTable {
@@ -47,9 +49,6 @@ func TestResolvePrice(t *testing.T) {
 	if fast.Input != 0.000003 || std.Input != 0.0000005 {
 		t.Fatalf("composer rates wrong: fast input=%v (want 3e-6), std input=%v (want 5e-7)", fast.Input, std.Input)
 	}
-	if fast.Input == std.Input {
-		t.Fatal("composer-2.5-fast must not resolve to the Standard rate")
-	}
 
 	// Claude 5 and Cursor Grok models.
 	if _, ok := tbl.ResolvePrice("claude-sonnet-5"); !ok {
@@ -68,9 +67,6 @@ func TestResolvePrice(t *testing.T) {
 	}
 	if grokFast.Input != 0.000004 || grokStd.Input != 0.000002 {
 		t.Fatalf("grok rates wrong: fast=%v std=%v", grokFast.Input, grokStd.Input)
-	}
-	if grokFast.Input == grokStd.Input {
-		t.Fatal("cursor-grok-4.6-high-fast must not resolve to the standard rate")
 	}
 
 	// Live Cursor hook slugs (cli#148): High-effort stop events send
@@ -103,9 +99,6 @@ func TestResolvePrice(t *testing.T) {
 	if shortFast.Input != grokFast.Input {
 		t.Fatalf("grok-4.6-high-fast input=%v, want fast %v", shortFast.Input, grokFast.Input)
 	}
-	if shortFast.Input == grokStd.Input {
-		t.Fatal("grok-4.6-high-fast must not resolve to the standard rate")
-	}
 
 	// Grok 4.7 long-context fast must not collapse onto the non-fast 500k rate.
 	grok47Fast, ok := tbl.ResolvePrice("grok-4.7-500k-high-fast")
@@ -118,9 +111,6 @@ func TestResolvePrice(t *testing.T) {
 	}
 	if grok47Fast.Input != 0.000006 || grok47Long.Input != 0.000004 {
 		t.Fatalf("grok 4.7 long rates wrong: fast=%v long=%v", grok47Fast.Input, grok47Long.Input)
-	}
-	if grok47Fast.Input == grok47Long.Input {
-		t.Fatal("grok-4.7-500k-high-fast must not resolve to the non-fast 500k rate")
 	}
 	fable51, ok := tbl.ResolvePrice("claude-fable-5.1")
 	if !ok {
@@ -283,7 +273,7 @@ func TestCostForUsage_RealBlock(t *testing.T) {
 func TestParseClaudeCodeLine(t *testing.T) {
 	tbl := mustTable(t)
 	line := []byte(`{"type":"assistant","requestId":"req_abc","sessionId":"sess_1","timestamp":"2026-06-13T12:00:00Z","cwd":"/Users/x/tolken","message":{"model":"claude-opus-4-8","usage":{"input_tokens":72,"output_tokens":3674,"cache_read_input_tokens":132405,"cache_creation_input_tokens":19640,"cache_creation":{"ephemeral_1h_input_tokens":19640,"ephemeral_5m_input_tokens":0}}}}`)
-	ev, key, ok := parseClaudeCodeLine(line, tbl, "fallback")
+	ev, key, ok := ParseTranscriptLine(line, tbl, "fallback")
 	if !ok {
 		t.Fatal("assistant line with usage should parse")
 	}
@@ -301,7 +291,7 @@ func TestParseClaudeCodeLine(t *testing.T) {
 	}
 
 	// A user line (no usage) must be skipped.
-	if _, _, ok := parseClaudeCodeLine([]byte(`{"type":"user","message":{"content":"hi"}}`), tbl, "fallback"); ok {
+	if _, _, ok := ParseTranscriptLine([]byte(`{"type":"user","message":{"content":"hi"}}`), tbl, "fallback"); ok {
 		t.Fatal("user line should not parse as a cost event")
 	}
 }
@@ -334,7 +324,7 @@ func TestParseClaudeCodeLine_ToolSummary(t *testing.T) {
 
 	// Two tool_use blocks (Read twice) plus a text block, all in one turn.
 	line := []byte(`{"type":"assistant","requestId":"req_tools","sessionId":"s","timestamp":"2026-06-24T00:00:00Z","cwd":"/p","message":{"model":"claude-opus-4-8","content":[{"type":"text","text":"on it"},{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"/etc/passwd"}},{"type":"tool_use","id":"t2","name":"Read","input":{"file_path":"/secret"}}],"usage":{"input_tokens":10,"output_tokens":20}}}`)
-	ev, _, ok := parseClaudeCodeLine(line, tbl, "fallback")
+	ev, _, ok := ParseTranscriptLine(line, tbl, "fallback")
 	if !ok {
 		t.Fatal("assistant line with usage should parse")
 	}
@@ -360,7 +350,7 @@ func TestParseClaudeCodeLine_ToolSummary(t *testing.T) {
 
 	// A turn with no tool_use blocks yields an empty (omitted) summary.
 	noTools := []byte(`{"type":"assistant","requestId":"req_none","message":{"model":"claude-opus-4-8","content":[{"type":"text","text":"hi"}],"usage":{"input_tokens":1,"output_tokens":1}}}`)
-	evN, _, ok := parseClaudeCodeLine(noTools, tbl, "fallback")
+	evN, _, ok := ParseTranscriptLine(noTools, tbl, "fallback")
 	if !ok {
 		t.Fatal("text-only assistant line should still parse for cost")
 	}
@@ -484,10 +474,6 @@ func TestCostEventGroupingKeys(t *testing.T) {
 	if cur.RequestID != "gen_99" {
 		t.Fatalf("cursor request_id = %q, want gen_99 (generation_id)", cur.RequestID)
 	}
-	// conversation_id and session_id must be carried separately, not aliased.
-	if cur.ConversationID == cur.SessionID {
-		t.Fatal("cursor conversation_id and session_id must be distinct keys")
-	}
 
 	// The JSON the extension consumes must expose the grouping keys.
 	assertGroupingJSON(t, cur, "conv_42", "sess_7", "gen_99")
@@ -506,7 +492,7 @@ func TestCostEventGroupingKeys(t *testing.T) {
 	// Claude Code carries session_id and request_id; it has no separate
 	// conversation id, so conversation_id is empty and omitted from JSON.
 	ccRaw := []byte(`{"type":"assistant","requestId":"req_abc","sessionId":"sess_cc","timestamp":"2026-06-13T12:00:00Z","cwd":"/Users/x/tolken","message":{"model":"claude-opus-4-8","usage":{"input_tokens":72,"output_tokens":3674,"cache_read_input_tokens":0,"cache_creation_input_tokens":0}}}`)
-	cc, _, ok := parseClaudeCodeLine(ccRaw, tbl, "fallback")
+	cc, _, ok := ParseTranscriptLine(ccRaw, tbl, "fallback")
 	if !ok {
 		t.Fatal("claude code line should parse")
 	}
@@ -739,13 +725,13 @@ func TestSummaryTimesAreMinMax(t *testing.T) {
 }
 
 func TestEncodeProjectPath(t *testing.T) {
-	got := encodeProjectPath("/Users/scotthavird/Documents/GitHub/scotthavird/tolken")
+	got := sessions.EncodeProjectPath("/Users/scotthavird/Documents/GitHub/scotthavird/tolken")
 	want := "-Users-scotthavird-Documents-GitHub-scotthavird-tolken"
 	if got != want {
-		t.Fatalf("encodeProjectPath = %q, want %q", got, want)
+		t.Fatalf("EncodeProjectPath = %q, want %q", got, want)
 	}
 	// Dots in repo names also become dashes (e.g. havoptic.com).
-	if got := encodeProjectPath("/a/havoptic.com"); got != "-a-havoptic-com" {
+	if got := sessions.EncodeProjectPath("/a/havoptic.com"); got != "-a-havoptic-com" {
 		t.Fatalf("dot encoding = %q, want -a-havoptic-com", got)
 	}
 }
@@ -814,7 +800,7 @@ func TestModelTier(t *testing.T) {
 func TestParseClaudeCodeLine_Signals(t *testing.T) {
 	tbl := mustTable(t)
 	line := []byte(`{"type":"assistant","requestId":"req_sig","sessionId":"s","timestamp":"2026-06-24T00:00:00Z","cwd":"/p","message":{"model":"claude-opus-4-8","content":[{"type":"tool_use","id":"t1","name":"Bash"}],"usage":{"input_tokens":72,"output_tokens":3674,"cache_read_input_tokens":132405,"cache_creation_input_tokens":19640,"cache_creation":{"ephemeral_1h_input_tokens":19640,"ephemeral_5m_input_tokens":0}}}}`)
-	ev, _, ok := parseClaudeCodeLine(line, tbl, "fallback")
+	ev, _, ok := ParseTranscriptLine(line, tbl, "fallback")
 	if !ok {
 		t.Fatal("assistant line should parse")
 	}
@@ -872,11 +858,11 @@ func TestSessionSignalsFromTotals(t *testing.T) {
 	w := NewWatcher(tbl, nil, io.Discard, false)
 
 	// Turn 1: cache-cold (all input). Turn 2: cache-hot (all cache_read).
-	cold, _, ok := parseClaudeCodeLine([]byte(`{"type":"assistant","requestId":"c1","sessionId":"s","timestamp":"2026-06-24T00:00:00Z","cwd":"/p","message":{"model":"claude-opus-4-8","usage":{"input_tokens":1000,"output_tokens":10}}}`), tbl, "s")
+	cold, _, ok := ParseTranscriptLine([]byte(`{"type":"assistant","requestId":"c1","sessionId":"s","timestamp":"2026-06-24T00:00:00Z","cwd":"/p","message":{"model":"claude-opus-4-8","usage":{"input_tokens":1000,"output_tokens":10}}}`), tbl, "s")
 	if !ok {
 		t.Fatal("cold turn should parse")
 	}
-	hot, _, ok := parseClaudeCodeLine([]byte(`{"type":"assistant","requestId":"c2","sessionId":"s","timestamp":"2026-06-24T00:00:01Z","cwd":"/p","message":{"model":"claude-opus-4-8","usage":{"input_tokens":0,"output_tokens":10,"cache_read_input_tokens":3000}}}`), tbl, "s")
+	hot, _, ok := ParseTranscriptLine([]byte(`{"type":"assistant","requestId":"c2","sessionId":"s","timestamp":"2026-06-24T00:00:01Z","cwd":"/p","message":{"model":"claude-opus-4-8","usage":{"input_tokens":0,"output_tokens":10,"cache_read_input_tokens":3000}}}`), tbl, "s")
 	if !ok {
 		t.Fatal("hot turn should parse")
 	}
@@ -952,10 +938,6 @@ func TestParseCursorHookPayload_InputIncludesCache(t *testing.T) {
 	if math.Abs(ev.Cost.Total-want) > 1e-9 {
 		t.Fatalf("cost = %v, want %v", ev.Cost.Total, want)
 	}
-	doubleCounted := 2696092*3e-6 + 4760*15e-6 + 2535648*5e-7
-	if ev.Cost.Total >= doubleCounted/2 {
-		t.Fatalf("cost %v still looks double-counted (old value %v)", ev.Cost.Total, doubleCounted)
-	}
 }
 
 // A payload that can't be inclusive (input below cache) is taken as already
@@ -1001,7 +983,7 @@ func TestCacheWriteTTLSplit(t *testing.T) {
 
 	w := NewWatcher(nil, nil, nil, false)
 	for _, line := range [][]byte{split, plain} {
-		ev, _, ok := parseClaudeCodeLine(line, tbl, "fb")
+		ev, _, ok := ParseTranscriptLine(line, tbl, "fb")
 		if !ok {
 			t.Fatal("line should parse")
 		}

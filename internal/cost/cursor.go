@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 // Cursor turns out to be an EXACT source, not an estimated one: its `stop` and
@@ -156,7 +158,7 @@ func CursorFeedDir() string {
 // encoding Claude Code uses for project folders so `cost session --cwd` can
 // find it deterministically.
 func CursorFeedPath(cwd string) string {
-	return filepath.Join(CursorFeedDir(), encodeProjectPath(cwd)+".ndjson")
+	return filepath.Join(CursorFeedDir(), sessions.EncodeProjectPath(cwd)+".ndjson")
 }
 
 // AppendCursorEvent appends a CostEvent to the per-workspace Cursor feed. This

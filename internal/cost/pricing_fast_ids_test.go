@@ -35,8 +35,7 @@ func TestResolvePrice_CursorFastIDs(t *testing.T) {
 }
 
 // TestResolvePrice_DottedClaudeIDs: dotted display ids for every 5.x model
-// resolve to their own row. claude-sonnet-5.5 and claude-haiku-5.5 used to
-// trim to "claude-sonnet" / "claude-haiku" and go unpriced.
+// resolve to their own row.
 func TestResolvePrice_DottedClaudeIDs(t *testing.T) {
 	tbl := mustTable(t)
 	for dotted, want := range map[string]string{

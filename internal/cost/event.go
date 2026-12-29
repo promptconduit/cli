@@ -16,9 +16,8 @@ const (
 	// v2 is the cost drill-down revision. It adds, together:
 	//   - CostEvent.Tools   — a content-free per-request tool-call summary (#70)
 	//   - CostEvent.Signals — derived cost-reduction metrics (#71)
-	// Both ship under the SAME version bump (1 -> 2); #71 deliberately does NOT
-	// bump again. The editor extension's SCHEMA_VERSION (src/types.ts, tracked in
-	// extension issue 1.3) MUST be bumped to 2 to match before it reads either.
+	// The editor extension's SCHEMA_VERSION (src/types.ts) must support the same
+	// version before it reads either.
 	SchemaVersion = 2
 
 	// Currency is the only currency v1 prices in; the pricing table is in USD.
@@ -96,8 +95,7 @@ type Signals struct {
 	// cache: cache_read / (cache_read + cache_creation + input). Range [0,1].
 	// Higher is cheaper — cached reads are ~10x cheaper than fresh input. A low
 	// rate on a long session is the headline "you could cache more" signal.
-	// 0 when there are no input-side tokens at all. Formula is implemented
-	// locally here (see cacheHitRate); it is not imported from any other code.
+	// 0 when there are no input-side tokens at all.
 	CacheHitRate float64 `json:"cache_hit_rate"`
 
 	// CacheMissCostShare is the fraction of this turn's TOTAL dollar cost spent
@@ -130,15 +128,14 @@ type Signals struct {
 	ToolCalls int `json:"tool_calls"`
 }
 
-// cacheHitRate implements the issue's formula locally:
+// cacheHitRate is:
 //
 //	cache_read / (cache_read + cache_creation + input)
 //
 // `cache_creation` is the total cache-write tokens (our Tokens.CacheWrite).
 // Output tokens are deliberately excluded — this measures input-side cache
 // effectiveness only. Returns 0 when the denominator is 0 (no input-side
-// tokens), avoiding a divide-by-zero. Implemented from the formula in #71; not
-// copied from any platform code.
+// tokens), avoiding a divide-by-zero.
 func cacheHitRate(input, cacheRead, cacheCreation int64) float64 {
 	denom := cacheRead + cacheCreation + input
 	if denom <= 0 {

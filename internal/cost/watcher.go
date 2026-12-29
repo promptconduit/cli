@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/outbound"
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 // rescanInterval is how often the watcher looks for newly-created or recently
@@ -155,7 +156,7 @@ func (w *Watcher) Run(ctx context.Context, dirs []string, cursorFeeds []string, 
 	// initial snapshot below reflects complete session totals.
 	var ccNewest []string
 	for _, dir := range dirs {
-		files := jsonlFiles(dir)
+		files := sessions.ListRecentTranscripts(dir, time.Time{})
 		if len(files) == 0 {
 			continue
 		}
@@ -187,7 +188,7 @@ func (w *Watcher) Run(ctx context.Context, dirs []string, cursorFeeds []string, 
 		case <-ticker.C:
 			cutoff := nowUnixNano() - int64(recentWindow)
 			for _, dir := range dirs {
-				for _, path := range jsonlFiles(dir) {
+				for _, path := range sessions.ListRecentTranscripts(dir, time.Time{}) {
 					tmu.Lock()
 					already := tailed[path]
 					tmu.Unlock()
@@ -229,7 +230,7 @@ func (w *Watcher) SeedNewest(dirs []string) {
 	var newest string
 	var newestMod int64
 	for _, dir := range dirs {
-		files := jsonlFiles(dir)
+		files := sessions.ListRecentTranscripts(dir, time.Time{})
 		if len(files) == 0 {
 			continue
 		}
@@ -304,7 +305,7 @@ func (w *Watcher) seedFile(path string, subagent bool) {
 	scanner.Buffer(make([]byte, 0, 64*1024), 100*1024*1024)
 
 	for scanner.Scan() {
-		ev, _, ok := parseClaudeCodeLine(scanner.Bytes(), w.table, sessionFallback)
+		ev, _, ok := ParseTranscriptLine(scanner.Bytes(), w.table, sessionFallback)
 		if !ok {
 			w.noteUsageless(scanner.Bytes(), sessionFallback)
 			continue
@@ -363,7 +364,7 @@ func (w *Watcher) streamCostEventLine(line []byte) {
 // aggregate, persist, and emit a CostEvent (if enabled) plus the updated
 // SessionSummary.
 func (w *Watcher) streamLine(line []byte, sessionFallback string) {
-	ev, _, ok := parseClaudeCodeLine(line, w.table, sessionFallback)
+	ev, _, ok := ParseTranscriptLine(line, w.table, sessionFallback)
 	if !ok {
 		w.noteUsageless(line, sessionFallback)
 		return

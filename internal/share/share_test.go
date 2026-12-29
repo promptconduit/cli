@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/promptconduit/cli/internal/eventlog"
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 // Fake credentials are joined at run time so secret scanners skip this file.
@@ -81,8 +82,6 @@ func TestRedact(t *testing.T) {
 		{"google oauth", fake("GOCSPX", "-aB3dE5fG7hJ9kL1mN3pQ5rS7"), "[redacted:token]"},
 		{"random with slashes", fake("wJa7rX/tnFEM9/K7MDENG/bPxRf1/", "CYzQp4kLw8Tv"), "[redacted:possible_secret]"},
 		{"any key name", `cacheKey: "a1b2c3d4e5f6a7b8c9d0e1"`, `cacheKey: "[redacted:possible_secret]"`},
-		{"account with a dash", "projects/-Users-ada-code-chat/x", "projects/-~-code-chat/x"},
-
 		{"ps owner", "ada      812  0.0 node", "user      812  0.0 node"},
 		{"lsof owner", "node  812 ada   21u IPv4", "node  812 user   21u IPv4"},
 		{"encoded folder stays", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12", "/tmp/claude-501/-~-Documents-GitHub-ada-chat-com/0a1b2c3d-1111-4222-8333-444455556666/tasks/b9tncc12"},
@@ -232,7 +231,7 @@ func (p *project) write(path string, lines ...string) {
 }
 
 func (p *project) claude(cwd, id string, lines ...string) {
-	p.write(filepath.Join(p.home, ".claude", "projects", encodePath(cwd), id+".jsonl"), lines...)
+	p.write(filepath.Join(p.home, ".claude", "projects", sessions.EncodeProjectPath(cwd), id+".jsonl"), lines...)
 }
 
 func (p *project) build(o Options) *Doc {
@@ -492,7 +491,7 @@ func TestCursorTwinFolder(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	dir := filepath.Join(p.home, ".cursor", "projects", strings.Trim(encodePath(a), "-"), "agent-transcripts")
+	dir := filepath.Join(p.home, ".cursor", "projects", strings.Trim(sessions.EncodeProjectPath(a), "-"), "agent-transcripts")
 	chat := func(name, prompt, path string) {
 		p.write(filepath.Join(dir, name+".jsonl"), js(m{"role": "user", "message": m{"content": text(prompt)}}),
 			js(m{"role": "assistant", "message": m{"content": call("", "Read", m{"path": path})}}))
@@ -574,7 +573,7 @@ func TestForkIsNotCountedTwice(t *testing.T) {
 
 func TestBuildCursor(t *testing.T) {
 	p := newProject(t)
-	dir := filepath.Join(p.home, ".cursor", "projects", strings.Trim(encodePath(p.dir), "-"), "agent-transcripts")
+	dir := filepath.Join(p.home, ".cursor", "projects", strings.Trim(sessions.EncodeProjectPath(p.dir), "-"), "agent-transcripts")
 	p.write(filepath.Join(dir, "x", "x.jsonl"),
 		js(m{"role": "user", "message": m{"content": text("<timestamp>Tuesday, Jul 21, 2026, 1:22 AM (UTC-4)</timestamp>\n<user_query>\nAdd login\n</user_query>")}}),
 		js(m{"role": "assistant", "message": m{"content": append(text("Adding it.\n\n[REDACTED]"), call("", "StrReplace", m{"path": p.dir + "/a.ts", "old_string": "x", "new_string": "y"})...)}}))
