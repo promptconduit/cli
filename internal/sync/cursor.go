@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
 	"strings"
 	"time"
 
@@ -26,7 +25,6 @@ type CursorParser struct {
 	homeDir string
 }
 
-// NewCursorParser creates a new Cursor transcript parser.
 func NewCursorParser() (*CursorParser, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -67,14 +65,7 @@ func (p *CursorParser) GetTranscriptPaths() ([]string, error) {
 		return nil, fmt.Errorf("failed to walk Cursor projects directory: %w", err)
 	}
 
-	sort.Slice(files, func(i, j int) bool {
-		infoI, errI := os.Stat(files[i])
-		infoJ, errJ := os.Stat(files[j])
-		if errI != nil || errJ != nil {
-			return false
-		}
-		return infoI.ModTime().After(infoJ.ModTime())
-	})
+	sortNewestFirst(files)
 
 	return files, nil
 }
@@ -90,7 +81,7 @@ func (p *CursorParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	hash, err := calculateFileHash(path)
+	hash, err := CalculateFileHash(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate hash: %w", err)
 	}

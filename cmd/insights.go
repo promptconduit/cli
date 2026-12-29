@@ -1,8 +1,8 @@
 package cmd
 
 import (
-	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 
 	"github.com/promptconduit/cli/internal/client"
@@ -53,15 +53,12 @@ var insightsSessionsCmd = &cobra.Command{
 }
 
 func init() {
-	// Main insights command flags
 	insightsCmd.PersistentFlags().StringVarP(&insightsPeriod, "period", "p", "7d", "Time period (24h, 7d, 30d, 90d)")
 	insightsCmd.PersistentFlags().StringVarP(&insightsRepo, "repo", "r", "", "Filter by repository name")
 	insightsCmd.PersistentFlags().StringVarP(&insightsFormat, "format", "f", "text", "Output format (text, json)")
 
-	// Sessions command flags
 	insightsSessionsCmd.Flags().IntVarP(&insightsLimit, "limit", "l", 10, "Number of sessions to show")
 
-	// Add subcommands
 	insightsCmd.AddCommand(insightsToolsCmd)
 	insightsCmd.AddCommand(insightsErrorsCmd)
 	insightsCmd.AddCommand(insightsSessionsCmd)
@@ -134,7 +131,7 @@ func runInsightsSessions(cmd *cobra.Command, args []string) error {
 	}
 
 	apiClient := client.NewClient(cfg, Version)
-	resp := apiClient.GetSessions(insightsLimit, 0, insightsRepo)
+	resp := apiClient.GetSessions(insightsLimit, insightsRepo)
 
 	if !resp.Success {
 		return fmt.Errorf("failed to get sessions: %s", resp.Error)
@@ -147,15 +144,8 @@ func runInsightsSessions(cmd *cobra.Command, args []string) error {
 	return outputSessionsList(resp.Data)
 }
 
-// Output helpers
-
 func outputJSON(data map[string]interface{}) error {
-	jsonBytes, err := json.MarshalIndent(data, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to format JSON: %w", err)
-	}
-	fmt.Println(string(jsonBytes))
-	return nil
+	return printMemoryJSON(os.Stdout, data)
 }
 
 func outputInsightsSummary(data map[string]interface{}) error {
@@ -163,11 +153,9 @@ func outputInsightsSummary(data map[string]interface{}) error {
 	fmt.Println(strings.Repeat("=", 50))
 	fmt.Println()
 
-	// Period info
 	period := getStringValue(data, "period")
 	fmt.Printf("Period: %s\n\n", period)
 
-	// Summary section
 	if summary, ok := data["summary"].(map[string]interface{}); ok {
 		fmt.Println("Summary")
 		fmt.Println(strings.Repeat("-", 30))
@@ -179,7 +167,6 @@ func outputInsightsSummary(data map[string]interface{}) error {
 		fmt.Println()
 	}
 
-	// Comparison section
 	if comparison, ok := data["comparison"].(map[string]interface{}); ok {
 		fmt.Println("vs Previous Period")
 		fmt.Println(strings.Repeat("-", 30))
@@ -190,7 +177,6 @@ func outputInsightsSummary(data map[string]interface{}) error {
 		fmt.Println()
 	}
 
-	// Tool mastery
 	if tools, ok := data["toolMastery"].([]interface{}); ok && len(tools) > 0 {
 		fmt.Println("Tool Mastery")
 		fmt.Println(strings.Repeat("-", 30))
@@ -206,7 +192,6 @@ func outputInsightsSummary(data map[string]interface{}) error {
 		fmt.Println()
 	}
 
-	// Quick tips based on data
 	fmt.Println("Run 'promptconduit insights tools' for detailed tool breakdown")
 	fmt.Println("Run 'promptconduit insights errors' to see error patterns")
 	fmt.Println("Run 'promptconduit insights sessions' to see recent sessions")
@@ -228,7 +213,6 @@ func outputToolsBreakdown(data map[string]interface{}) error {
 			return nil
 		}
 
-		// Header
 		fmt.Printf("%-25s %8s %8s %10s\n", "Tool", "Uses", "Success", "Rate")
 		fmt.Println(strings.Repeat("-", 55))
 
@@ -239,7 +223,6 @@ func outputToolsBreakdown(data map[string]interface{}) error {
 				successCount := getValue(tool, "successCount")
 				successRate := getFloatValue(tool, "successRate")
 
-				// Truncate long names
 				if len(name) > 24 {
 					name = name[:21] + "..."
 				}
@@ -304,7 +287,6 @@ func outputSessionsList(data map[string]interface{}) error {
 				startedAt := getStringValue(session, "startedAt")
 				eventCount := getValue(session, "eventCount")
 
-				// Format display
 				shortID := id
 				if len(id) > 8 {
 					shortID = id[:8]
@@ -321,15 +303,12 @@ func outputSessionsList(data map[string]interface{}) error {
 		}
 	}
 
-	// Pagination info
 	if total, ok := data["total"].(float64); ok {
 		fmt.Printf("\nShowing %v of %.0f total sessions\n", insightsLimit, total)
 	}
 
 	return nil
 }
-
-// Helper functions
 
 func getValue(data map[string]interface{}, key string) interface{} {
 	if v, ok := data[key]; ok {
@@ -378,7 +357,6 @@ func formatTimestamp(ts string) string {
 	if ts == "" {
 		return "-"
 	}
-	// Return just the date portion for display
 	if len(ts) >= 10 {
 		return ts[:10]
 	}

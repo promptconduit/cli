@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -15,7 +14,6 @@ type CopilotParser struct {
 	homeDir string
 }
 
-// NewCopilotParser creates a new Copilot CLI parser.
 func NewCopilotParser() (*CopilotParser, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -56,14 +54,7 @@ func (p *CopilotParser) GetTranscriptPaths() ([]string, error) {
 		})
 	}
 
-	sort.Slice(files, func(i, j int) bool {
-		ii, ei := os.Stat(files[i])
-		ij, ej := os.Stat(files[j])
-		if ei != nil || ej != nil {
-			return false
-		}
-		return ii.ModTime().After(ij.ModTime())
-	})
+	sortNewestFirst(files)
 
 	return files, nil
 }
@@ -77,7 +68,7 @@ func (p *CopilotParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	hash, err := calculateFileHash(path)
+	hash, err := CalculateFileHash(path)
 	if err != nil {
 		hash = ""
 	}
@@ -163,5 +154,4 @@ func (p *CopilotParser) ParseFile(path string) (*ParsedConversation, error) {
 	return conv, nil
 }
 
-// ensure CopilotParser implements Parser at compile time
 var _ Parser = (*CopilotParser)(nil)

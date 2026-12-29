@@ -15,10 +15,6 @@
 //	status.json   — rolling counters (sent / failed / dropped) and the last
 //	                success/error, surfaced by `promptconduit status`.
 //
-// (events.ndjson, the old per-send payload log, was removed in the v2
-// redesign: it duplicated events.jsonl. Send outcomes now land in status.json
-// / errors.log, and full HTTP diagnostics remain in outbound.ndjson.)
-//
 // Design notes:
 //   - This intentionally does NOT reuse internal/logger (combined error/debug
 //     log under ~/.config/…) or internal/outbound (an http.RoundTripper that

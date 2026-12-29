@@ -1,16 +1,14 @@
 package correlation
 
 import (
+	"regexp"
 	"testing"
 )
 
 func TestNewSpanID_Format(t *testing.T) {
 	id := NewSpanID()
-	if len(id) != 16 {
-		t.Fatalf("span id length = %d, want 16", len(id))
-	}
-	if !IsValidSpanID(id) {
-		t.Fatalf("span id %q failed validation", id)
+	if !regexp.MustCompile(`^[0-9a-f]{16}$`).MatchString(id) {
+		t.Fatalf("span id %q is not 16 lowercase hex chars", id)
 	}
 }
 
@@ -55,26 +53,6 @@ func TestIsValidTraceID(t *testing.T) {
 		got := IsValidTraceID(tc.in)
 		if got != tc.want {
 			t.Errorf("IsValidTraceID(%q) = %v, want %v", tc.in, got, tc.want)
-		}
-	}
-}
-
-func TestIsValidSpanID(t *testing.T) {
-	cases := []struct {
-		in   string
-		want bool
-	}{
-		{"00f067aa0ba902b7", true},
-		{"0000000000000000", false},
-		{"00F067AA0BA902B7", false},
-		{"00f067aa0ba902b", false},
-		{"00f067aa0ba902b77", false},
-		{"", false},
-	}
-	for _, tc := range cases {
-		got := IsValidSpanID(tc.in)
-		if got != tc.want {
-			t.Errorf("IsValidSpanID(%q) = %v, want %v", tc.in, got, tc.want)
 		}
 	}
 }

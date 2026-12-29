@@ -180,9 +180,6 @@ type pruneStamp struct {
 }
 
 func (s *pruneStamp) oldestOf(path string) (time.Time, bool) {
-	if s == nil || s.Oldest == nil {
-		return time.Time{}, false
-	}
 	t, ok := s.Oldest[filepath.Base(path)]
 	return t, ok
 }

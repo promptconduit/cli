@@ -71,13 +71,7 @@ func (p *PiUploadParser) scan(extra string) []string {
 			files = append(files, file{path, h})
 		}
 	}
-	sort.SliceStable(files, func(i, j int) bool {
-		a, b := files[i].header, files[j].header
-		if a.Timestamp != b.Timestamp {
-			return a.Timestamp < b.Timestamp
-		}
-		return a.ID < b.ID
-	})
+	sort.SliceStable(files, func(i, j int) bool { return files[i].header.olderThan(files[j].header) })
 	p.owner = map[string]string{}
 	paths := make([]string, 0, len(files))
 	for _, f := range files {

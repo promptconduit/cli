@@ -200,19 +200,6 @@ func (m *Model) Embed(text string) ([]float32, error) {
 	return out, nil
 }
 
-// Cosine is the cosine similarity of two unit vectors (their dot product);
-// 0 when either is missing or their lengths differ.
-func Cosine(a, b []float32) float64 {
-	if len(a) == 0 || len(a) != len(b) {
-		return 0
-	}
-	var s float64
-	for i := range a {
-		s += float64(a[i]) * float64(b[i])
-	}
-	return s
-}
-
 // Name is the model's name (its directory name), which keys cached vectors.
 func (m *Model) Name() string { return m.name }
 

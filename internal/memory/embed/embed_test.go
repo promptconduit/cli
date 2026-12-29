@@ -94,9 +94,6 @@ func TestLoadAndEmbed(t *testing.T) {
 	if v, _ := m.Embed("zzz qqq"); v != nil {
 		t.Errorf("no known token: got %v, want nil", v)
 	}
-	if c := Cosine([]float32{0, 1}, []float32{0, 1}); c != 1 {
-		t.Errorf("cosine %v", c)
-	}
 }
 
 func TestLoadRejectsBadWeights(t *testing.T) {

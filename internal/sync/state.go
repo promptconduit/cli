@@ -53,8 +53,8 @@ func newStateManagerAt(statePath string) *StateManager {
 	if st, err := readState(statePath); err == nil {
 		sm.state = st
 	}
-	// A corrupt file loads as empty here (sync can still proceed), but Save
-	// refuses to overwrite it — see ErrStateCorrupt.
+	// A corrupt file loads as empty here (sync can still proceed); Save moves
+	// it aside before writing — see ErrStateCorrupt.
 	return sm
 }
 
@@ -170,8 +170,8 @@ func syncedAfter(a, b string) bool {
 }
 
 // Save persists the state to disk: lock, re-read, replay this process's
-// changes, write atomically. On a corrupt on-disk file it returns
-// ErrStateCorrupt and leaves the file as is.
+// changes, write atomically. A corrupt on-disk file is moved aside first;
+// Save returns ErrStateCorrupt only if that rename fails.
 func (sm *StateManager) Save() error {
 	if err := os.MkdirAll(filepath.Dir(sm.statePath), 0755); err != nil {
 		return err
@@ -249,14 +249,6 @@ func (sm *StateManager) GetSyncedInfo(path string) (SyncedFileInfo, bool) {
 	return info, ok
 }
 
-// ClearState clears all sync state
-func (sm *StateManager) ClearState() {
-	sm.apply(func(s *SyncState) {
-		s.SyncedFiles = make(map[string]SyncedFileInfo)
-		s.PendingUploads = make(map[string]PendingUploadInfo)
-	})
-}
-
 // GetPendingUpload returns pending upload info if one exists for the file with matching hash
 func (sm *StateManager) GetPendingUpload(path, hash string) (PendingUploadInfo, bool) {
 	if info, ok := sm.state.PendingUploads[path]; ok {
@@ -322,9 +314,6 @@ func (sm *StateManager) MarkPlanSynced(path string, info SyncedPlanInfo) {
 func (sm *StateManager) AddFailedSync(sessionID, filePath, errorMsg string) {
 	now := time.Now().UTC().Format(time.RFC3339)
 	sm.apply(func(s *SyncState) {
-		if s.FailedSyncs == nil {
-			s.FailedSyncs = make(map[string]FailedSyncInfo)
-		}
 		// Check if already exists to preserve retry count
 		if existing, ok := s.FailedSyncs[sessionID]; ok {
 			existing.RetryCount++

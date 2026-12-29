@@ -199,7 +199,7 @@ func (c *Client) recordFlushState(rep SpoolFlushReport) {
 		case failed:
 			st.LastResult = "error"
 			st.ConsecutiveFailures++
-			backoff := spoolBackoffBase << uint(minInt(st.ConsecutiveFailures-1, 10))
+			backoff := spoolBackoffBase << uint(min(st.ConsecutiveFailures-1, 10))
 			if backoff > spoolBackoffMax {
 				backoff = spoolBackoffMax
 			}
@@ -220,13 +220,6 @@ func (c *Client) recordFlushState(rep SpoolFlushReport) {
 			st.NextAttemptAt = time.Time{}
 		}
 	})
-}
-
-func minInt(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }
 
 // batchResponse is the batch endpoint's 2xx body.

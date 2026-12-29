@@ -17,8 +17,6 @@ var graphHTML []byte
 type Options struct {
 	// Addr is the listen address (e.g. "127.0.0.1:4320"). Required.
 	Addr string
-	// EventsPath overrides the events.jsonl path; empty uses the default.
-	EventsPath string
 	// Backfill is how many recent lines to seed before going live.
 	Backfill int
 }
@@ -27,7 +25,6 @@ type Options struct {
 // backed by a Hub tailing events.jsonl.
 type Server struct {
 	http *http.Server
-	hub  *Hub
 }
 
 // New builds a Server and starts the tail (bound to ctx).
@@ -35,11 +32,10 @@ func New(ctx context.Context, opts Options) (*Server, error) {
 	if opts.Addr == "" {
 		return nil, errors.New("addr is required")
 	}
-	hub := NewHub(ctx, opts.EventsPath, opts.Backfill)
+	hub := NewHub(ctx, opts.Backfill)
 
 	return &Server{
 		http: &http.Server{Addr: opts.Addr, Handler: newMux(hub), ReadHeaderTimeout: 5 * time.Second},
-		hub:  hub,
 	}, nil
 }
 

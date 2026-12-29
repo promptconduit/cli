@@ -214,7 +214,6 @@ func (s *Store) Sync(r Remote, key string) (SyncReport, error) {
 		return s.SaveSyncState(st)
 	}
 
-	// Push.
 	all, err := s.All()
 	if err != nil {
 		return rep, err
@@ -260,7 +259,6 @@ func (s *Store) Sync(r Remote, key string) (SyncReport, error) {
 		}
 	}
 
-	// Pull.
 	for page := 0; page < 100; page++ {
 		pg, err := r.Pull(rs.Cursor)
 		if err != nil {

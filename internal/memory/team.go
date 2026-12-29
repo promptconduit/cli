@@ -159,18 +159,6 @@ func teamsWithCursor(m map[string]*RemoteState, remoteKey string) []string {
 	return out
 }
 
-// TeamCursor is the saved pull position for a team (0 before the first pull).
-func (s *Store) TeamCursor(remoteKey, teamID string) int64 {
-	st, err := s.LoadSyncState()
-	if err != nil || st.Teams == nil {
-		return 0
-	}
-	if rs := st.Teams[teamKey(remoteKey, teamID)]; rs != nil {
-		return rs.Cursor
-	}
-	return 0
-}
-
 // PromotionRefusal says why a personal entry can't be proposed to a team, or
 // "" when it can.
 func (s *Store) PromotionRefusal(e Entry) error {

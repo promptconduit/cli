@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/promptconduit/cli/internal/client"
@@ -186,28 +185,5 @@ func maybeGC(dir string, maxAge time.Duration) {
 
 // gcDir deletes files in dir untouched for maxAge (held lock files excepted).
 func gcDir(dir string, maxAge time.Duration) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-maxAge)
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		if info.ModTime().Before(cutoff) {
-			p := filepath.Join(dir, e.Name())
-			if strings.HasSuffix(p, ".lock") {
-				// A lock file's mtime never changes while it's in use; only
-				// delete it if nobody holds it right now.
-				filelock.RemoveIfUnlocked(p)
-				continue
-			}
-			_ = os.Remove(p)
-		}
-	}
+	filelock.RemoveStale(dir, maxAge, time.Now(), "")
 }

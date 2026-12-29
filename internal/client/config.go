@@ -145,15 +145,6 @@ func ConfigDir() string {
 	return filepath.Dir(path)
 }
 
-// AllConfigPaths returns all possible config paths for display/debugging
-func AllConfigPaths() []string {
-	path := ConfigPath()
-	if path == "" {
-		return nil
-	}
-	return []string{path}
-}
-
 // LoadFileConfig loads the config file from disk
 func LoadFileConfig() (*FileConfig, error) {
 	path := ConfigPath()
@@ -342,12 +333,10 @@ func LoadConfig() *Config {
 		}
 	}
 
-	// Apply defaults
 	if cfg.APIURL == "" {
 		cfg.APIURL = DefaultAPIURL
 	}
 
-	// Check env timeout override
 	if timeoutStr := os.Getenv(EnvTimeout); timeoutStr != "" {
 		if timeout, err := strconv.Atoi(timeoutStr); err == nil && timeout > 0 {
 			cfg.TimeoutSeconds = timeout

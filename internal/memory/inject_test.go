@@ -25,7 +25,7 @@ func TestTopOrdersProjectThenKindThenNewest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, err := s.Top([]string{"acme/api", "API"}, 0)
+	got, err := s.TopRelevant([]string{"acme/api", "API"}, "", 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,11 +38,11 @@ func TestTopOrdersProjectThenKindThenNewest(t *testing.T) {
 		t.Fatalf("Top order:\n got %q\nwant %q", bodies, want)
 	}
 
-	got, _ = s.Top(nil, 0)
+	got, _ = s.TopRelevant(nil, "", 0)
 	if len(got) != 1 || got[0].Body != "portfolio decision" {
 		t.Fatalf("no scopes should give portfolio only, got %+v", got)
 	}
-	got, _ = s.Top([]string{"api"}, 2)
+	got, _ = s.TopRelevant([]string{"api"}, "", 2)
 	if len(got) != 2 {
 		t.Fatalf("limit 2, got %d", len(got))
 	}

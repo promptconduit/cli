@@ -131,11 +131,6 @@ func SpoolDue(target string, minCount int, maxAge time.Duration) bool {
 	return due
 }
 
-// SpoolInBackoff reports whether a recent failed flush asked flushers to wait.
-func SpoolInBackoff(target string) bool {
-	return LoadSpoolState(target).NextAttemptAt.After(time.Now())
-}
-
 // SpoolFlushing reports whether a live flusher currently holds target's lock
 // (a lock older than SpoolLockStale is a dead flusher's and doesn't count).
 func SpoolFlushing(target string) bool {

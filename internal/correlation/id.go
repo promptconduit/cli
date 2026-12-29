@@ -23,10 +23,7 @@ const (
 	zeroSpanID  = "0000000000000000"
 )
 
-var (
-	traceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
-	spanIDPattern  = regexp.MustCompile(`^[0-9a-f]{16}$`)
-)
+var traceIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
 
 // NewTraceID returns a fresh 16-byte trace ID encoded as 32 lowercase hex chars.
 // The all-zero value is rejected per the W3C spec; on the astronomically
@@ -65,9 +62,4 @@ func NewSpanID() string {
 // IsValidTraceID reports whether s is a non-zero 32-char lowercase hex string.
 func IsValidTraceID(s string) bool {
 	return s != zeroTraceID && traceIDPattern.MatchString(s)
-}
-
-// IsValidSpanID reports whether s is a non-zero 16-char lowercase hex string.
-func IsValidSpanID(s string) bool {
-	return s != zeroSpanID && spanIDPattern.MatchString(s)
 }

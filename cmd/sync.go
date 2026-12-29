@@ -139,7 +139,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 		return enc.Encode(claudeRetentionReport())
 	}
 
-	// Load config
 	config := client.LoadConfig()
 	if err := checkSyncAllowed(config); err != nil {
 		return err
@@ -173,7 +172,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 		}
 	}
 
-	// Initialize state manager
 	stateManager, err := sync.NewStateManager()
 	if err != nil {
 		return fmt.Errorf("failed to initialize state manager: %w", err)
@@ -193,7 +191,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 		toolsToSync = args
 	}
 
-	// Parse since date if provided
 	var sinceTime time.Time
 	if syncSince != "" {
 		parsed, err := time.Parse("2006-01-02", syncSince)
@@ -203,7 +200,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 		sinceTime = parsed
 	}
 
-	// Create API client
 	apiClient := client.NewClient(config, Version)
 
 	totalSynced := 0
@@ -230,7 +226,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 
 		fmt.Printf("📁 Found %d transcript(s) for %s\n", len(files), tool)
 
-		syncedThisRun := 0
 		// Per-transcript upload lock, held from parse through upload; released
 		// at the top of the next iteration (every `continue` path included).
 		releaseFile := func() {}
@@ -238,7 +233,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 			releaseFile()
 			releaseFile = func() {}
 
-			// Apply limit
 			if syncLimit > 0 && totalSynced >= syncLimit {
 				break
 			}
@@ -273,7 +267,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 				continue
 			}
 
-			// Check since date
 			if !sinceTime.IsZero() {
 				fileTime, err := time.Parse(time.RFC3339, conversation.StartedAt)
 				if err == nil && fileTime.Before(sinceTime) {
@@ -339,7 +332,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 				continue
 			}
 
-			// Mark as synced
 			stateManager.MarkSynced(filePath, sync.SyncedFileInfo{
 				Hash:           conversation.SourceFileHash,
 				ConversationID: resp.ConversationID,
@@ -353,7 +345,6 @@ func runSync(cmd *cobra.Command, args []string) error {
 			fmt.Printf("  %s %s: %s (%d messages)\n", statusIcon, resp.Status, displayName, resp.MessageCount)
 
 			totalSynced++
-			syncedThisRun++
 		}
 		releaseFile()
 	}
@@ -361,14 +352,12 @@ func runSync(cmd *cobra.Command, args []string) error {
 	// Plan files ride along with every full sync.
 	plansSynced := syncPlans(apiClient, stateManager, "")
 
-	// Save state
 	if !syncDryRun {
 		if err := stateManager.Save(); err != nil {
 			fmt.Printf("⚠️  Failed to save sync state: %v\n", err)
 		}
 	}
 
-	// Print summary
 	fmt.Println()
 	if syncDryRun {
 		fmt.Printf("Dry run complete: %d transcript(s) would be synced\n", totalSynced)
@@ -443,7 +432,7 @@ func syncPlans(apiClient *client.Client, stateManager *sync.StateManager, scopeT
 			Filename:       plan.Name,
 			Content:        string(plan.Content),
 			SourceFileHash: plan.Hash,
-			ModifiedAt:     plan.ModifiedAt,
+			ModifiedAt:     plan.ModifiedAt.UTC().Format(time.RFC3339),
 		})
 		if err != nil {
 			fmt.Printf("  ❌ plan %s: %v\n", plan.Name, err)
@@ -509,7 +498,6 @@ func buildRawSyncRequest(conv *sync.ParsedConversation) *client.RawTranscriptSyn
 
 // syncChunked uploads a large transcript using chunked upload with resume support
 func syncChunked(apiClient *client.Client, conv *sync.ParsedConversation, stateManager *sync.StateManager, filePath string) (*client.TranscriptSyncResponse, error) {
-	// Calculate number of chunks
 	totalMessages := len(conv.Messages)
 	numChunks := (totalMessages + CHUNK_SIZE - 1) / CHUNK_SIZE
 
@@ -547,7 +535,6 @@ func syncChunked(apiClient *client.Client, conv *sync.ParsedConversation, stateM
 
 		uploadID = initResp.UploadID
 
-		// Track this pending upload
 		stateManager.SetPendingUpload(filePath, sync.PendingUploadInfo{
 			UploadID:       uploadID,
 			SourceFileHash: conv.SourceFileHash,
@@ -590,10 +577,8 @@ func syncChunked(apiClient *client.Client, conv *sync.ParsedConversation, stateM
 			return nil, fmt.Errorf("failed to upload chunk %d/%d: %w", chunkIndex+1, numChunks, err)
 		}
 
-		// Update progress
 		stateManager.UpdatePendingUploadProgress(filePath, chunkIndex+1)
 
-		// Progress indicator
 		fmt.Printf("    chunk %d/%d ✓\n", chunkIndex+1, numChunks)
 	}
 
@@ -794,12 +779,10 @@ func syncOneTranscript(config *client.Config, stateManager *sync.StateManager, f
 		return fmt.Errorf("failed to parse transcript: %w", err)
 	}
 
-	// Skip empty transcripts
 	if len(conversation.Messages) == 0 {
 		return nil
 	}
 
-	// Create API client
 	apiClient := client.NewClient(config, Version)
 
 	// Check file size for chunking decision
@@ -811,7 +794,6 @@ func syncOneTranscript(config *client.Config, stateManager *sync.StateManager, f
 	// Determine if we should use chunked upload
 	useChunked := len(conversation.Messages) > CHUNKED_THRESHOLD || fileSize > CHUNKED_SIZE_THRESHOLD
 
-	// Upload
 	resp, err := uploadConversation(apiClient, conversation, func() (*client.TranscriptSyncResponse, error) {
 		if useChunked {
 			return syncChunked(apiClient, conversation, stateManager, filePath)

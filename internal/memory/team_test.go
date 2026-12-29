@@ -101,7 +101,12 @@ func TestDropTeamsExceptTombstonesLeftTeams(t *testing.T) {
 	if len(live) != 1 || live[0].Team != teamA {
 		t.Fatalf("live = %+v", live)
 	}
-	if s.TeamCursor("api", "org-b") != 0 || s.TeamCursor("api", teamA) != 1 {
+	st, err := s.LoadSyncState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept := st.Teams[teamKey("api", teamA)]
+	if st.Teams[teamKey("api", "org-b")] != nil || kept == nil || kept.Cursor != 1 {
 		t.Fatal("cursor of the team left should be forgotten, the other kept")
 	}
 }

@@ -412,19 +412,6 @@ func (s *Store) CountProposals() (ProposalCounts, error) {
 	return c, nil
 }
 
-// GetProposal reads one proposal by id (case-insensitive).
-func (s *Store) GetProposal(id string) (Proposal, error) {
-	pf, err := s.readProposals()
-	if err != nil {
-		return Proposal{}, err
-	}
-	i := findProposal(pf.Proposals, id)
-	if i < 0 {
-		return Proposal{}, fmt.Errorf("%w: %s", ErrProposalNotFound, strings.TrimSpace(id))
-	}
-	return pf.Proposals[i], nil
-}
-
 func findProposal(ps []Proposal, id string) int {
 	id = strings.ToUpper(strings.TrimSpace(id))
 	for i := range ps {

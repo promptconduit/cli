@@ -9,10 +9,7 @@ type ParsedConversation struct {
 	StartedAt        string
 	EndedAt          string
 	RepoName         string
-	Branch           string
 	WorkingDirectory string
-	PrimaryModel     string
-	CLIVersion       string
 	SourceFilePath   string
 	SourceFileHash   string
 	Messages         []ParsedMessage
@@ -34,10 +31,7 @@ type ParsedMessage struct {
 	ToolResultSuccess *bool
 	Timestamp         string
 	SequenceNumber    int
-	GitBranch         string
-	GitCommit         string
 	Cwd               string
-	AttachmentCount   int
 	RawJSON           string // Original JSONL line for server-side categorization
 }
 
@@ -87,15 +81,6 @@ type SyncedFileInfo struct {
 	// state, or a sync path that doesn't record them).
 	SourceModTime int64 `json:"source_mtime,omitempty"`
 	SourceSize    int64 `json:"source_size,omitempty"`
-}
-
-// SyncResult holds the result of syncing a single file
-type SyncResult struct {
-	FilePath       string
-	ConversationID string
-	MessageCount   int
-	Status         string // created, updated, skipped, error
-	Error          error
 }
 
 // Parser is the interface for tool-specific transcript parsers

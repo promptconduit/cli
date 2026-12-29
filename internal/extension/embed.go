@@ -20,14 +20,6 @@ import (
 //go:embed embedded/promptconduit-cost.vsix
 var vsix []byte
 
-// VSIXFileName is the filename used when the embedded extension is written to
-// disk for an editor's `--install-extension` CLI to read.
-const VSIXFileName = "promptconduit-cost.vsix"
-
-// Bytes returns the embedded .vsix contents (the bytes we write to a temp file
-// and hand to the editor CLI).
-func Bytes() []byte { return vsix }
-
 var (
 	versionOnce sync.Once
 	versionVal  string

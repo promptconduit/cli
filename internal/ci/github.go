@@ -25,7 +25,6 @@ type Run struct {
 	UpdatedAt    time.Time `json:"updated_at"`
 	Conclusion   string    `json:"conclusion"`
 	RunAttempt   int       `json:"run_attempt"`
-	HTMLURL      string    `json:"html_url"`
 	PullRequests []struct {
 		Number int `json:"number"`
 	} `json:"pull_requests"`
@@ -37,12 +36,9 @@ type Run struct {
 // Job is one job attempt.
 type Job struct {
 	ID           int64     `json:"id"`
-	RunID        int64     `json:"run_id"`
 	RunAttempt   int       `json:"run_attempt"`
 	Name         string    `json:"name"`
 	WorkflowName string    `json:"workflow_name"`
-	HeadSHA      string    `json:"head_sha"`
-	HeadBranch   string    `json:"head_branch"`
 	Labels       []string  `json:"labels"`
 	RunnerName   string    `json:"runner_name"`
 	StartedAt    time.Time `json:"started_at"`

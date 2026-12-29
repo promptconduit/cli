@@ -36,12 +36,7 @@ const sampleTraces = `{
 }`
 
 func TestOTLPTracesHandler(t *testing.T) {
-	dir, err := os.MkdirTemp("", "collect-test-*")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-
+	dir := t.TempDir()
 	store, err := OpenStore(dir)
 	if err != nil {
 		t.Fatal(err)
@@ -104,9 +99,7 @@ func TestOTLPTracesHandler(t *testing.T) {
 }
 
 func TestOTLPRejectsNonJSON(t *testing.T) {
-	dir, _ := os.MkdirTemp("", "collect-test-*")
-	defer func() { _ = os.RemoveAll(dir) }()
-	store, _ := OpenStore(dir)
+	store, _ := OpenStore(t.TempDir())
 	defer func() { _ = store.Close() }()
 
 	handler := newOTLPHandler(store, signalTraces)
@@ -120,9 +113,7 @@ func TestOTLPRejectsNonJSON(t *testing.T) {
 }
 
 func TestOTLPRejectsGET(t *testing.T) {
-	dir, _ := os.MkdirTemp("", "collect-test-*")
-	defer func() { _ = os.RemoveAll(dir) }()
-	store, _ := OpenStore(dir)
+	store, _ := OpenStore(t.TempDir())
 	defer func() { _ = store.Close() }()
 
 	handler := newOTLPHandler(store, signalTraces)

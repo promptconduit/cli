@@ -12,22 +12,13 @@ func TestDiffShortstat(t *testing.T) {
 		t.Skip("git not available")
 	}
 	dir := t.TempDir()
-	run := func(args ...string) {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = dir
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v\n%s", args, err, out)
-		}
-	}
-	run("init", "-q")
+	git(t, dir, "init", "-q")
 	file := filepath.Join(dir, "a.txt")
 	if err := os.WriteFile(file, []byte("one\ntwo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run("add", ".")
-	run("commit", "-q", "-m", "init")
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "init")
 
 	// Clean tree.
 	files, ins, del, ok := DiffShortstat(dir)

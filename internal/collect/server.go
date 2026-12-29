@@ -64,7 +64,6 @@ func New(opts Options) (*Collector, error) {
 	// Accept-and-discard metrics for now so emitters that ship all three
 	// signals don't error out — we just don't expose them in the UI yet.
 	otlpMux.HandleFunc("/v1/metrics", okHandler)
-	otlpMux.HandleFunc("/", notFoundHandler)
 
 	dashMux := http.NewServeMux()
 	mountDashboard(dashMux, store)
@@ -133,8 +132,4 @@ func okHandler(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write([]byte(`{}`))
-}
-
-func notFoundHandler(w http.ResponseWriter, _ *http.Request) {
-	http.Error(w, "not found", http.StatusNotFound)
 }

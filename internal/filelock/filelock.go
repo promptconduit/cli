@@ -14,6 +14,8 @@ package filelock
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -47,4 +49,30 @@ func RemoveIfUnlocked(lockPath string) bool {
 // share it; it excludes Exclusive holders. release is always safe to call.
 func Shared(lockPath string, wait time.Duration) (release func(), ok bool) {
 	return acquire(lockPath, false, wait)
+}
+
+// RemoveStale deletes the files in dir last modified more than maxAge before
+// now, except one named keep ("" keeps none). A lock file's mtime never changes
+// while it's in use, so a .lock is removed only if nobody holds it.
+func RemoveStale(dir string, maxAge time.Duration, now time.Time, keep string) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	cutoff := now.Add(-maxAge)
+	for _, e := range entries {
+		if e.IsDir() || e.Name() == keep {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil || !info.ModTime().Before(cutoff) {
+			continue
+		}
+		p := filepath.Join(dir, e.Name())
+		if strings.HasSuffix(p, ".lock") {
+			RemoveIfUnlocked(p)
+			continue
+		}
+		_ = os.Remove(p)
+	}
 }

@@ -65,15 +65,10 @@ func ResolveScope(repoName, flag, cwd string) (Scope, string, error) {
 	}
 }
 
-// SkillDir returns the directory for a named skill under the given base.
-// Layout: <base>/<name>/
-func SkillDir(base, name string) string {
-	return filepath.Join(base, name)
-}
-
-// SkillFile returns the canonical SKILL.md path for a named skill.
+// SkillFile returns the canonical SKILL.md path for a named skill:
+// <base>/<name>/SKILL.md.
 func SkillFile(base, name string) string {
-	return filepath.Join(SkillDir(base, name), "SKILL.md")
+	return filepath.Join(base, name, "SKILL.md")
 }
 
 // DetectGitRoot walks up from dir looking for a .git entry. Returns "" if

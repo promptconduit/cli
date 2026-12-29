@@ -10,8 +10,6 @@ import (
 	"github.com/promptconduit/cli/internal/filelock"
 )
 
-func chtimes(p string, t time.Time) error { return os.Chtimes(p, t, t) }
-
 func exists(p string) bool {
 	_, err := os.Stat(p)
 	return err == nil
@@ -106,7 +104,7 @@ func TestStateGCKeepsHeldLockFiles(t *testing.T) {
 
 	old := time.Now().Add(-2 * stateMaxAge)
 	for _, p := range []string{stateLockPath("held"), stateLockPath("free")} {
-		if err := chtimes(p, old); err != nil {
+		if err := os.Chtimes(p, old, old); err != nil {
 			t.Fatal(err)
 		}
 	}

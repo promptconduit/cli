@@ -49,7 +49,6 @@ func Tail(ctx context.Context, path string, backfill int) <-chan []byte {
 				offset = off
 			}
 		} else {
-			// Start at end of file.
 			end, err := f.Seek(0, io.SeekEnd)
 			if err == nil {
 				offset = end
@@ -59,7 +58,6 @@ func Tail(ctx context.Context, path string, backfill int) <-chan []byte {
 		lastInode, _ := inodeOf(path)
 		lastSize := offset
 
-		// Polling loop.
 		reader := bufio.NewReader(f)
 		ticker := time.NewTicker(TailPollInterval)
 		defer ticker.Stop()
@@ -81,7 +79,6 @@ func Tail(ctx context.Context, path string, backfill int) <-chan []byte {
 			currentInode, _ := inodeOf(path)
 			rotated := (lastInode != 0 && currentInode != 0 && currentInode != lastInode) || info.Size() < lastSize
 			if rotated {
-				// Reopen.
 				_ = f.Close()
 				f, err = os.Open(path)
 				if err != nil {

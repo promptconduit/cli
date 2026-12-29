@@ -26,7 +26,7 @@ type PlanFile struct {
 	Name       string // file basename, e.g. "swift-blazing-hopper.md"
 	Content    []byte
 	Hash       string // SHA256 of content, the dedup key
-	ModifiedAt string // RFC3339
+	ModifiedAt time.Time
 	SessionID  string // owning session, "" when unresolved
 }
 
@@ -77,10 +77,10 @@ func DiscoverPlans() ([]PlanFile, error) {
 			Name:       e.Name(),
 			Content:    content,
 			Hash:       hash,
-			ModifiedAt: info.ModTime().UTC().Format(time.RFC3339),
+			ModifiedAt: info.ModTime(),
 		})
 	}
-	sort.Slice(plans, func(i, j int) bool { return plans[i].ModifiedAt > plans[j].ModifiedAt })
+	sort.Slice(plans, func(i, j int) bool { return plans[i].ModifiedAt.After(plans[j].ModifiedAt) })
 	return plans, nil
 }
 
@@ -89,13 +89,13 @@ func DiscoverPlans() ([]PlanFile, error) {
 // (pass the session's own transcript for the auto-sync case, or a recent set
 // for a full sync). Returns "" when no transcript mentions the plan.
 func AssociatePlanSession(plan PlanFile, candidates []string) string {
-	needle := []byte(plan.Path)
-	// The path may also appear ~-abbreviated or just by basename in reminders;
-	// basename is unique enough (slugs are random) and cheap to scan for.
-	baseNeedle := []byte(plan.Name)
+	// The path may appear in full, ~-abbreviated or just by basename in
+	// reminders; the basename is in all three and unique enough (slugs are
+	// random).
+	needle := []byte(plan.Name)
 
 	for _, tp := range candidates {
-		if transcriptMentions(tp, needle, baseNeedle) {
+		if transcriptMentions(tp, needle) {
 			return strings.TrimSuffix(filepath.Base(tp), ".jsonl")
 		}
 	}
@@ -110,17 +110,13 @@ func RecentTranscripts(parser Parser, plan PlanFile, windowHours int) []string {
 	if err != nil {
 		return nil
 	}
-	planTime, err := time.Parse(time.RFC3339, plan.ModifiedAt)
-	if err != nil {
-		return paths // unparseable mtime: scan everything rather than nothing
-	}
 	var out []string
 	for _, p := range paths {
 		info, err := os.Stat(p)
 		if err != nil {
 			continue
 		}
-		d := info.ModTime().Sub(planTime)
+		d := info.ModTime().Sub(plan.ModifiedAt)
 		if d < 0 {
 			d = -d
 		}
@@ -131,9 +127,9 @@ func RecentTranscripts(parser Parser, plan PlanFile, windowHours int) []string {
 	return out
 }
 
-// transcriptMentions reports whether the transcript contains either needle.
+// transcriptMentions reports whether the transcript contains needle.
 // Streams line-by-line so huge transcripts don't load into memory.
-func transcriptMentions(path string, needles ...[]byte) bool {
+func transcriptMentions(path string, needle []byte) bool {
 	f, err := os.Open(path)
 	if err != nil {
 		return false
@@ -143,11 +139,8 @@ func transcriptMentions(path string, needles ...[]byte) bool {
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 0, 1024*1024), 32*1024*1024)
 	for scanner.Scan() {
-		line := scanner.Bytes()
-		for _, n := range needles {
-			if len(n) > 0 && bytes.Contains(line, n) {
-				return true
-			}
+		if bytes.Contains(scanner.Bytes(), needle) {
+			return true
 		}
 	}
 	return false
