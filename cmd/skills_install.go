@@ -38,6 +38,9 @@ var skillsInstallCmd = &cobra.Command{
 skills directory. Tracks the install in a local manifest so it can be
 safely uninstalled later.
 
+Inside a repo, --all skips skills that belong to another repo: run it there,
+or pass --scope global to install every approved skill in ~/.claude/skills.
+
 The argument is matched as a UUID first, falling back to skill name. If
 multiple skills share the same name (common after re-running 'generate'),
 the command errors with each candidate's UUID so you can disambiguate.
@@ -233,9 +236,22 @@ func runSkillsInstall(cmd *cobra.Command, args []string) error {
 		targets = []map[string]interface{}{skill}
 	}
 
+	// Another repo's skill has no place in this one. A skill asked for by name
+	// is installed wherever the user is.
+	skipOther := func(string) bool { return false }
+	if skillsInstallAll && skillsInstallScope != string(skillspkg.ScopeGlobal) {
+		cwd, _ := os.Getwd()
+		skipOther = otherRepoSkills(cwd)
+	}
+
 	installed, skipped, failed := 0, 0, 0
 	for _, skill := range targets {
 		name, _ := skill["name"].(string)
+		if repoName, _ := skill["repo_name"].(string); skipOther(repoName) {
+			cmd.Printf("  [SKIP] %s — belongs to %s, run this in that repo\n", name, repoName)
+			skipped++
+			continue
+		}
 		switch err := installOne(cmd, apiClient, manifest, skill); {
 		case err == nil:
 			installed++

@@ -13,7 +13,8 @@ var pruneCmd = &cobra.Command{
 	Use:   "prune",
 	Short: "Trim local hook history older than the retention window",
 	Long: `Remove locally-captured events older than the configured retention window
-from ~/.promptconduit/events.jsonl (and the hook-events trace).
+from the local event log in ~/.promptconduit: events.jsonl, its closed files
+(events-<time>.jsonl) and the hook-events trace.
 
 Events within the retention window are ALWAYS kept — prune can only ever remove
 already-expired data. The window defaults to 30 days and is configurable:
@@ -22,9 +23,9 @@ already-expired data. The window defaults to 30 days and is configurable:
   promptconduit config set --event-log-retention-days=-1   # keep forever
 
 The CLI also prunes automatically in the background once the log grows past
-500 MB. To avoid rewriting a large log all day, a window of 30 days or more may be
-exceeded by up to a day before that happens. This command removes every expired
-event right away.`,
+500 MB. It deletes a closed file (64 MB) once everything in it has expired, so the
+oldest events can outstay the window until then. This command removes every
+expired event right away.`,
 	SilenceUsage:  true,
 	SilenceErrors: true,
 	RunE:          runPrune,

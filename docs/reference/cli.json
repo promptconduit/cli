@@ -1354,7 +1354,7 @@
       "path": "promptconduit mcp",
       "usage": "promptconduit mcp [flags]",
       "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
-      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, cost_report, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
       "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
       "flags": [
         {
@@ -1888,13 +1888,33 @@
       "path": "promptconduit prune",
       "usage": "promptconduit prune [flags]",
       "short": "Trim local hook history older than the retention window",
-      "long": "Remove locally-captured events older than the configured retention window\nfrom ~/.promptconduit/events.jsonl (and the hook-events trace).\n\nEvents within the retention window are ALWAYS kept — prune can only ever remove\nalready-expired data. The window defaults to 30 days and is configurable:\n\n  promptconduit config set --event-log-retention-days=90   # keep 90 days\n  promptconduit config set --event-log-retention-days=-1   # keep forever\n\nThe CLI also prunes automatically in the background once the log grows past\n500 MB. To avoid rewriting a large log all day, a window of 30 days or more may be\nexceeded by up to a day before that happens. This command removes every expired\nevent right away.",
+      "long": "Remove locally-captured events older than the configured retention window\nfrom the local event log in ~/.promptconduit: events.jsonl, its closed files\n(events-<time>.jsonl) and the hook-events trace.\n\nEvents within the retention window are ALWAYS kept — prune can only ever remove\nalready-expired data. The window defaults to 30 days and is configurable:\n\n  promptconduit config set --event-log-retention-days=90   # keep 90 days\n  promptconduit config set --event-log-retention-days=-1   # keep forever\n\nThe CLI also prunes automatically in the background once the log grows past\n500 MB. It deletes a closed file (64 MB) once everything in it has expired, so the\noldest events can outstay the window until then. This command removes every\nexpired event right away.",
       "example": "promptconduit prune --dry-run\npromptconduit prune",
       "flags": [
         {
           "name": "dry-run",
           "type": "bool",
           "usage": "Report what would be removed without changing any files"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit report",
+      "usage": "promptconduit report [flags]",
+      "short": "What Claude Code cost you, by day, model and repo (100% local)",
+      "long": "Print what Claude Code cost over the last --days days, by day, model and repo.\n\nIt reads the transcripts Claude Code already keeps in ~/.claude/projects,\nsubagents included, so it works without hooks, setup or an account. It makes no\nnetwork request and sends no telemetry.\n\nAmounts are USD at API list rates. On a Pro or Max plan they show what the same\nusage would cost on the API, not what you pay. Claude Code deletes transcripts\nafter 30 days unless you raise cleanupPeriodDays in its settings, so a longer\nwindow may find nothing older.\n\nTo run it without installing the CLI:\n  curl -fsSL https://promptconduit.dev/report | bash",
+      "example": "promptconduit report\npromptconduit report --days 7\npromptconduit report --json",
+      "flags": [
+        {
+          "name": "days",
+          "type": "int",
+          "default": "30",
+          "usage": "number of local days to include (1-365)"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of tables"
         }
       ]
     },
@@ -2202,12 +2222,12 @@
       "path": "promptconduit skills install",
       "usage": "promptconduit skills install [name|uuid] [flags]",
       "short": "Install a skill into .claude/skills/<name>/SKILL.md",
-      "long": "Download a skill from the platform and write it to the Claude Code\nskills directory. Tracks the install in a local manifest so it can be\nsafely uninstalled later.\n\nThe argument is matched as a UUID first, falling back to skill name. If\nmultiple skills share the same name (common after re-running 'generate'),\nthe command errors with each candidate's UUID so you can disambiguate.\n\nIf PromptConduit is set up in Pi (its Pi package, or install pi), the skill is also linked into\n.agents/skills/<name>, where Pi finds it as /skill:<name>.\n\nWith --org, installs the team's bundle for this checkout's repo instead:\nevery teammate's approved skills for the repo, merged, written as\n.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.\nTeam skills that have left the bundle are removed unless you edited them.\n\nExamples:\n  promptconduit skills install --org acme\n  promptconduit skills install --org acme --repo api\n  promptconduit skills install shipping-features\n  promptconduit skills install shipping-features --scope project\n  promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45\n  promptconduit skills install --all\n  promptconduit skills install shipping-features --force   # overwrite local edits",
+      "long": "Download a skill from the platform and write it to the Claude Code\nskills directory. Tracks the install in a local manifest so it can be\nsafely uninstalled later.\n\nInside a repo, --all skips skills that belong to another repo: run it there,\nor pass --scope global to install every approved skill in ~/.claude/skills.\n\nThe argument is matched as a UUID first, falling back to skill name. If\nmultiple skills share the same name (common after re-running 'generate'),\nthe command errors with each candidate's UUID so you can disambiguate.\n\nIf PromptConduit is set up in Pi (its Pi package, or install pi), the skill is also linked into\n.agents/skills/<name>, where Pi finds it as /skill:<name>.\n\nWith --org, installs the team's bundle for this checkout's repo instead:\nevery teammate's approved skills for the repo, merged, written as\n.claude/skills/INDEX.md plus one .claude/skills/<name>/SKILL.md per skill.\nTeam skills that have left the bundle are removed unless you edited them.\n\nExamples:\n  promptconduit skills install --org acme\n  promptconduit skills install --org acme --repo api\n  promptconduit skills install shipping-features\n  promptconduit skills install shipping-features --scope project\n  promptconduit skills install cc9f1eff-487c-4ff6-b542-5814ba815d45\n  promptconduit skills install --all\n  promptconduit skills install shipping-features --force   # overwrite local edits",
       "flags": [
         {
           "name": "all",
           "type": "bool",
-          "usage": "Install every approved skill"
+          "usage": "Install every approved skill, except other repos' skills (--scope global includes them)"
         },
         {
           "name": "force",

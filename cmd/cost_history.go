@@ -602,6 +602,7 @@ func runCostHistory(cmd *cobra.Command, args []string) error {
 	if unpriced > 0 {
 		_, _ = fmt.Fprintf(out, "%d request(s) used a model not in the rate table (%s): tokens are counted, cost is not.\n",
 			unpriced, formatModelCounts(mergeModelCounts(days)))
+		printRouterNote(out, modelNames(mergeModelCounts(days))...)
 	}
 	if n, models := mergeFallbacks(days); n > 0 {
 		_, _ = fmt.Fprintf(out, "%d request(s) used a model with no rates of its own, so their cost is a guess (%s).\n", n, formatFallbacks(models))

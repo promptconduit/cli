@@ -28,6 +28,12 @@ import (
 // a day of records, not minutes. A shorter retention, a lowered one and the
 // explicit `promptconduit prune` never wait.
 //
+// The event log is a series of segments (see segments.go). Its size is that of
+// all of them, and a segment closed before the window is deleted as a whole
+// file. Only a log from before segments (see legacySize) is
+// rewritten by an automatic pass; the rest of this comment is about that and
+// the hook-events trace.
+//
 // The prune is a full-file atomic rewrite (temp + rename), so it never leaves a
 // half-written log. It never runs on the hook hot path: the hook only calls
 // NeedsPrune (a few stats) and hands the rewrite to a detached subprocess. A
@@ -36,7 +42,10 @@ import (
 // from being re-scanned on every event: the stamp records when the file's
 // oldest record leaves the window, and no pass touches that file before then.
 
-// EventsCeiling is the soft size ceiling for events.jsonl. The retention window
+// legacySize reports whether a file is so big that it predates segments.
+func legacySize(size int64) bool { return size > 2*SegmentBytes }
+
+// EventsCeiling is the soft size ceiling for the whole event log. The retention window
 // always wins: records inside it are kept even past this. Older records are
 // trimmed oldest-first only once the file grows beyond it.
 const EventsCeiling int64 = 500 * 1024 * 1024 // 500 MB
@@ -104,10 +113,64 @@ type prunedFile struct {
 }
 
 func prunedFiles() []prunedFile {
-	return []prunedFile{
-		{EventsJSONLPath(), EventsCeiling, envelopeCapturedAt},
-		{HookEventsPath(), hookEventsCeiling, hookEventTimestamp},
+	return []prunedFile{{HookEventsPath(), hookEventsCeiling, hookEventTimestamp}}
+}
+
+// logFile is one file of the event log; closed is zero for the live file.
+type logFile struct {
+	segment
+	size int64
+}
+
+func (f logFile) expired(cutoff time.Time) bool {
+	return !f.closed.IsZero() && f.closedBefore(cutoff)
+}
+
+// eventLogFiles stats every file of the event log, oldest first.
+func eventLogFiles() (files []logFile, total int64) {
+	segs, _ := segmentsOf(EventsJSONLPath())
+	for _, s := range append(segs, segment{path: EventsJSONLPath()}) {
+		if info, err := os.Stat(s.path); err == nil {
+			files = append(files, logFile{s, info.Size()})
+			total += info.Size()
+		}
 	}
+	return files, total
+}
+
+// pruneEventLog drops expired records, oldest first, while the log is over
+// target. rewrite also takes them out of ordinary segments and the live file,
+// which an automatic pass leaves until a whole segment has expired. Called with
+// writeMu and the prune lock held.
+func pruneEventLog(target int64, cutoff time.Time, rewrite bool) int {
+	files, total := eventLogFiles()
+	removed := 0
+	for _, f := range files {
+		if total <= target {
+			break
+		}
+		if f.expired(cutoff) {
+			n, _ := countExpired(f.path, time.Time{}, envelopeCapturedAt)
+			if os.Remove(f.path) == nil {
+				removed += n
+				total -= f.size
+			}
+			continue
+		}
+		if !rewrite && !legacySize(f.size) {
+			break // nothing newer has expired either
+		}
+		if oldest, ok := oldestRecordTime(f.path, envelopeCapturedAt); rewrite || !ok || oldest.Before(cutoff) {
+			removed += pruneFile(f.path, 0, max(0, target-(total-f.size)), cutoff, envelopeCapturedAt)
+			if info, err := os.Stat(f.path); err == nil {
+				total -= f.size - info.Size()
+			}
+		}
+		if !rewrite {
+			break
+		}
+	}
+	return removed
 }
 
 // NeedsPrune reports whether an automatic retention pass is due: retention is
@@ -122,11 +185,7 @@ func NeedsPrune(retentionDays int) bool {
 	}
 	window := time.Duration(retentionDays) * 24 * time.Hour
 	var st *pruneStamp
-	due := false
-	for _, pf := range prunedFiles() {
-		if !fileOverCeiling(pf.path, pf.ceiling) {
-			continue
-		}
+	stampDue := func(path string) bool {
 		if st == nil {
 			st = loadPruneStamp()
 		}
@@ -138,11 +197,16 @@ func NeedsPrune(retentionDays int) bool {
 		if retentionDays >= pruneSlackMinDays && st.RetentionDays > 0 && retentionDays >= st.RetentionDays {
 			slack = pruneSlack
 		}
-		if oldest, ok := st.oldestOf(pf.path); ok && !oldest.Before(nowUTC().Add(-window-slack)) {
-			continue
-		}
-		due = true
-		break
+		oldest, ok := st.oldestOf(path)
+		return !ok || oldest.Before(nowUTC().Add(-window-slack))
+	}
+	due := false
+	for _, pf := range prunedFiles() {
+		due = due || fileOverCeiling(pf.path, pf.ceiling) && stampDue(pf.path)
+	}
+	if files, total := eventLogFiles(); !due && total > EventsCeiling {
+		oldest := files[0]
+		due = oldest.expired(nowUTC().Add(-window)) || legacySize(oldest.size) && stampDue(oldest.path)
 	}
 	if !due {
 		return false
@@ -282,6 +346,15 @@ func Prune(retentionDays int) int {
 
 	st := &pruneStamp{Oldest: map[string]time.Time{}, RetentionDays: retentionDays}
 	removed := 0
+	if _, total := eventLogFiles(); total > EventsCeiling {
+		removed = pruneEventLog(pruneTarget(EventsCeiling), cutoff, false)
+	}
+	// The oldest file's oldest record bounds the next useful pass over the log.
+	if files, _ := eventLogFiles(); len(files) > 0 {
+		if oldest, ok := oldestRecordTime(files[0].path, envelopeCapturedAt); ok && !oldest.Before(cutoff) {
+			st.Oldest[filepath.Base(files[0].path)] = oldest
+		}
+	}
 	for _, pf := range prunedFiles() {
 		if oldest, ok := oldestRecordTime(pf.path, pf.tsOf); ok && !oldest.Before(cutoff) {
 			st.Oldest[filepath.Base(pf.path)] = oldest
@@ -320,7 +393,7 @@ func PruneExpired(retentionDays int) (int, error) {
 	defer writeMu.Unlock()
 
 	// trigger/target 0 force the trim loop to drop every expired record.
-	removed := pruneFile(EventsJSONLPath(), 0, 0, cutoff, envelopeCapturedAt)
+	removed := pruneEventLog(0, cutoff, true)
 	removed += pruneFile(HookEventsPath(), 0, 0, cutoff, hookEventTimestamp)
 	return removed, nil
 }
@@ -347,9 +420,9 @@ func sweepStaleTemps() {
 // RetentionStats summarizes local hook history against a retention window.
 type RetentionStats struct {
 	RetentionDays int   // effective window; 0 means keep forever
-	EventsTotal   int   // records in events.jsonl
-	EventsExpired int   // events.jsonl records older than the window
-	EventsBytes   int64 // size of events.jsonl on disk
+	EventsTotal   int   // records in the event log
+	EventsExpired int   // event-log records older than the window
+	EventsBytes   int64 // size of the event log on disk, all segments
 	HookTotal     int   // records in the hook-events trace
 	HookExpired   int   // hook-events records older than the window
 }
@@ -358,17 +431,23 @@ type RetentionStats struct {
 // older than the retention window. Used by `promptconduit prune --dry-run`.
 func Stats(retentionDays int) RetentionStats {
 	s := RetentionStats{RetentionDays: retentionDays}
-	if info, err := os.Stat(EventsJSONLPath()); err == nil {
-		s.EventsBytes = info.Size()
+	files, total := eventLogFiles()
+	s.EventsBytes = total
+	countEvents := func(cutoff time.Time) {
+		for _, f := range files {
+			n, expired := countExpired(f.path, cutoff, envelopeCapturedAt)
+			s.EventsTotal += n
+			s.EventsExpired += expired
+		}
 	}
 	if retentionDays <= 0 {
 		// Keep forever: nothing is ever expired; still report totals.
-		s.EventsTotal, _ = countExpired(EventsJSONLPath(), time.Time{}, envelopeCapturedAt)
+		countEvents(time.Time{})
 		s.HookTotal, _ = countExpired(HookEventsPath(), time.Time{}, hookEventTimestamp)
 		return s
 	}
 	cutoff := nowUTC().Add(-time.Duration(retentionDays) * 24 * time.Hour)
-	s.EventsTotal, s.EventsExpired = countExpired(EventsJSONLPath(), cutoff, envelopeCapturedAt)
+	countEvents(cutoff)
 	s.HookTotal, s.HookExpired = countExpired(HookEventsPath(), cutoff, hookEventTimestamp)
 	return s
 }

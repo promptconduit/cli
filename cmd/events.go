@@ -76,8 +76,23 @@ func runEvents(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
+	if eventsFollow && !eventsErrors {
+		out, pos, err := eventlog.Tail(path, max(eventsTailN, 1))
+		if err != nil {
+			return fmt.Errorf("read event log: %w", err)
+		}
+		if eventsTailN > 0 {
+			for _, line := range strings.Split(strings.TrimSuffix(out, "\n"), "\n") {
+				cmd.Print(renderEventLine(line))
+			}
+		}
+		eventlog.Follow(cmd.Context(), path, pos, func(line []byte) {
+			cmd.Print(renderEventLine(string(line)))
+		})
+		return nil
+	}
 	if eventsFollow {
-		return followFile(cmd, path, renderEventLine)
+		return followFile(cmd, path)
 	}
 
 	// errors.log is already human-readable; print it verbatim.
@@ -169,28 +184,15 @@ func dashIfEmpty(s string) string {
 	return s
 }
 
-// followFile tails path, rendering each newly appended line with render. It
-// backfills the last eventsTailN lines first, then polls for growth. Kept
+// followFile prints each line newly appended to errors.log, polling for growth. Kept
 // dependency-free (no external `tail`) so it behaves identically everywhere,
 // including reset-to-zero on rotation.
-func followFile(cmd *cobra.Command, path string, render func(string) string) error {
+func followFile(cmd *cobra.Command, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return fmt.Errorf("create event-log dir: %w", err)
 	}
 
-	// Backfill recent context.
-	if out, err := eventlog.TailCaptured(eventsTailN); err == nil && !eventsErrors {
-		for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-			cmd.Print(render(line))
-		}
-	}
-
-	return pollFile(path, func(line string) {
-		if !eventsErrors {
-			line = render(line)
-		}
-		cmd.Print(line)
-	})
+	return pollFile(path, func(line string) { cmd.Print(line) })
 }
 
 // pollFile passes each line appended to path from now on to onLine, newline

@@ -148,7 +148,7 @@ func init() {
 	skillsPatternsCmd.Flags().StringP("format", "f", "text", "Output format (text, json)")
 	skillsPatternsCmd.Flags().StringVar(&skillsRepo, "repo", "", "Scope to a specific project (auto-detected if in a git repo)")
 
-	skillsInstallCmd.Flags().BoolVar(&skillsInstallAll, "all", false, "Install every approved skill")
+	skillsInstallCmd.Flags().BoolVar(&skillsInstallAll, "all", false, "Install every approved skill, except other repos' skills (--scope global includes them)")
 	skillsInstallCmd.Flags().StringVar(&skillsInstallScope, "scope", "", "Install scope: project (in current git repo) or global (~/.claude/skills)")
 	skillsInstallCmd.Flags().BoolVar(&skillsInstallForce, "force", false, "Overwrite local edits without prompting")
 	skillsInstallCmd.Flags().StringVar(&skillsOrg, "org", "", "Install this team's skill bundle for the repo (team id, slug or name)")
@@ -321,6 +321,19 @@ func runSkillsGenerate(cmd *cobra.Command, args []string) error {
 	return outputSkillsGenerated(resp.Data)
 }
 
+// otherRepoSkills returns a check for whether a skill's repo_name is a repo
+// other than the one at cwd. Global skills never are, and outside a git repo
+// nothing is.
+func otherRepoSkills(cwd string) func(repoName string) bool {
+	if skillspkg.DetectGitRoot(cwd) == "" {
+		return func(string) bool { return false }
+	}
+	names := projectScopes(cwd) // the names a skill may use for this repo
+	return func(repoName string) bool {
+		return repoName != "" && !containsFold(names, repoName)
+	}
+}
+
 func runSkillsSync(cmd *cobra.Command, args []string) error {
 	if skillsOrg != "" {
 		if skillsSyncDir != "" {
@@ -356,10 +369,7 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 	// Detect git root for project-scoped skill routing (.claude/commands/ in repo)
 	cwd, _ := os.Getwd()
 	gitRoot := skillspkg.DetectGitRoot(cwd)
-	var repoNames []string // the names a skill may use for this repo
-	if gitRoot != "" {
-		repoNames = projectScopes(cwd)
-	}
+	fromOtherRepo := otherRepoSkills(cwd)
 
 	apiClient := client.NewClient(cfg, Version)
 
@@ -401,7 +411,7 @@ func runSkillsSync(cmd *cobra.Command, args []string) error {
 		}
 
 		// Another repo's skill has no place in this one: sync it from there.
-		if repoName != "" && gitRoot != "" && !containsFold(repoNames, repoName) {
+		if fromOtherRepo(repoName) {
 			fmt.Printf("  [SKIP] /%s: belongs to %s, run this in that repo\n", name, repoName)
 			skipped++
 			continue

@@ -141,6 +141,17 @@ func mcpTools() []*mcp.Tool {
 			Handler:     toolCostHistory,
 		},
 		{
+			Name:  "cost_report",
+			Title: "Claude Code cost report",
+			Description: "Claude Code spend on this machine by day, model and repo, read straight from Claude Code's own transcripts, so it covers sessions from " +
+				"before PromptConduit was installed. USD at API list rates, subagents included. Models missing from the rate table count in unpriced_requests. No account needed.",
+			InputSchema: objectSchema(schemaProps{
+				"days": intProp("Number of days including today (default 30).", 1, maxCostDays),
+			}),
+			Annotations: readOnly("Claude Code cost report"),
+			Handler:     toolCostReport,
+		},
+		{
 			Name:  "cost_blocks",
 			Title: "Plan limit forecast",
 			Description: "Subscription plan usage on this machine: the current 5-hour block and the week, with API-equivalent USD used, burn rate per hour, " +
@@ -398,15 +409,9 @@ const fallbackNote = "These models have no rates of their own yet and were price
 // withUnpriced names the session's unpriced models at the top level so an
 // agent can't read a partial total as the whole cost.
 func withUnpriced(out map[string]interface{}, s cost.SessionSummary) map[string]interface{} {
-	var models []string
-	for _, m := range s.ByModel {
-		if !m.ModelPriced {
-			models = append(models, m.Model)
-		}
-	}
-	if len(models) > 0 {
+	if models := unpricedModels(s); len(models) > 0 {
 		out["unpriced_models"] = models
-		out["unpriced_note"] = "These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound."
+		out["unpriced_note"] = unpricedNote("These models are missing from the rate table: their tokens are counted but not their cost, so the total is a lower bound.", models...)
 	}
 	if fb := sessionFallbacks(s); len(fb) > 0 {
 		out["fallback_models"] = fb
@@ -487,7 +492,7 @@ func toolCostHistory(_ context.Context, raw json.RawMessage) (interface{}, error
 		out["fallback_note"] = fallbackNote
 	}
 	if unpriced > 0 {
-		out["unpriced_note"] = "Requests on models missing from the rate table count tokens but no cost, so total_usd is a lower bound."
+		out["unpriced_note"] = unpricedNote("Requests on models missing from the rate table count tokens but no cost, so total_usd is a lower bound.", modelNames(mergeModelCounts(days))...)
 	}
 	if retention := client.LoadConfig().RetentionDays(); retention > 0 && a.Days > retention {
 		out["note"] = fmt.Sprintf("Local history is kept for at least %d days; earlier days may be incomplete.", retention)
@@ -543,13 +548,13 @@ func toolSetupStatus(_ context.Context, raw json.RawMessage) (interface{}, error
 	if cfg.ShouldSend() {
 		mode = "cloud sync (events also sent to the platform)"
 	}
-	_, logErr := os.Stat(eventlog.EventsJSONLPath())
+	logFiles, _ := eventlog.Files(eventlog.EventsJSONLPath(), time.Time{})
 	out := map[string]interface{}{
 		"cli_version": Version,
 		"signed_in":   cfg.IsConfigured(),
 		"mode":        mode,
 		"api_url":     cfg.APIURL,
-		"event_log":   map[string]interface{}{"path": eventlog.EventsJSONLPath(), "exists": logErr == nil},
+		"event_log":   map[string]interface{}{"path": eventlog.EventsJSONLPath(), "exists": len(logFiles) > 0},
 		"tools":       tools,
 	}
 	if !cfg.IsConfigured() {

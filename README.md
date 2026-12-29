@@ -11,6 +11,14 @@ Your agent forgets everything when the session ends. This open-source CLI writes
 
 ## No Account? Start Here
 
+See what Claude Code has cost you, by day, model and repo:
+
+```bash
+curl -fsSL https://promptconduit.dev/report | bash
+```
+
+It downloads the CLI to a temporary folder, runs `promptconduit report` and deletes it. The report reads Claude Code's own transcripts in `~/.claude/projects`. Nothing is installed or uploaded.
+
 Turn your existing AI coding transcripts into reusable Claude Code skills — **no sign-up required**.
 
 ```bash
@@ -40,7 +48,7 @@ PromptConduit CLI captures prompts, tool executions, and session events from AI 
 | Tool | Events Captured |
 |------|-----------------|
 | [Claude Code](https://claude.ai/code) | Prompts, Tools, Sessions, Attachments, Cost |
-| [Cursor](https://cursor.com) | Prompts, Shell, MCP, Files, Attachments, Cost |
+| [Cursor](https://cursor.com) | Prompts, Shell, MCP, Files, Cost |
 
 **Experimental** (opt in with `--experimental`). The hooks install and capture events, but cost tracking and the dashboard aren't verified for these tools yet:
 
@@ -399,6 +407,7 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 |------|------------------|--------------|
 | `session_cost` | no | Cost of the current session (tokens, per-model USD) |
 | `cost_history` | no | Daily cost on this machine |
+| `cost_report` | no | Claude Code spend by day, model and repo, from its transcripts |
 | `recent_sessions` | no | Recent sessions with their resume ids |
 | `setup_status` | no | What's installed, signed in, local or syncing |
 | `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |
@@ -648,7 +657,15 @@ Every captured event is written — **before any network send** — to:
 This file is the durable, send-independent record of your events. It is written
 in **both** Free and Cloud modes (in Cloud mode the same envelope is then also
 sent to the platform). Each line is exactly one event envelope — the same JSON
-the CLI would POST to `/v1/events/raw`:
+the CLI would POST to `/v1/events/raw`.
+
+When it reaches 64 MB, the CLI renames it to `events-<UTC time>.jsonl` (the time
+it was closed) in the same folder and starts a new `events.jsonl`. A tool that
+reads the log directly should read those files too, in name order, before
+`events.jsonl`. No record in a closed file is newer than the time in its name, so
+you can skip the ones that are too old for you.
+
+A line looks like this:
 
 ```json
 {"envelope_version":"1.2","tool":"claude-code","hook_event":"UserPromptSubmit","captured_at":"2026-06-23T21:11:57Z","native_payload":{ ... },"enrichment":{ ... }}
@@ -657,7 +674,7 @@ the CLI would POST to `/v1/events/raw`:
 This format is a stable contract for local tooling (e.g. an editor extension
 that reads `events.jsonl` to show a live cost estimator). Secrets matching
 well-known patterns (API keys, bearer tokens) are redacted before write; the
-file keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
+log keeps 30 days by default (see `promptconduit prune`). Disable all local logging — including
 this file — with `PROMPTCONDUIT_EVENT_LOG=0` or
 `promptconduit config set --disable-event-log=true`.
 

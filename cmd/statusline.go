@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -261,14 +260,14 @@ func syncSegment(pending int, lastSuccessAt string, now time.Time) string {
 // ---- today's cost, incrementally ----
 
 // todayCache carries today's running total between statusline (and hook
-// budget) runs. Offset is how far into the event log has been read; Seen
+// budget) runs. Position is how far into the event log has been read; Seen
 // holds today's counted request and subagent ids so a re-logged request isn't
 // counted twice. Sessions is each session's spend counted so far, kept until
 // the day after the session was last seen, so a session cap holds across
 // midnight.
 type todayCache struct {
+	eventlog.Position
 	Day      string                  `json:"day"`
-	Offset   int64                   `json:"offset"`
 	Total    float64                 `json:"total"`
 	Seen     map[string]bool         `json:"seen"`
 	Sessions map[string]sessionSpend `json:"sessions,omitempty"`
@@ -290,8 +289,7 @@ func todayCost(logPath, cachePath string, now time.Time, loc *time.Location) (fl
 
 // spendSoFar brings the cache at cachePath up to date with the event log at
 // logPath and returns it. The event log is append-only except when prune
-// rewrites it; a shorter file than the saved offset means a rewrite, so it
-// rescans.
+// rewrites it; then the saved position no longer fits, so it rescans.
 func spendSoFar(logPath, cachePath string, now time.Time, loc *time.Location) (todayCache, error) {
 	nowLocal := now.In(loc)
 	day := nowLocal.Format("2006-01-02")
@@ -301,20 +299,16 @@ func spendSoFar(logPath, cachePath string, now time.Time, loc *time.Location) (t
 	if b, err := os.ReadFile(cachePath); err == nil {
 		_ = json.Unmarshal(b, &c)
 	}
-	f, err := os.Open(logPath)
+	log, err := eventlog.Resume(logPath, c.Position, start)
 	if errors.Is(err, os.ErrNotExist) {
 		return todayCache{Day: day}, nil
 	}
 	if err != nil {
 		return c, err
 	}
-	defer func() { _ = f.Close() }()
-	st, err := f.Stat()
-	if err != nil {
-		return c, err
-	}
-	if st.Size() < c.Offset {
-		c = todayCache{} // the log was rewritten (prune): rescan from the top
+	defer log.Close()
+	if log.Reset {
+		c = todayCache{}
 	}
 	if c.Day != day {
 		// A new day keeps the offset: everything before it was logged
@@ -333,39 +327,27 @@ func spendSoFar(logPath, cachePath string, now time.Time, loc *time.Location) (t
 	if c.Sessions == nil {
 		c.Sessions = map[string]sessionSpend{}
 	}
-	if st.Size() == c.Offset {
-		return c, nil
-	}
-	if _, err := f.Seek(c.Offset, io.SeekStart); err != nil {
-		return c, err
-	}
-
-	r := bufio.NewReaderSize(f, 256<<10)
-	read := c.Offset
-	for {
-		line, err := r.ReadBytes('\n')
-		if len(line) > 0 && line[len(line)-1] == '\n' {
-			read += int64(len(line))
-			if bytes.Contains(line, costEnrichmentKey) || bytes.Contains(line, subagentEnrichmentKey) {
-				byDay := map[string]*costDay{}
-				aggregateLine(line, start, nowLocal, loc, c.Seen, byDay)
-				if d := byDay[day]; d != nil && d.CostTotal != 0 {
-					c.Total += d.CostTotal
-					if sid := lineSessionID(line); sid != "" {
-						s := c.Sessions[sid]
-						s.USD += d.CostTotal
-						s.Day = day
-						c.Sessions[sid] = s
-					}
-				}
+	// A read error keeps what was counted up to it; the next run goes on there.
+	_ = log.Lines(func(line []byte) {
+		if !bytes.Contains(line, costEnrichmentKey) && !bytes.Contains(line, subagentEnrichmentKey) {
+			return
+		}
+		byDay := map[string]*costDay{}
+		aggregateLine(line, start, nowLocal, loc, c.Seen, byDay)
+		if d := byDay[day]; d != nil && d.CostTotal != 0 {
+			c.Total += d.CostTotal
+			if sid := lineSessionID(line); sid != "" {
+				s := c.Sessions[sid]
+				s.USD += d.CostTotal
+				s.Day = day
+				c.Sessions[sid] = s
 			}
 		}
-		// A partial last line (a hook mid-write) is left for next time.
-		if err != nil {
-			break
-		}
+	})
+	if log.Position() == c.Position {
+		return c, nil
 	}
-	c.Offset = read
+	c.Position = log.Position()
 	if b, err := json.Marshal(c); err == nil {
 		_ = writeFileAtomic(cachePath, b)
 	}
