@@ -529,6 +529,7 @@ func writeTeamSpend(out io.Writer, org teamOrgInfo, data map[string]interface{},
 	if s := jsonNum(cache["savingsUsd"]); s > 0 {
 		_, _ = fmt.Fprintf(out, "  Cache saved  %s (%.0f%% hit rate)\n", fmtUSD(s), jsonNum(cache["hitRate"])*100)
 	}
+	writeUnpricedLines(out, data["unpriced"])
 	writeBilledLines(out, data["billed"])
 
 	sections := []string{"member", "repo", "model"}
