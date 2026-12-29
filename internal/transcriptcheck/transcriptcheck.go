@@ -45,11 +45,6 @@ type Entry struct {
 	FirstSeen      time.Time `json:"first_seen"`
 }
 
-// Message is the human-readable warning for this session.
-func (e Entry) Message() string {
-	return Message(e.SessionID)
-}
-
 // Message is the warning text for a session with no transcript.
 func Message(sessionID string) string {
 	return "transcript saving is off for session " + sessionID +
@@ -68,7 +63,7 @@ func Summary(entries []Entry) string {
 	case 0:
 		return ""
 	case 1:
-		return entries[0].Message()
+		return Message(entries[0].SessionID)
 	}
 	ids := make([]string, 0, ShowNewest)
 	for i := 0; i < len(entries) && i < ShowNewest; i++ {

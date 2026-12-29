@@ -60,10 +60,9 @@ var releaseAPIURL = "https://api.github.com/repos/%s/releases/latest"
 
 // Release holds the metadata we need from a GitHub release.
 type Release struct {
-	TagName     string  `json:"tag_name"`
-	HTMLURL     string  `json:"html_url"`
-	PublishedAt string  `json:"published_at"`
-	Assets      []Asset `json:"assets"`
+	TagName string  `json:"tag_name"`
+	HTMLURL string  `json:"html_url"`
+	Assets  []Asset `json:"assets"`
 }
 
 // Asset is a single uploaded release artifact.
@@ -85,21 +84,18 @@ func (r *CheckResult) IsNewer() bool {
 	if r == nil || r.LatestVersion == "" {
 		return false
 	}
-	cmp, ok := compareSemver(r.LatestVersion, r.CurrentVersion)
-	return ok && cmp > 0
+	return IsNewerVersion(r.LatestVersion, r.CurrentVersion)
 }
 
 // DetectUpgrade reports whether `runningVersion` is strictly newer than
 // the cached CurrentVersion. Used to fire the one-time "upgraded vX → vY"
 // notice on the first invocation after a self-replace; gated on actual
 // forward progress so a downgrade doesn't print a misleading notice.
-// is silent rather than mislabelled as an upgrade.
 func (r *CheckResult) DetectUpgrade(runningVersion string) bool {
 	if r == nil || r.CurrentVersion == "" || r.CurrentVersion == runningVersion {
 		return false
 	}
-	cmp, ok := compareSemver(runningVersion, r.CurrentVersion)
-	return ok && cmp > 0
+	return IsNewerVersion(runningVersion, r.CurrentVersion)
 }
 
 // RecordedVersion is the CurrentVersion that a process which doesn't run the
@@ -187,8 +183,7 @@ func CheckLatest(ctx context.Context, currentVersion string) (*Release, bool, er
 		return nil, false, err
 	}
 
-	cmp, ok := compareSemver(rel.TagName, currentVersion)
-	return &rel, ok && cmp > 0, nil
+	return &rel, IsNewerVersion(rel.TagName, currentVersion), nil
 }
 
 // AssetForCurrent picks the archive asset that matches the running OS/arch.
@@ -249,7 +244,6 @@ func Apply(ctx context.Context, archive, checksums *Asset) (string, error) {
 
 	httpClient := &http.Client{Timeout: DownloadTimeout}
 
-	// Fetch checksums.txt
 	wantSum, err := fetchChecksum(ctx, httpClient, checksums.BrowserDownloadURL, archive.Name)
 	if err != nil {
 		return "", fmt.Errorf("fetch checksums: %w", err)

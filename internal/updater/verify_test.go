@@ -1,8 +1,6 @@
 package updater
 
 import (
-	"archive/tar"
-	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,15 +17,10 @@ import (
 	"time"
 )
 
-// These tests back the autoupdater verification tracked in
-// https://github.com/promptconduit/cli/issues/73. They add coverage for the
-// behaviors that the existing suite left implicit; no production logic is
-// changed.
-
 // TestShouldCheck_RealTTLCadence pins the 24h check cadence to the actual
 // CheckTTL constant the background check uses (root.go passes updater.CheckTTL
 // to ShouldCheck). A check just under a day old must not re-fire; one just
-// over a day old must. Verification item 1 (24h cadence).
+// over a day old must.
 func TestShouldCheck_RealTTLCadence(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, CacheFileName)
@@ -68,7 +61,7 @@ func TestShouldCheck_RealTTLCadence(t *testing.T) {
 // path, so a process that still holds the old file descriptor keeps reading
 // the original bytes (its inode is unchanged) while new opens of the path see
 // the replacement. This is exactly why the kernel lets us overwrite a running
-// binary in place. Verification item 2 (detached self-replace, inode kept).
+// binary in place.
 func TestReplaceBinary_PreservesRunningInode(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("inode semantics are POSIX-only; Windows uses the .old rename path")
@@ -147,7 +140,6 @@ func TestReplaceBinary_PreservesRunningInode(t *testing.T) {
 // Windows upgrade flow: after a Windows swap renames the current binary to
 // "<exe>.old", the next invocation's CleanupOldBinary removes it. It is a
 // no-op (and must not error) when there's nothing to clean.
-// Verification item 3 (Windows .old rename + CleanupOldBinary).
 func TestCleanupOldBinary_RemovesDotOld(t *testing.T) {
 	exe, err := os.Executable()
 	if err != nil {
@@ -173,13 +165,11 @@ func TestCleanupOldBinary_RemovesDotOld(t *testing.T) {
 	}
 }
 
-// TestApply_ChecksumMismatchRefusesSwap is the end-to-end guarantee for
-// verification item 5: when the downloaded archive's SHA256 does not match the
-// release's checksums.txt entry, Apply returns an error and never touches the
-// target binary. The existing TestApply_ChecksumMismatch only asserts that
-// two different byte streams hash differently; this drives the full Apply path
-// against a server whose archive bytes are deliberately corrupted relative to
-// the published checksum.
+// TestApply_ChecksumMismatchRefusesSwap: when the downloaded archive's SHA256
+// does not match the release's checksums.txt entry, Apply returns an error and
+// never touches the target binary. Drives the full Apply path against a server
+// whose archive bytes are deliberately corrupted relative to the published
+// checksum.
 func TestApply_ChecksumMismatchRefusesSwap(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("checksum-refusal path is platform-independent; covered on POSIX runners")
@@ -192,7 +182,7 @@ func TestApply_ChecksumMismatchRefusesSwap(t *testing.T) {
 
 	// Build a valid archive, publish the checksum for the *honest* bytes, but
 	// have the download endpoint serve *tampered* bytes.
-	honest := buildVerifyTarGz(t, BinaryName, []byte("honest-binary-bytes"))
+	honest := buildTarGz(t, BinaryName, []byte("honest-binary-bytes"))
 	honestSum := sha256.Sum256(honest)
 	tampered := append([]byte("TAMPERED"), honest...)
 
@@ -222,29 +212,3 @@ func TestApply_ChecksumMismatchRefusesSwap(t *testing.T) {
 		t.Errorf("expected a checksum mismatch error, got: %v", err)
 	}
 }
-
-// buildVerifyTarGz is a self-contained tar.gz builder for the verify tests so
-// they don't depend on helpers in integration_test.go.
-func buildVerifyTarGz(t *testing.T, binaryName string, content []byte) []byte {
-	t.Helper()
-	var buf strings.Builder
-	gzw := gzip.NewWriter(verifyStringWriter{&buf})
-	tw := tar.NewWriter(gzw)
-	if err := tw.WriteHeader(&tar.Header{Name: binaryName, Mode: 0o755, Size: int64(len(content))}); err != nil {
-		t.Fatalf("tar header: %v", err)
-	}
-	if _, err := tw.Write(content); err != nil {
-		t.Fatalf("tar write: %v", err)
-	}
-	if err := tw.Close(); err != nil {
-		t.Fatalf("tar close: %v", err)
-	}
-	if err := gzw.Close(); err != nil {
-		t.Fatalf("gzip close: %v", err)
-	}
-	return []byte(buf.String())
-}
-
-type verifyStringWriter struct{ b *strings.Builder }
-
-func (s verifyStringWriter) Write(p []byte) (int, error) { return s.b.Write(p) }

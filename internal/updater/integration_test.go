@@ -79,7 +79,7 @@ func fakeRelease(t *testing.T, tag string, body string) (*httptest.Server, *Rele
 func buildTarGz(t *testing.T, binaryName string, content []byte) []byte {
 	t.Helper()
 	var buf strings.Builder
-	gzw := gzip.NewWriter(stringWriter{&buf})
+	gzw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gzw)
 	if err := tw.WriteHeader(&tar.Header{
 		Name: binaryName,
@@ -99,10 +99,6 @@ func buildTarGz(t *testing.T, binaryName string, content []byte) []byte {
 	}
 	return []byte(buf.String())
 }
-
-type stringWriter struct{ b *strings.Builder }
-
-func (s stringWriter) Write(p []byte) (int, error) { return s.b.Write(p) }
 
 func TestApply_EndToEnd(t *testing.T) {
 	if runtime.GOOS == "windows" {
