@@ -386,6 +386,7 @@ func renderSessionHuman(out io.Writer, s cost.SessionSummary) {
 				"", "", m.CacheWrite5mTokens, m.CacheWrite1hTokens)
 		}
 	}
+	printRouterNote(out, unpricedModels(s)...)
 	if s.Tools.Total > 0 {
 		_, _ = fmt.Fprintf(out, "  Tools: %d call(s)%s\n", s.Tools.Total, formatToolBreakdown(s.Tools.ByName))
 	}
