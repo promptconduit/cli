@@ -38,6 +38,15 @@ func planHistoryFixture(t *testing.T) {
 // flags, which cobra otherwise keeps between runs.
 func runPlanCmd(t *testing.T, args ...string) string {
 	t.Helper()
+	out, err := tryPlanCmd(args...)
+	if err != nil {
+		t.Fatalf("cost plan %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+// tryPlanCmd is runPlanCmd for a command that may fail.
+func tryPlanCmd(args ...string) (string, error) {
 	var out bytes.Buffer
 	rootCmd.SetOut(&out)
 	rootCmd.SetErr(&out)
@@ -53,10 +62,8 @@ func runPlanCmd(t *testing.T, args ...string) string {
 			})
 		}
 	}()
-	if err := rootCmd.Execute(); err != nil {
-		t.Fatalf("cost plan %v: %v\n%s", args, err, out.String())
-	}
-	return out.String()
+	err := rootCmd.Execute()
+	return out.String(), err
 }
 
 func planHistoryJSON(t *testing.T) []calibrationEntry {

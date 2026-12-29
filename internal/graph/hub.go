@@ -31,14 +31,11 @@ type Hub struct {
 	next  int      // global index to assign to the next appended line
 }
 
-// NewHub starts tailing path (default eventlog.EventsJSONLPath when empty),
-// backfilling the last `backfill` lines, until ctx is cancelled.
-func NewHub(ctx context.Context, path string, backfill int) *Hub {
-	if path == "" {
-		path = eventlog.EventsJSONLPath()
-	}
+// NewHub starts tailing the event log, backfilling the last `backfill` lines,
+// until ctx is cancelled.
+func NewHub(ctx context.Context, backfill int) *Hub {
 	h := &Hub{}
-	go h.run(ctx, path, backfill)
+	go h.run(ctx, eventlog.EventsJSONLPath(), backfill)
 	return h
 }
 

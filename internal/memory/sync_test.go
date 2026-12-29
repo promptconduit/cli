@@ -108,7 +108,7 @@ func TestSyncCarriesEntriesAndTombstonesToAnotherMachine(t *testing.T) {
 	if rep.Pulled != 2 {
 		t.Fatalf("pulled %d", rep.Pulled)
 	}
-	hits, _ := b.Search("merge PRs", Filter{})
+	hits, _, _ := b.SearchRanked("merge PRs", Filter{})
 	if len(hits) != 1 || hits[0].ID != cur.ID {
 		t.Fatalf("on b: %+v (supersedes must travel)", hits)
 	}

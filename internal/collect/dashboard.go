@@ -58,17 +58,9 @@ func writeJSON(w http.ResponseWriter, body any, err error) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 		return
 	}
-	switch v := body.(type) {
-	case []SpanRow:
-		if v == nil {
-			_, _ = w.Write([]byte("[]\n"))
-			return
-		}
-	case []TraceSummary:
-		if v == nil {
-			_, _ = w.Write([]byte("[]\n"))
-			return
-		}
+	if v, ok := body.([]SpanRow); ok && v == nil {
+		_, _ = w.Write([]byte("[]\n"))
+		return
 	}
 	_ = json.NewEncoder(w).Encode(body)
 }

@@ -7,8 +7,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/spf13/pflag"
 )
 
 const weekdays = "mon,tue,wed,thu,fri"
@@ -67,25 +65,7 @@ func TestPaceWorkDaysNoneLeft(t *testing.T) {
 
 func TestCostPlanWorkDays(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	run := func(args ...string) (string, error) {
-		var out bytes.Buffer
-		rootCmd.SetOut(&out)
-		rootCmd.SetErr(&out)
-		rootCmd.SetArgs(append([]string{"cost", "plan"}, args...))
-		defer func() {
-			rootCmd.SetOut(nil)
-			rootCmd.SetErr(nil)
-			rootCmd.SetArgs(nil)
-			costPlanCmd.Flags().VisitAll(func(f *pflag.Flag) {
-				_ = f.Value.Set(f.DefValue)
-				f.Changed = false
-			})
-		}()
-		err := rootCmd.Execute()
-		return out.String(), err
-	}
-
-	out, err := run("max5", "--work-days", "Friday, mon,mon")
+	out, err := tryPlanCmd("max5", "--work-days", "Friday, mon,mon")
 	if err != nil || !strings.Contains(out, "Work days: mon,fri") {
 		t.Fatalf("%v: %s", err, out)
 	}
@@ -94,7 +74,7 @@ func TestCostPlanWorkDays(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"mon,funday", "monkey", "mon,", ""} {
-		if _, err := run("pro", "--work-days", bad); err == nil {
+		if _, err := tryPlanCmd("pro", "--work-days", bad); err == nil {
 			t.Errorf("%q: want an error", bad)
 		}
 		after, _ := os.ReadFile(planPath())
@@ -102,7 +82,7 @@ func TestCostPlanWorkDays(t *testing.T) {
 			t.Fatalf("%q changed plan.json: %s", bad, after)
 		}
 	}
-	if _, err := run("--work-days", weekdays+",sat,sun"); err != nil {
+	if _, err := tryPlanCmd("--work-days", weekdays+",sat,sun"); err != nil {
 		t.Fatal(err)
 	}
 	if c := readPlanConfig(planPath()); c.WorkDays != "" || c.Plan != "max5" {

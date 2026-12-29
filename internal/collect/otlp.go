@@ -273,12 +273,6 @@ func toNano(v any) uint64 {
 		return n
 	case float64:
 		return uint64(t)
-	case json.Number:
-		n, err := strconv.ParseUint(t.String(), 10, 64)
-		if err != nil {
-			return 0
-		}
-		return n
 	}
 	return 0
 }

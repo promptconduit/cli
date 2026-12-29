@@ -35,7 +35,7 @@ func TestObserveRecordsOnceAndListsNewestFirst(t *testing.T) {
 	if !got[1].FirstSeen.Equal(now) || got[1].Cwd != "/repo/a" || got[1].TranscriptPath != absent {
 		t.Errorf("entry = %+v", got[1])
 	}
-	if msg := got[1].Message(); !strings.Contains(msg, "sess-a") || !strings.Contains(msg, "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1") {
+	if msg := Message(got[1].SessionID); !strings.Contains(msg, "sess-a") || !strings.Contains(msg, "CLAUDE_CODE_FORCE_SESSION_PERSISTENCE=1") {
 		t.Errorf("Message = %q", msg)
 	}
 }

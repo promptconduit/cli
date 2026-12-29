@@ -478,7 +478,6 @@ func localTime(ts string) string {
 	return ts
 }
 
-// containsPromptConduitString checks if a value contains "promptconduit" string
 func containsPromptConduitString(v interface{}) bool {
 	switch val := v.(type) {
 	case string:

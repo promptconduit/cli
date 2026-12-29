@@ -90,27 +90,27 @@ func TestSearchRanksAndHidesSuperseded(t *testing.T) {
 	mustWrite(t, s, Entry{Scope: "other", Body: "Terraform state lives in R2."})
 	cur := mustWrite(t, s, Entry{Kind: "decision", Body: "Agents merge and deploy routine changes without asking.", Supersedes: []string{old.ID}})
 
-	hits, err := s.Search("deploy approval", Filter{})
+	hits, _, err := s.SearchRanked("deploy approval", Filter{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hits) != 1 || hits[0].ID != cur.ID {
 		t.Fatalf("default search: %+v", hits)
 	}
-	hits, _ = s.Search("deploy approval", Filter{All: true})
+	hits, _, _ = s.SearchRanked("deploy approval", Filter{All: true})
 	if len(hits) != 2 || hits[0].ID != old.ID || hits[0].SupersededBy != cur.ID {
 		t.Fatalf("--all search: %+v", hits)
 	}
-	if hits, _ := s.Search("terraform", Filter{Scope: "acme"}); len(hits) != 0 {
+	if hits, _, _ := s.SearchRanked("terraform", Filter{Scope: "acme"}); len(hits) != 0 {
 		t.Errorf("scope filter leaked: %+v", hits)
 	}
-	if hits, _ := s.Search("port", Filter{Scope: "acme"}); len(hits) != 1 {
+	if hits, _, _ := s.SearchRanked("port", Filter{Scope: "acme"}); len(hits) != 1 {
 		t.Errorf("portfolio entries should match any scope: %+v", hits)
 	}
-	if hits, _ := s.Search("nothing matches this", Filter{}); len(hits) != 0 {
+	if hits, _, _ := s.SearchRanked("nothing matches this", Filter{}); len(hits) != 0 {
 		t.Errorf("no-match: %+v", hits)
 	}
-	if hits, _ := s.Search("", Filter{Limit: 2}); len(hits) != 2 || hits[0].ID != cur.ID {
+	if hits, _, _ := s.SearchRanked("", Filter{Limit: 2}); len(hits) != 2 || hits[0].ID != cur.ID {
 		t.Errorf("empty query lists newest first: %+v", hits)
 	}
 }

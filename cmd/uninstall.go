@@ -102,12 +102,10 @@ func uninstallClaudeCode() error {
 		return nil
 	}
 
-	// Clean up empty hooks object
 	if len(hooks) == 0 {
 		delete(settings, "hooks")
 	}
 
-	// Write settings back
 	data, err = json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)
@@ -157,12 +155,10 @@ func uninstallCursor() error {
 		return nil
 	}
 
-	// Clean up empty hooks object
 	if len(hooks) == 0 {
 		delete(settings, "hooks")
 	}
 
-	// Write settings back
 	data, err = json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)
@@ -212,12 +208,10 @@ func uninstallGemini() error {
 		return nil
 	}
 
-	// Clean up empty hooks object
 	if len(hooks) == 0 {
 		delete(settings, "hooks")
 	}
 
-	// Write settings back
 	data, err = json.MarshalIndent(settings, "", "  ")
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)

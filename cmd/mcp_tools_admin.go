@@ -325,7 +325,7 @@ func toolTeamDisconnectSlack(_ context.Context, raw json.RawMessage) (interface{
 
 // meCall runs fn with a signed-in client.
 func meCall(action string, fn func(c *client.Client) *client.APIResponse) (interface{}, error) {
-	c, err := insightsClient()
+	c, err := newTeamClient()
 	if err != nil {
 		return nil, err
 	}
@@ -373,7 +373,7 @@ func toolMyInsights(_ context.Context, raw json.RawMessage) (interface{}, error)
 	if !oneOf(a.Period, []string{"24h", "7d", "30d", "90d"}) {
 		return nil, fmt.Errorf("period must be 24h, 7d, 30d or 90d, got %q", a.Period)
 	}
-	c, err := insightsClient()
+	c, err := newTeamClient()
 	if err != nil {
 		return nil, err
 	}

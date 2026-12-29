@@ -48,7 +48,7 @@ PromptConduit CLI captures prompts, tool executions, and session events from AI 
 | Tool | Events Captured |
 |------|-----------------|
 | [Claude Code](https://claude.ai/code) | Prompts, Tools, Sessions, Attachments, Cost |
-| [Cursor](https://cursor.com) | Prompts, Shell, MCP, Files, Attachments, Cost |
+| [Cursor](https://cursor.com) | Prompts, Shell, MCP, Files, Cost |
 
 **Experimental** (opt in with `--experimental`). The hooks install and capture events, but cost tracking and the dashboard aren't verified for these tools yet:
 

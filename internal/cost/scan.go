@@ -119,7 +119,7 @@ func scanTranscript(path string, table *PriceTable, from time.Time) ([]ScannedRe
 		if !bytes.Contains(line, assistantMarker) || !bytes.Contains(line, usageMarker) {
 			continue
 		}
-		ev, key, ok := parseClaudeCodeLine(line, table, fallback)
+		ev, key, ok := ParseTranscriptLine(line, table, fallback)
 		if !ok || (key != "" && key == last) {
 			continue
 		}

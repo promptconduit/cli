@@ -5,7 +5,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 ## Capture
 
 - **`promptconduit install claude-code`** — installs Claude Code hooks (`~/.claude/settings.json`) that capture prompts, tool calls, sessions, attachments and cost in real time.
-- **`promptconduit install cursor`** — installs Cursor hooks (`~/.cursor/hooks.json`) capturing prompts, shell, MCP, file edits, attachments and exact token usage.
+- **`promptconduit install cursor`** — installs Cursor hooks (`~/.cursor/hooks.json`) capturing prompts, shell, MCP, file edits and exact token usage.
 - **`promptconduit install gemini-cli`** — Gemini CLI hooks (`~/.gemini/settings.json`) (experimental: behind --experimental).
 - **`promptconduit install codex`** — OpenAI Codex CLI hooks (`~/.codex/hooks.json`) (experimental: behind --experimental).
 - **`promptconduit install copilot`** — GitHub Copilot CLI hooks (`~/.copilot/hooks/promptconduit.json`) (experimental: behind --experimental).

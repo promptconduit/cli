@@ -64,22 +64,8 @@ type subagentReport struct {
 
 // subagentEnvelope is the slice of an envelope this report reads.
 type subagentEnvelope struct {
-	Tool        string `json:"tool"`
-	SessionID   string `json:"session_id"`
-	CapturedAt  string `json:"captured_at"`
-	Enrichments struct {
-		Cost *struct {
-			Requests []struct {
-				RequestID   string      `json:"request_id"`
-				Timestamp   string      `json:"ts"`
-				Model       string      `json:"model"`
-				ModelPriced bool        `json:"model_priced"`
-				USD         cost.Cost   `json:"usd"`
-				Tokens      cost.Tokens `json:"tokens"`
-			} `json:"requests"`
-		} `json:"cost"`
-		Subagent *historySubagent `json:"subagent"`
-	} `json:"enrichments"`
+	historyEnvelope
+	SessionID string `json:"session_id"`
 }
 
 type subagentAgg struct {

@@ -194,7 +194,7 @@ func documented(c *cobra.Command) bool {
 }
 
 func describeCommand(c *cobra.Command) docCommand {
-	sub := []string{}
+	var sub []string
 	for _, s := range c.Commands() {
 		if documented(s) {
 			sub = append(sub, s.Name())
@@ -209,9 +209,6 @@ func describeCommand(c *cobra.Command) docCommand {
 		Aliases:     c.Aliases,
 		Example:     trimExample(c.Example),
 		Subcommands: sub,
-	}
-	if len(d.Subcommands) == 0 {
-		d.Subcommands = nil
 	}
 	// Local flags minus help (every command has -h; it's listed as global).
 	for _, f := range collectFlags(c.LocalFlags()) {

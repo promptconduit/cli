@@ -14,12 +14,10 @@ import (
 	"time"
 )
 
-// ClaudeCodeParser parses Claude Code transcript files
 type ClaudeCodeParser struct {
 	homeDir string
 }
 
-// NewClaudeCodeParser creates a new Claude Code parser
 func NewClaudeCodeParser() (*ClaudeCodeParser, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -36,7 +34,6 @@ func (p *ClaudeCodeParser) GetToolName() string {
 func (p *ClaudeCodeParser) GetTranscriptPaths() ([]string, error) {
 	projectsDir := filepath.Join(p.homeDir, ".claude", "projects")
 
-	// Check if projects directory exists
 	if _, err := os.Stat(projectsDir); os.IsNotExist(err) {
 		return nil, nil // No transcripts yet
 	}
@@ -55,7 +52,13 @@ func (p *ClaudeCodeParser) GetTranscriptPaths() ([]string, error) {
 		return nil, fmt.Errorf("failed to walk projects directory: %w", err)
 	}
 
-	// Sort by modification time (newest first)
+	sortNewestFirst(files)
+
+	return files, nil
+}
+
+// sortNewestFirst sorts paths by modification time, newest first.
+func sortNewestFirst(files []string) {
 	sort.Slice(files, func(i, j int) bool {
 		infoI, errI := os.Stat(files[i])
 		infoJ, errJ := os.Stat(files[j])
@@ -64,8 +67,6 @@ func (p *ClaudeCodeParser) GetTranscriptPaths() ([]string, error) {
 		}
 		return infoI.ModTime().After(infoJ.ModTime())
 	})
-
-	return files, nil
 }
 
 // IsWorkflowJournal reports whether path is a Claude Code workflow journal:
@@ -82,7 +83,6 @@ func IsWorkflowJournal(path string) bool {
 	return filepath.Base(workflows) == "workflows" && filepath.Base(filepath.Dir(workflows)) == "subagents"
 }
 
-// ParseFile parses a single Claude Code transcript file
 func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 	file, err := os.Open(path)
 	if err != nil {
@@ -90,16 +90,13 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 	defer func() { _ = file.Close() }()
 
-	// Calculate file hash
-	hash, err := calculateFileHash(path)
+	hash, err := CalculateFileHash(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to calculate hash: %w", err)
 	}
 
-	// Extract session ID from filename
 	sessionID := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 
-	// Parse messages
 	scanner := bufio.NewScanner(file)
 	buf := make([]byte, 0, 64*1024)
 	scanner.Buffer(buf, 100*1024*1024) // 100MB max line - some tool outputs are very large
@@ -108,10 +105,8 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 	var summary string
 	var title string
 	var firstTimestamp, lastTimestamp string
-	var primaryModelCounts = make(map[string]int)
-	var cliVersion string
 	var workingDirectory string
-	var repoName, branch string
+	var repoName string
 	sequence := 0
 
 	for scanner.Scan() {
@@ -120,7 +115,6 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			continue
 		}
 
-		// Preserve raw JSON for server-side categorization
 		rawJSON := string(line)
 
 		var raw map[string]json.RawMessage
@@ -128,13 +122,11 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			continue
 		}
 
-		// Get type
 		var msgType string
 		if typeRaw, ok := raw["type"]; ok {
 			_ = json.Unmarshal(typeRaw, &msgType)
 		}
 
-		// Get timestamp
 		var timestamp string
 		if tsRaw, ok := raw["timestamp"]; ok {
 			_ = json.Unmarshal(tsRaw, &timestamp)
@@ -151,7 +143,6 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			timestamp = lastTimestamp
 		}
 
-		// Parse based on type
 		switch msgType {
 		case "summary":
 			if summaryRaw, ok := raw["summary"]; ok {
@@ -170,7 +161,7 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			}
 
 		case "assistant":
-			msg := parseAssistantMessage(raw, sequence, timestamp, primaryModelCounts, rawJSON)
+			msg := parseAssistantMessage(raw, sequence, timestamp, rawJSON)
 			if msg != nil {
 				messages = append(messages, *msg)
 				sequence++
@@ -184,11 +175,9 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			}
 
 		case "queue-operation":
-			// Skip queue operations
 			continue
 
 		default:
-			// Handle other types generically
 			msg := parseGenericMessage(raw, msgType, sequence, timestamp, rawJSON)
 			if msg != nil {
 				messages = append(messages, *msg)
@@ -196,12 +185,8 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 			}
 		}
 
-		// Extract context from any message that has it
 		if cwdRaw, ok := raw["cwd"]; ok && workingDirectory == "" {
 			_ = json.Unmarshal(cwdRaw, &workingDirectory)
-		}
-		if versionRaw, ok := raw["cliVersion"]; ok && cliVersion == "" {
-			_ = json.Unmarshal(versionRaw, &cliVersion)
 		}
 	}
 
@@ -224,28 +209,14 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 		messages[i].Timestamp = firstTimestamp
 	}
 
-	// Determine primary model
-	var primaryModel string
-	var maxCount int
-	for model, count := range primaryModelCounts {
-		if count > maxCount {
-			maxCount = count
-			primaryModel = model
-		}
-	}
-
 	// Extract repo name from working directory or path
 	if workingDirectory != "" {
 		repoName = filepath.Base(workingDirectory)
 	} else {
 		// Try to extract from path (e.g., .claude/projects/project-name/session.jsonl)
-		parts := strings.Split(filepath.Dir(path), string(filepath.Separator))
-		if len(parts) > 0 {
-			repoName = parts[len(parts)-1]
-		}
+		repoName = filepath.Base(filepath.Dir(path))
 	}
 
-	// Use summary as title if no specific title
 	if title == "" && summary != "" {
 		title = summary
 		if len(title) > 100 {
@@ -261,10 +232,7 @@ func (p *ClaudeCodeParser) ParseFile(path string) (*ParsedConversation, error) {
 		StartedAt:        firstTimestamp,
 		EndedAt:          lastTimestamp,
 		RepoName:         repoName,
-		Branch:           branch,
 		WorkingDirectory: workingDirectory,
-		PrimaryModel:     primaryModel,
-		CLIVersion:       cliVersion,
 		SourceFilePath:   path,
 		SourceFileHash:   hash,
 		Messages:         messages,
@@ -399,7 +367,7 @@ func parseUserMessage(raw map[string]json.RawMessage, sequence int, timestamp st
 	}
 }
 
-func parseAssistantMessage(raw map[string]json.RawMessage, sequence int, timestamp string, modelCounts map[string]int, rawJSON string) *ParsedMessage {
+func parseAssistantMessage(raw map[string]json.RawMessage, sequence int, timestamp string, rawJSON string) *ParsedMessage {
 	var content string
 	var thinking string
 	var model string
@@ -424,9 +392,7 @@ func parseAssistantMessage(raw map[string]json.RawMessage, sequence int, timesta
 		}
 		if err := json.Unmarshal(msgRaw, &msg); err == nil {
 			model = msg.Model
-			modelCounts[model]++
 
-			// Parse content
 			for _, c := range msg.Content {
 				var contentItem struct {
 					Type     string          `json:"type"`
@@ -504,7 +470,6 @@ func parseGenericMessage(raw map[string]json.RawMessage, msgType string, sequenc
 		uuid = fmt.Sprintf("%s-%d", msgType, sequence)
 	}
 
-	// Try to get any text content
 	if contentRaw, ok := raw["content"]; ok {
 		_ = json.Unmarshal(contentRaw, &content)
 	}
@@ -586,7 +551,8 @@ func findJSONLNamed(root, filename, pathContains string) (string, error) {
 	return found, nil
 }
 
-func calculateFileHash(path string) (string, error) {
+// CalculateFileHash returns the hex SHA256 of the file at path.
+func CalculateFileHash(path string) (string, error) {
 	file, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -599,9 +565,4 @@ func calculateFileHash(path string) (string, error) {
 	}
 
 	return hex.EncodeToString(hasher.Sum(nil)), nil
-}
-
-// CalculateFileHash calculates the SHA256 hash of a file (exported for fast-path sync checks)
-func CalculateFileHash(path string) (string, error) {
-	return calculateFileHash(path)
 }

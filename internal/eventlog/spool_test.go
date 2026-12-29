@@ -22,7 +22,7 @@ func deliverBatch(batch [][]byte) []ReplayResult {
 }
 
 func TestSpoolAppendCountAndPerTarget(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for _, id := range []string{"a", "b", "c"} {
 		if err := AppendSpool(prod, spoolEnv(id, time.Now(), 0)); err != nil {
 			t.Fatal(err)
@@ -44,7 +44,7 @@ func TestSpoolAppendCountAndPerTarget(t *testing.T) {
 }
 
 func TestAppendSpoolDisabledAndFull(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	SetEnabled(false)
 	if err := AppendSpool(prod, spoolEnv("a", time.Now(), 0)); err != ErrSpoolDisabled {
 		t.Fatalf("disabled: err = %v, want ErrSpoolDisabled", err)
@@ -64,7 +64,7 @@ func TestAppendSpoolDisabledAndFull(t *testing.T) {
 }
 
 func TestFlushSpoolSuccessEmptiesSpool(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for i := 0; i < 5; i++ {
 		_ = AppendSpool(prod, spoolEnv(fmt.Sprint(i), time.Now(), 0))
 	}
@@ -87,7 +87,7 @@ func TestFlushSpoolSuccessEmptiesSpool(t *testing.T) {
 }
 
 func TestFlushSpoolBatchCaps(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for i := 0; i < 25; i++ {
 		_ = AppendSpool(prod, spoolEnv(fmt.Sprint(i), time.Now(), 100))
 	}
@@ -117,7 +117,7 @@ func TestFlushSpoolBatchCaps(t *testing.T) {
 }
 
 func TestFlushSpoolPartialRejectionAndStop(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for _, id := range []string{"ok1", "bad", "ok2", "poison", "ok3", "ok4"} {
 		_ = AppendSpool(prod, spoolEnv(id, time.Now(), 0))
 	}
@@ -153,7 +153,7 @@ func TestFlushSpoolPartialRejectionAndStop(t *testing.T) {
 }
 
 func TestFlushSpoolAllStopKeepsEverything(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for i := 0; i < 4; i++ {
 		_ = AppendSpool(prod, spoolEnv(fmt.Sprint(i), time.Now(), 0))
 	}
@@ -172,7 +172,7 @@ func TestFlushSpoolAllStopKeepsEverything(t *testing.T) {
 }
 
 func TestFlushSpoolDropsExpired(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	_ = AppendSpool(prod, spoolEnv("old", time.Now().Add(-spoolMaxAge-time.Hour), 0))
 	_ = AppendSpool(prod, spoolEnv("new", time.Now(), 0))
 	var sent []string
@@ -191,7 +191,7 @@ func TestFlushSpoolDropsExpired(t *testing.T) {
 }
 
 func TestFlushSpoolMaxBatches(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for i := 0; i < 10; i++ {
 		_ = AppendSpool(prod, spoolEnv(fmt.Sprint(i), time.Now(), 0))
 	}
@@ -202,7 +202,7 @@ func TestFlushSpoolMaxBatches(t *testing.T) {
 }
 
 func TestFlushSpoolBusyAndStaleLock(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	_ = AppendSpool(prod, spoolEnv("a", time.Now(), 0))
 	lock := spoolLockPath(prod)
 	if err := os.WriteFile(lock, nil, 0o600); err != nil {
@@ -237,7 +237,7 @@ func TestFlushSpoolBusyAndStaleLock(t *testing.T) {
 }
 
 func TestSpoolDue(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	if SpoolDue(prod, 3, time.Hour) {
 		t.Fatal("empty spool is never due")
 	}
@@ -251,19 +251,19 @@ func TestSpoolDue(t *testing.T) {
 		t.Fatal("minCount reached: due")
 	}
 
-	useTempEventLog(t)
+	withTempDir(t)
 	_ = AppendSpool(prod, spoolEnv("old", time.Now().Add(-10*time.Second), 0))
 	if !SpoolDue(prod, 20, 5*time.Second) {
 		t.Fatal("oldest entry past maxAge: due")
 	}
 	UpdateSpoolState(prod, func(st *SpoolState) { st.NextAttemptAt = time.Now().Add(time.Minute) })
-	if SpoolDue(prod, 20, 5*time.Second) || !SpoolInBackoff(prod) {
+	if SpoolDue(prod, 20, 5*time.Second) || !LoadSpoolState(prod).NextAttemptAt.After(time.Now()) {
 		t.Fatal("in backoff: not due")
 	}
 }
 
 func TestSpoolStateRoundTrip(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
 	UpdateSpoolState(prod, func(st *SpoolState) {
 		st.LastResult = "ok"
@@ -312,7 +312,7 @@ func TestSpoolAppendDuringFlushAcrossProcesses(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("append/rename coordination relies on flock (no-op on Windows)")
 	}
-	useTempEventLog(t)
+	withTempDir(t)
 	dir := Dir()
 	const workers, writes = 4, 60
 

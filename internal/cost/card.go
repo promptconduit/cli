@@ -3,7 +3,6 @@ package cost
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -54,11 +53,7 @@ func PublishedCardStale(ttl time.Duration) bool {
 // MarkPublishedCardChecked records that a download was started, so a burst of
 // commands does not start a download every time.
 func MarkPublishedCardChecked() error {
-	dir := StoreDir()
-	if dir == "" {
-		return errors.New("cost: could not resolve config dir")
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(StoreDir(), 0o755); err != nil {
 		return err
 	}
 	body, err := json.Marshal(struct {
@@ -113,9 +108,6 @@ func validatePublishedCard(data []byte) (int, error) {
 	}
 	if meta.Source != publishedSource {
 		return 0, fmt.Errorf("rate card _source = %q, want %q", meta.Source, publishedSource)
-	}
-	if len(meta.Updated) != len("2006-01-02") {
-		return 0, fmt.Errorf("rate card _updated = %q, want YYYY-MM-DD", meta.Updated)
 	}
 	if _, err := time.Parse("2006-01-02", meta.Updated); err != nil {
 		return 0, fmt.Errorf("rate card _updated: %w", err)

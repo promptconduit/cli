@@ -34,14 +34,10 @@ const eventsEndpoint = "/v1/events/raw"
 // already captured to events.jsonl at hook time; full HTTP diagnostics live in
 // outbound.ndjson. Best-effort and gated by config; never blocks the send.
 func recordEventSend(envJSON []byte, status int, latency time.Duration, attempts int, sendErr error) {
-	var probe struct {
-		EventID   string `json:"event_id"`
-		HookEvent string `json:"hook_event"`
-	}
 	// Best-effort: a payload we couldn't parse still gets its outcome recorded,
 	// just without the identifiers.
-	_ = json.Unmarshal(envJSON, &probe)
-	eventlog.RecordSendOutcome(probe.EventID, probe.HookEvent, status, latency.Milliseconds(), attempts, sendErr)
+	eventID, hookEvent := envelopeIDs(envJSON)
+	eventlog.RecordSendOutcome(eventID, hookEvent, status, latency.Milliseconds(), attempts, sendErr)
 }
 
 // APIResponse represents a response from the API
@@ -81,7 +77,7 @@ func NewClient(config *Config, version string) *Client {
 
 // SendEnvelope sends a raw event envelope to the API (blocking)
 func (c *Client) SendEnvelope(env *envelope.RawEventEnvelope) *APIResponse {
-	return c.sendRequest("/v1/events/raw", env)
+	return c.jsonRequest("POST", "/v1/events/raw", env)
 }
 
 // AttachmentData holds attachment binary data with its metadata
@@ -94,11 +90,9 @@ type AttachmentData struct {
 
 // SendEnvelopeWithAttachments sends an envelope with binary attachments via multipart
 func (c *Client) SendEnvelopeWithAttachments(env *envelope.RawEventEnvelope, attachments []AttachmentData) *APIResponse {
-	// Create multipart body
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 
-	// Add envelope as JSON field
 	envJSON, err := env.ToJSON()
 	if err != nil {
 		return &APIResponse{
@@ -246,19 +240,10 @@ func (c *Client) sendEnvelopeWithAttachmentsBlocking(jsonData []byte) error {
 	return nil
 }
 
-// SendEnvelopeWithAttachmentsDirect sends serialized envelope with attachments directly
-// (used by async subprocess)
-func (c *Client) SendEnvelopeWithAttachmentsDirect(jsonData []byte) error {
-	return c.sendEnvelopeWithAttachmentsBlocking(jsonData)
-}
-
 // SendEnvelopeAsync sends an envelope asynchronously without blocking.
 //
-// Unix and Windows share one implementation. They used to diverge — Windows
-// spawned a `go cmd.Wait()` the unix path didn't — but that difference was
-// illusory (see startDetachedSender), and the only thing that genuinely differs
-// between the platforms is how a temp file is made to disappear on its own
-// (createEphemeralTemp).
+// Unix and Windows share one implementation; they differ only in how a temp
+// file is made to disappear on its own (createEphemeralTemp).
 func (c *Client) SendEnvelopeAsync(env *envelope.RawEventEnvelope) error {
 	envJSON, err := env.ToJSON()
 	if err != nil {
@@ -313,8 +298,7 @@ func stageEnvelopeForChild(envJSON []byte) (*os.File, error) {
 //
 // The subprocess also inherits a descriptor pointing at the persistent log file
 // as stderr, so any crash or panic — which the in-process logger can't catch —
-// still leaves a trace on disk. Previously stderr was discarded, which made
-// failed sends invisible.
+// still leaves a trace on disk.
 func (c *Client) startDetachedSender(envJSON []byte) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -351,8 +335,7 @@ func (c *Client) startDetachedSender(envJSON []byte) error {
 // openLogForStderr returns a file handle suitable to assign to cmd.Stderr.
 // The subprocess's runtime (panics, fatal errors that bypass the logger)
 // gets routed into the same persistent log so a crashed sender isn't
-// silent. Returns nil on any failure — exec then discards stderr, matching
-// the prior behavior, so we never make things worse than before.
+// silent. Returns nil on any failure; exec then discards stderr.
 func openLogForStderr() *os.File {
 	dir := logger.Dir()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -621,12 +604,6 @@ func (c *Client) attemptEventSendCtx(parent context.Context, envJSON []byte) (st
 	return resp.StatusCode, 0, nil
 }
 
-// sendRequest performs an HTTP request to the API
-func (c *Client) sendRequest(path string, payload interface{}) *APIResponse {
-	return c.jsonRequest("POST", path, payload)
-}
-
-// setHeaders sets common HTTP headers
 func (c *Client) setHeaders(req *http.Request) {
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+c.config.APIKey)
@@ -641,7 +618,6 @@ func (c *Client) SendEnvelopeDirect(envJSON []byte) error {
 
 // TestConnection sends a test request to verify API connectivity
 func (c *Client) TestConnection() *APIResponse {
-	// Create a minimal test envelope
 	testEnv := envelope.New(
 		c.version,
 		"test",
@@ -740,10 +716,6 @@ func (c *Client) SyncTranscriptRaw(req *RawTranscriptSyncRequest) (*TranscriptSy
 	return &syncResp, nil
 }
 
-// ============================================================================
-// Plan Sync
-// ============================================================================
-
 // PlanSyncRequest uploads one Claude Code plan-mode plan file.
 type PlanSyncRequest struct {
 	SessionID      string `json:"session_id,omitempty"` // owning session, when resolved
@@ -799,10 +771,6 @@ func (c *Client) SyncPlan(req *PlanSyncRequest) (*PlanSyncResponse, error) {
 	}
 	return &planResp, nil
 }
-
-// ============================================================================
-// Chunked Upload for Large Transcripts
-// ============================================================================
 
 // ChunkedInitRequest represents the request to initialize a chunked upload
 type ChunkedInitRequest struct {
@@ -959,10 +927,6 @@ func (c *Client) CompleteChunkedUpload(req *ChunkedCompleteRequest) (*Transcript
 	return &syncResp, nil
 }
 
-// ============================================================================
-// GET Request Methods for Insights API
-// ============================================================================
-
 // Get performs a GET request to the API and returns the response
 func (c *Client) Get(path string, query map[string]string) *APIResponse {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(c.config.TimeoutSeconds)*time.Second)
@@ -1017,8 +981,7 @@ func (c *Client) Get(path string, query map[string]string) *APIResponse {
 	return result
 }
 
-// GetInsights retrieves the user's insights summary
-func (c *Client) GetInsights(period string, repo string) *APIResponse {
+func periodRepoQuery(period, repo string) map[string]string {
 	query := make(map[string]string)
 	if period != "" {
 		query["period"] = period
@@ -1026,41 +989,29 @@ func (c *Client) GetInsights(period string, repo string) *APIResponse {
 	if repo != "" {
 		query["repo"] = repo
 	}
-	return c.Get("/v1/me/insights", query)
+	return query
+}
+
+// GetInsights retrieves the user's insights summary
+func (c *Client) GetInsights(period string, repo string) *APIResponse {
+	return c.Get("/v1/me/insights", periodRepoQuery(period, repo))
 }
 
 // GetInsightsTools retrieves tool usage breakdown
 func (c *Client) GetInsightsTools(period string, repo string) *APIResponse {
-	query := make(map[string]string)
-	if period != "" {
-		query["period"] = period
-	}
-	if repo != "" {
-		query["repo"] = repo
-	}
-	return c.Get("/v1/me/insights/tools", query)
+	return c.Get("/v1/me/insights/tools", periodRepoQuery(period, repo))
 }
 
 // GetInsightsErrors retrieves error patterns
 func (c *Client) GetInsightsErrors(period string, repo string) *APIResponse {
-	query := make(map[string]string)
-	if period != "" {
-		query["period"] = period
-	}
-	if repo != "" {
-		query["repo"] = repo
-	}
-	return c.Get("/v1/me/insights/errors", query)
+	return c.Get("/v1/me/insights/errors", periodRepoQuery(period, repo))
 }
 
 // GetSessions retrieves recent sessions list
-func (c *Client) GetSessions(limit int, offset int, repo string) *APIResponse {
+func (c *Client) GetSessions(limit int, repo string) *APIResponse {
 	query := make(map[string]string)
 	if limit > 0 {
 		query["limit"] = fmt.Sprintf("%d", limit)
-	}
-	if offset > 0 {
-		query["offset"] = fmt.Sprintf("%d", offset)
 	}
 	if repo != "" {
 		query["repo"] = repo
@@ -1178,8 +1129,7 @@ func (c *Client) GetSkill(id string) *APIResponse {
 
 // DeleteSkill soft-deletes a skill by ID (sets is_active=false on the
 // platform). The row remains in the DB for audit but disappears from
-// listings. Wrapped in a method so we can later add confirmation hooks
-// or soft-vs-hard-delete options without touching command code.
+// listings.
 func (c *Client) DeleteSkill(id string) *APIResponse {
 	return c.deleteRequest(fmt.Sprintf("/v1/skills/%s", id))
 }

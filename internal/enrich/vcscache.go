@@ -32,10 +32,9 @@ const (
 )
 
 type vcsCacheEntry struct {
-	PR            *PRInfo `json:"pr,omitempty"`
-	FetchedAt     string  `json:"fetched_at,omitempty"`
-	RefreshingAt  string  `json:"refreshing_at,omitempty"`
-	DefaultBranch string  `json:"default_branch,omitempty"` // reserved for future use
+	PR           *PRInfo `json:"pr,omitempty"`
+	FetchedAt    string  `json:"fetched_at,omitempty"`
+	RefreshingAt string  `json:"refreshing_at,omitempty"`
 }
 
 type vcsCache map[string]vcsCacheEntry
@@ -193,8 +192,6 @@ var startVCSRefresh = func(cwd, repoURL, branch string) {
 		return
 	}
 	cmd := exec.Command(exe, "vcs-refresh", "--cwd", cwd, "--repo-url", repoURL, "--branch", branch)
-	cmd.Stdout = nil
-	cmd.Stderr = nil
 	if err := cmd.Start(); err != nil {
 		logger.Debug("enrich: vcs-refresh spawn failed: %v", err)
 		return

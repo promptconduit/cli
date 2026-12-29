@@ -1,12 +1,15 @@
 package cost
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
+	"time"
+
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 // claudeProjectsDir is where Claude Code stores per-project transcript folders.
@@ -61,31 +64,13 @@ func FindTranscript(sessionID string) (string, bool, error) {
 	return "", false, nil
 }
 
-// encodeProjectPath mirrors Claude Code's project-folder naming: every
-// non-alphanumeric character in the absolute cwd becomes a dash. e.g.
-// /Users/x/GitHub/tolken -> -Users-x-GitHub-tolken. Used to scope the watcher
-// to a single workspace without reading every transcript.
-func encodeProjectPath(p string) string {
-	var b strings.Builder
-	b.Grow(len(p))
-	for _, r := range p {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		default:
-			b.WriteRune('-')
-		}
-	}
-	return b.String()
-}
-
 // projectDirForCwd resolves the transcript directory for a workspace. It tries
 // the deterministic encoding first; if that folder doesn't exist (an edge case
 // in Claude Code's encoding), it falls back to scanning every project folder
 // and matching the cwd recorded inside a transcript.
 func projectDirForCwd(homeDir, cwd string) string {
 	root := claudeProjectsDir(homeDir)
-	encoded := filepath.Join(root, encodeProjectPath(cwd))
+	encoded := filepath.Join(root, sessions.EncodeProjectPath(cwd))
 	if fi, err := os.Stat(encoded); err == nil && fi.IsDir() {
 		return encoded
 	}
@@ -108,7 +93,7 @@ func scanForCwd(root, cwd string) string {
 			continue
 		}
 		dir := filepath.Join(root, e.Name())
-		files := jsonlFiles(dir)
+		files := sessions.ListRecentTranscripts(dir, time.Time{})
 		if len(files) == 0 {
 			continue
 		}
@@ -129,7 +114,7 @@ func firstLineCwd(path string) string {
 	buf := make([]byte, 8192)
 	n, _ := f.Read(buf)
 	line := buf[:n]
-	if idx := indexByte(line, '\n'); idx >= 0 {
+	if idx := bytes.IndexByte(line, '\n'); idx >= 0 {
 		line = line[:idx]
 	}
 	var probe struct {
@@ -137,44 +122,6 @@ func firstLineCwd(path string) string {
 	}
 	_ = json.Unmarshal(line, &probe)
 	return probe.Cwd
-}
-
-func indexByte(b []byte, c byte) int {
-	for i, x := range b {
-		if x == c {
-			return i
-		}
-	}
-	return -1
-}
-
-// jsonlFiles returns the .jsonl files in dir sorted newest-first by mtime.
-func jsonlFiles(dir string) []string {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil
-	}
-	type fileMod struct {
-		path string
-		mod  int64
-	}
-	var fms []fileMod
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		fms = append(fms, fileMod{filepath.Join(dir, e.Name()), info.ModTime().UnixNano()})
-	}
-	sort.Slice(fms, func(i, j int) bool { return fms[i].mod > fms[j].mod })
-	out := make([]string, len(fms))
-	for i, fm := range fms {
-		out[i] = fm.path
-	}
-	return out
 }
 
 // ccLine is the subset of a Claude Code transcript line the cost watcher reads.
@@ -219,13 +166,6 @@ type ccContentBlock struct {
 	Name string `json:"name"`
 }
 
-// ParseTranscriptLine prices one Claude Code transcript line for callers
-// outside the cost watcher (the envelope's cost enrichment). Same semantics as
-// parseClaudeCodeLine.
-func ParseTranscriptLine(line []byte, table *PriceTable, sessionFallback string) (ev CostEvent, dedupKey string, ok bool) {
-	return parseClaudeCodeLine(line, table, sessionFallback)
-}
-
 // parseUsagelessLine reports an assistant transcript line that carries no token
 // usage: its session, request key (requestId, falling back to uuid) and
 // timestamp. Lines with usage, other line types and keyless lines are not ok.
@@ -252,11 +192,11 @@ func parseUsagelessLine(line []byte, sessionFallback string) (sessionID, key, ts
 	return sessionID, key, l.Timestamp, true
 }
 
-// parseClaudeCodeLine turns one transcript line into a priced CostEvent. The
+// ParseTranscriptLine turns one transcript line into a priced CostEvent. The
 // returned dedupKey (requestId, falling back to uuid) lets the caller skip
 // re-reads. ok is false for non-assistant lines, lines without usage, or
 // zero-token lines (which carry no cost).
-func parseClaudeCodeLine(line []byte, table *PriceTable, sessionFallback string) (ev CostEvent, dedupKey string, ok bool) {
+func ParseTranscriptLine(line []byte, table *PriceTable, sessionFallback string) (ev CostEvent, dedupKey string, ok bool) {
 	var l ccLine
 	if err := json.Unmarshal(line, &l); err != nil {
 		return CostEvent{}, "", false

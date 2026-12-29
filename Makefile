@@ -5,18 +5,15 @@ BINARY_NAME := promptconduit
 VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 LDFLAGS := -s -w -X github.com/promptconduit/cli/cmd.Version=$(VERSION)
 
-# Go commands
 GOCMD := go
 GOBUILD := $(GOCMD) build
 GOTEST := $(GOCMD) test
 GOCLEAN := $(GOCMD) clean
 GOMOD := $(GOCMD) mod
 
-# Build the binary
 build:
 	$(GOBUILD) -ldflags "$(LDFLAGS)" -o $(BINARY_NAME) .
 
-# Build for all platforms
 build-all:
 	GOOS=darwin GOARCH=amd64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o dist/$(BINARY_NAME)_darwin_amd64 .
 	GOOS=darwin GOARCH=arm64 $(GOBUILD) -ldflags "$(LDFLAGS)" -o dist/$(BINARY_NAME)_darwin_arm64 .
@@ -33,7 +30,6 @@ docs:
 docs-check:
 	$(GOCMD) run . gen-docs --check
 
-# Run tests
 test:
 	$(GOTEST) -v ./...
 
@@ -41,17 +37,14 @@ test:
 pi-test:
 	node --test scripts/pi-package.test.mjs
 
-# Clean build artifacts
 clean:
 	$(GOCLEAN)
 	rm -f $(BINARY_NAME)
 	rm -rf dist/
 
-# Install locally
 install: build
 	cp $(BINARY_NAME) /usr/local/bin/
 
-# Run go mod tidy
 tidy:
 	$(GOMOD) tidy
 
@@ -71,7 +64,6 @@ release:
 dev: build
 	./$(BINARY_NAME) install claude-code
 
-# Show version
 version:
 	@echo $(VERSION)
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -166,7 +165,7 @@ func (s *Store) ReadSpans(limit int, traceID string) ([]SpanRow, error) {
 		}
 		rows = append(rows, r)
 	}
-	if err := scanner.Err(); err != nil && !errors.Is(err, io.EOF) {
+	if err := scanner.Err(); err != nil {
 		return nil, err
 	}
 

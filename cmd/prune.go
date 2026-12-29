@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/promptconduit/cli/internal/eventlog"
+	"github.com/promptconduit/cli/internal/outbound"
 	"github.com/spf13/cobra"
 )
 
@@ -47,7 +48,7 @@ func runPrune(cmd *cobra.Command, args []string) error {
 
 	stats := eventlog.Stats(days)
 	cmd.Printf("Retention window: %d days\n", days)
-	cmd.Printf("Event log:        %s (%s)\n", eventlog.EventsJSONLPath(), humanBytes(int(stats.EventsBytes)))
+	cmd.Printf("Event log:        %s (%s)\n", eventlog.EventsJSONLPath(), outbound.HumanBytes(int(stats.EventsBytes)))
 	cmd.Printf("Events:           %d total, %d older than %d days\n", stats.EventsTotal, stats.EventsExpired, days)
 	if stats.HookTotal > 0 {
 		cmd.Printf("Hook-events:      %d total, %d older than %d days\n", stats.HookTotal, stats.HookExpired, days)

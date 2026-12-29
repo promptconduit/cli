@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -13,11 +14,11 @@ import (
 )
 
 var (
-	sessionsSince     time.Duration
-	sessionsJSON      bool
-	sessionsAll       bool // include sessions that are still running
-	sessionsUnderPath string
-	sessionsResolvePID string
+	sessionsSince       time.Duration
+	sessionsJSON        bool
+	sessionsAll         bool // include sessions that are still running
+	sessionsUnderPath   string
+	sessionsResolvePID  string
 	sessionsResolveJSON bool
 )
 
@@ -85,11 +86,7 @@ func isUnder(base, path string) bool {
 	if err != nil {
 		return false
 	}
-	return rel != ".." && !hasDotDotPrefix(rel) && !filepath.IsAbs(rel)
-}
-
-func hasDotDotPrefix(rel string) bool {
-	return len(rel) >= 3 && rel[0] == '.' && rel[1] == '.' && (rel[2] == filepath.Separator)
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
 }
 
 func filterInterrupted(list []sessions.Session) []sessions.Session {
@@ -120,7 +117,7 @@ func printSessionsTable(cmd *cobra.Command, list []sessions.Session) {
 			state += " (running)"
 		}
 		_, _ = fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\n",
-			state, branch, prettyDir(s.Cwd), shortID(s.SessionID), s.LastPrompt)
+			state, branch, prettyDir(s.Cwd), shortSessionID(s.SessionID), s.LastPrompt)
 	}
 	_ = tw.Flush()
 }
@@ -150,13 +147,6 @@ func prettyDir(p string) string {
 		}
 	}
 	return p
-}
-
-func shortID(id string) string {
-	if len(id) > 8 {
-		return id[:8]
-	}
-	return id
 }
 
 var sessionsResolveCmd = &cobra.Command{

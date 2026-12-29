@@ -282,17 +282,11 @@ type Hit struct {
 	Similarity float64 `json:"similarity,omitempty"`
 }
 
-// Search ranks the matching entries against query and returns the matches,
-// best first. An empty query lists. See SearchRanked.
-func (s *Store) Search(query string, f Filter) ([]Hit, error) {
-	hits, _, err := s.SearchRanked(query, f)
-	return hits, err
-}
-
-// SearchRanked is Search that also says how it ranked: RankingHybrid when
-// the store has an Embedder and f.Keyword is false (BM25 and cosine
-// similarity, merged by reciprocal rank fusion), else RankingKeyword (BM25:
-// entries sharing at least one term). If embedding fails, it falls back to
+// SearchRanked ranks the matching entries against query and returns the
+// matches, best first, and how it ranked them: RankingHybrid when the store
+// has an Embedder and f.Keyword is false (BM25 and cosine similarity, merged
+// by reciprocal rank fusion), else RankingKeyword (BM25: entries sharing at
+// least one term). An empty query lists. If embedding fails, it falls back to
 // keyword ranking rather than failing the search.
 func (s *Store) SearchRanked(query string, f Filter) ([]Hit, string, error) {
 	q := tokenize(query)

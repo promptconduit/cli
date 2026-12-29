@@ -48,13 +48,7 @@ func (p *PiParser) GetTranscriptPaths() ([]string, error) {
 			files = append(files, file{path, h, info.ModTime()})
 		}
 	}
-	sort.SliceStable(files, func(i, j int) bool {
-		a, b := files[i].header, files[j].header
-		if a.Timestamp != b.Timestamp {
-			return a.Timestamp < b.Timestamp
-		}
-		return a.ID < b.ID
-	})
+	sort.SliceStable(files, func(i, j int) bool { return files[i].header.olderThan(files[j].header) })
 
 	p.parsed = map[string]*ParsedConversation{}
 	seen := piSeen{}
@@ -114,6 +108,15 @@ type piSessionEntry struct {
 	} `json:"message"`
 }
 
+// olderThan orders session headers oldest first. The oldest session holding a
+// copied entry owns it, so both Pi parsers must use this order.
+func (e piSessionEntry) olderThan(o piSessionEntry) bool {
+	if e.Timestamp != o.Timestamp {
+		return e.Timestamp < o.Timestamp
+	}
+	return e.ID < o.ID
+}
+
 func readPiHeader(path string) (h piSessionEntry, ok bool) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -140,7 +143,7 @@ func parsePiSession(path string, seen piSeen) (*ParsedConversation, error) {
 		return nil, err
 	}
 	defer func() { _ = f.Close() }()
-	hash, err := calculateFileHash(path)
+	hash, err := CalculateFileHash(path)
 	if err != nil {
 		return nil, err
 	}
@@ -200,9 +203,6 @@ func (c *ParsedConversation) addPiEntry(e piSessionEntry, seen piSeen) {
 		}
 		add(ParsedMessage{Type: "user", Content: text})
 	case "assistant":
-		if e.Message.Model != "" {
-			c.PrimaryModel = e.Message.Model
-		}
 		if text != "" {
 			add(ParsedMessage{Type: "assistant", Content: text, Model: e.Message.Model})
 		}

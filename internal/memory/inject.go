@@ -54,19 +54,13 @@ func kindRank(k string) int {
 	return 2
 }
 
-// Top returns the live entries for a session in one of scopes: the project's
-// own entries first, then portfolio-wide ones; inside each group decisions,
-// lessons, facts; newest first inside a kind. Scopes are matched
-// case-insensitively; an empty list means portfolio only.
-func (s *Store) Top(scopes []string, limit int) ([]Entry, error) {
-	return s.TopRelevant(scopes, "", limit)
-}
-
-// TopRelevant is Top ranked also by relevance to the project: inside each
-// group, entries that share words with about (keyword ranking, BM25) come
-// before those that don't, then by kind, relevance and date. It never loads
-// an embedding model, so the SessionStart hook stays as fast as before.
-// An empty about is Top.
+// TopRelevant returns the live entries for a session in one of scopes: the
+// project's own entries first, then portfolio-wide ones. Inside each group,
+// entries that share words with about (keyword ranking, BM25) come before
+// those that don't, then decisions, lessons, facts, then by relevance, newest
+// first. An empty about skips the relevance ranking. Scopes are matched
+// case-insensitively; an empty list means portfolio only. It never loads an
+// embedding model, so the SessionStart hook stays fast.
 func (s *Store) TopRelevant(scopes []string, about string, limit int) ([]Entry, error) {
 	live, err := s.List(Filter{})
 	if err != nil {

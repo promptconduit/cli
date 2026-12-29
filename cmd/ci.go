@@ -198,9 +198,9 @@ func runCISync(cmd *cobra.Command, args []string) error {
 			return teamAPIError("upload CI jobs", resp)
 		}
 		jobs += len(up.Jobs)
-		stored += int(num(resp.Data["stored"]))
-		minutes += int(num(resp.Data["minutes"]))
-		usdTotal += num(resp.Data["usd"])
+		stored += int(jsonNum(resp.Data["stored"]))
+		minutes += int(jsonNum(resp.Data["minutes"]))
+		usdTotal += jsonNum(resp.Data["usd"])
 	}
 	if ciJSON {
 		return json.NewEncoder(cmd.OutOrStdout()).Encode(map[string]interface{}{
@@ -209,20 +209,7 @@ func runCISync(cmd *cobra.Command, args []string) error {
 		})
 	}
 	_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Uploaded %d jobs from %d runs (%s min, $%.2f) for %s, %s to %s.\n",
-		jobs, len(ds.Runs), commasInt(minutes), usdTotal, ds.Repo, ds.Since, ds.Until)
+		jobs, len(ds.Runs), groupThousands(int64(minutes)), usdTotal, ds.Repo, ds.Since, ds.Until)
 	_, _ = fmt.Fprintln(cmd.OutOrStdout(), "PromptConduit prices each job and matches it to the agent session that pushed its commit.")
 	return nil
-}
-
-func num(v interface{}) float64 {
-	f, _ := v.(float64)
-	return f
-}
-
-func commasInt(n int) string {
-	s := fmt.Sprintf("%d", n)
-	for i := len(s) - 3; i > 0; i -= 3 {
-		s = s[:i] + "," + s[i:]
-	}
-	return s
 }

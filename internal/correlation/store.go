@@ -1,14 +1,12 @@
 package correlation
 
 import (
-	"crypto/rand"
-	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/rand"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"github.com/promptconduit/cli/internal/filelock"
@@ -26,17 +24,9 @@ const (
 )
 
 const (
-	// LastPromptSubmitKey is the well-known key for the most recent
-	// prompt_submit span in a session. Stored alongside the per-chain tables.
-	LastPromptSubmitKey = "last_prompt_submit"
-	// RootSpanKey is the well-known key for the session_start span ID,
-	// used as the parent for session_end.
-	RootSpanKey = "root_span"
-
 	tracesSubdir = "traces"
 	gcMaxAge     = 30 * 24 * time.Hour
-	// gcProbability is the chance per hook fire that GC runs. 1/100 ≈ "~1%"
-	// in the PRD; we use 256 as a power of two for a cheap bitmask.
+	// gcProbabilityDenominator: GC runs on about 1 in this many hook fires.
 	gcProbabilityDenominator = 100
 )
 
@@ -109,7 +99,7 @@ func (s *Store) LoadOrCreateTrace(sessionID string) (*TraceRecord, error) {
 	if rec, err := readTrace(path); err == nil {
 		if now := time.Now().UTC(); now.Sub(rec.LastSeenAt) > lastSeenRefresh {
 			rec.LastSeenAt = now
-			_ = writeTraceAtomic(path, rec) // refresh; ignore errors (non-fatal)
+			_ = writeJSONAtomic(path, rec) // refresh; ignore errors (non-fatal)
 		}
 		return rec, nil
 	}
@@ -169,7 +159,7 @@ func (s *Store) RecordSpan(sessionID string, kind SpanKind, key, spanID string) 
 		return errors.New("correlation: empty session or span id")
 	}
 	defer s.lockSpans(sessionID)()
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return err
 	}
@@ -197,7 +187,7 @@ func (s *Store) RecordLastPromptSubmit(sessionID, spanID string) error {
 		return errors.New("correlation: empty session or span id")
 	}
 	defer s.lockSpans(sessionID)()
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return err
 	}
@@ -211,7 +201,7 @@ func (s *Store) RecordRootSpan(sessionID, spanID string) error {
 		return errors.New("correlation: empty session or span id")
 	}
 	defer s.lockSpans(sessionID)()
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return err
 	}
@@ -263,7 +253,7 @@ func (s *Store) lockSpans(sessionID string) func() {
 
 // LookupParent returns the parent span ID for kind+key, or "" if absent.
 func (s *Store) LookupParent(sessionID string, kind SpanKind, key string) string {
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return ""
 	}
@@ -284,7 +274,7 @@ func (s *Store) LookupParent(sessionID string, kind SpanKind, key string) string
 
 // LookupLastPromptSubmit returns the most recent prompt_submit span ID, or "".
 func (s *Store) LookupLastPromptSubmit(sessionID string) string {
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return ""
 	}
@@ -293,17 +283,11 @@ func (s *Store) LookupLastPromptSubmit(sessionID string) string {
 
 // LookupRootSpan returns the session_start span ID, or "".
 func (s *Store) LookupRootSpan(sessionID string) string {
-	rec, err := s.loadSpans(sessionID)
+	rec, err := s.LoadSpans(sessionID)
 	if err != nil {
 		return ""
 	}
 	return rec.RootSpan
-}
-
-// LoadSpans returns the spans record for sessionID (or a fresh one).
-// Exposed for the debug command.
-func (s *Store) LoadSpans(sessionID string) (*SpansRecord, error) {
-	return s.loadSpans(sessionID)
 }
 
 // LoadTrace returns the trace record for sessionID without updating it.
@@ -315,46 +299,20 @@ func (s *Store) LoadTrace(sessionID string) (*TraceRecord, error) {
 // MaybeGC opportunistically deletes trace files older than gcMaxAge.
 // Runs roughly once per gcProbabilityDenominator invocations; never blocks.
 func (s *Store) MaybeGC() {
-	var b [4]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		return
-	}
-	if binary.BigEndian.Uint32(b[:])%gcProbabilityDenominator != 0 {
+	if rand.Intn(gcProbabilityDenominator) != 0 {
 		return
 	}
 	s.gc()
 }
 
+// gc uses mtime as a cheap proxy for last_seen_at, which LoadOrCreateTrace
+// rewrites the file to refresh once it is older than lastSeenRefresh.
 func (s *Store) gc() {
-	entries, err := os.ReadDir(s.tracesDir())
-	if err != nil {
-		return
-	}
-	cutoff := time.Now().Add(-gcMaxAge)
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil {
-			continue
-		}
-		// Use mtime as a cheap proxy for last_seen_at — refreshed on every
-		// LoadOrCreateTrace via atomic rewrite.
-		if info.ModTime().Before(cutoff) {
-			p := filepath.Join(s.tracesDir(), e.Name())
-			if strings.HasSuffix(p, ".lock") {
-				// A lock's mtime never changes while in use: only remove
-				// it if nobody holds it.
-				filelock.RemoveIfUnlocked(p)
-				continue
-			}
-			_ = os.Remove(p)
-		}
-	}
+	filelock.RemoveStale(s.tracesDir(), gcMaxAge, time.Now(), "")
 }
 
-func (s *Store) loadSpans(sessionID string) (*SpansRecord, error) {
+// LoadSpans returns the spans record for sessionID (or a fresh one).
+func (s *Store) LoadSpans(sessionID string) (*SpansRecord, error) {
 	if sessionID == "" {
 		return nil, errors.New("correlation: empty session id")
 	}
@@ -394,10 +352,6 @@ func readTrace(path string) (*TraceRecord, error) {
 		return nil, fmt.Errorf("correlation: invalid trace_id in %s", path)
 	}
 	return &rec, nil
-}
-
-func writeTraceAtomic(path string, rec *TraceRecord) error {
-	return writeJSONAtomic(path, rec)
 }
 
 func writeJSONAtomic(path string, v interface{}) error {

@@ -62,7 +62,6 @@ type InstallResult struct {
 	Editor    string // editor label
 	Version   string // embedded extension version
 	Installed bool   // true when the editor CLI accepted the .vsix
-	CLIPath   string // resolved editor CLI used (when Installed)
 	// SkippedReason is set (with Installed=false, err=nil) when the editor CLI
 	// wasn't found — a normal "editor not installed / CLI not on PATH" case the
 	// caller surfaces as a hint, not a failure.
@@ -103,7 +102,6 @@ func InstallContext(ctx context.Context, e Editor) (InstallResult, error) {
 		res.SkippedReason = fmt.Sprintf("%s command-line launcher not found", e.Name)
 		return res, nil
 	}
-	res.CLIPath = cli
 
 	vsixPath, cleanup, err := writeTempVSIX()
 	if err != nil {

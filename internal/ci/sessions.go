@@ -12,9 +12,7 @@ import (
 
 // Session is what the local event log says about one agent session in a repo.
 type Session struct {
-	ID       string
 	First    string
-	Last     string
 	TokenUSD float64
 	PRs      map[int]bool
 }
@@ -86,14 +84,11 @@ func indexSessions(r io.Reader, repo string) (*SessionIndex, error) {
 		}
 		s := idx.Sessions[e.SessionID]
 		if s == nil {
-			s = &Session{ID: e.SessionID, First: e.CapturedAt, Last: e.CapturedAt, PRs: map[int]bool{}}
+			s = &Session{First: e.CapturedAt, PRs: map[int]bool{}}
 			idx.Sessions[e.SessionID] = s
 		}
 		if e.CapturedAt != "" && (s.First == "" || e.CapturedAt < s.First) {
 			s.First = e.CapturedAt
-		}
-		if e.CapturedAt > s.Last {
-			s.Last = e.CapturedAt
 		}
 		if v.Commit != nil && v.Commit.Hash != "" {
 			h := strings.ToLower(v.Commit.Hash)

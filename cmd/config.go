@@ -78,7 +78,6 @@ var configShowCmd = &cobra.Command{
 		cmd.Println()
 		cmd.Printf("Config:      %s\n", client.ConfigPath())
 
-		// Show environment info if using environments
 		if fc != nil && fc.CurrentEnv != "" && len(fc.Environments) > 0 {
 			cmd.Printf("Env:         %s\n", fc.CurrentEnv)
 		}
@@ -182,7 +181,6 @@ Examples:
 			conn = active
 		}
 
-		// Update values if provided
 		changed := false
 		if setAPIKey != "" {
 			conn.APIKey = setAPIKey
@@ -499,7 +497,6 @@ var configEnvRemoveCmd = &cobra.Command{
 	},
 }
 
-// configSetEnvCmd is a shortcut for switching environments
 var configSetEnvCmd = &cobra.Command{
 	Use:   "set-env <name>",
 	Short: "Switch to an environment (shortcut for 'config env use')",
@@ -511,20 +508,17 @@ Examples:
   promptconduit config set-env dev`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// Delegate to the env use command
 		return configEnvUseCmd.RunE(cmd, args)
 	},
 }
 
 func init() {
-	// Main config commands
 	configCmd.AddCommand(configShowCmd)
 	configCmd.AddCommand(configSetCmd)
 	configCmd.AddCommand(configPathCmd)
 	configCmd.AddCommand(configEnvCmd)
 	configCmd.AddCommand(configSetEnvCmd) // Shortcut for env use
 
-	// config set flags
 	configSetCmd.Flags().StringVar(&setAPIKey, "api-key", "", apiKeyFlagHelp)
 	addAPIKeyStdinFlag(configSetCmd, &setAPIKey)
 	configSetCmd.Flags().StringVar(&setAPIURL, "api-url", "", "API URL (default: https://api.promptconduit.dev)")
@@ -536,13 +530,11 @@ func init() {
 	configSetCmd.Flags().IntVar(&setEventLogRetentionDays, "event-log-retention-days", 0, "Days of local hook history to keep (default 30; -1 = keep forever)")
 	configSetCmd.Flags().BoolVar(&setBatchUpload, "batch-upload", true, "Upload events in batches (default true); false sends one request per event")
 
-	// Environment subcommands
 	configEnvCmd.AddCommand(configEnvListCmd)
 	configEnvCmd.AddCommand(configEnvAddCmd)
 	configEnvCmd.AddCommand(configEnvUseCmd)
 	configEnvCmd.AddCommand(configEnvRemoveCmd)
 
-	// config env add flags
 	configEnvAddCmd.Flags().StringVar(&envAPIKey, "api-key", "", apiKeyFlagHelp+" (this or --api-key-stdin is required)")
 	addAPIKeyStdinFlag(configEnvAddCmd, &envAPIKey)
 	configEnvAddCmd.Flags().StringVar(&envAPIURL, "api-url", "", "API URL")

@@ -28,12 +28,11 @@ func claudeSessionsDir() string {
 // claudeSessionFile is the subset of ~/.claude/sessions/<pid>.json we read.
 type claudeSessionFile struct {
 	SessionID string `json:"sessionId"`
-	Cwd       string `json:"cwd"`
 }
 
-// encodeProjectPath mirrors Claude Code's project-folder naming: every
+// EncodeProjectPath mirrors Claude Code's project-folder naming: every
 // non-alphanumeric character in the absolute cwd becomes a dash.
-func encodeProjectPath(p string) string {
+func EncodeProjectPath(p string) string {
 	var b strings.Builder
 	b.Grow(len(p))
 	for _, r := range p {
@@ -54,7 +53,7 @@ func projectDirForCwd(projectsRoot, cwd string) string {
 	if projectsRoot == "" || cwd == "" {
 		return ""
 	}
-	encoded := filepath.Join(projectsRoot, encodeProjectPath(cwd))
+	encoded := filepath.Join(projectsRoot, EncodeProjectPath(cwd))
 	if fi, err := os.Stat(encoded); err == nil && fi.IsDir() {
 		return encoded
 	}
@@ -74,7 +73,7 @@ func scanProjectDirForCwd(projectsRoot, cwd string) string {
 			continue
 		}
 		dir := filepath.Join(projectsRoot, e.Name())
-		for _, path := range listRecentTranscripts(dir, time.Time{}) {
+		for _, path := range ListRecentTranscripts(dir, time.Time{}) {
 			if launchCwdFromTranscript(path) == cwd {
 				return dir
 			}
@@ -88,9 +87,9 @@ type transcriptFile struct {
 	mod  time.Time
 }
 
-// listRecentTranscripts returns .jsonl files in dir with mtime at or after
+// ListRecentTranscripts returns .jsonl files in dir with mtime at or after
 // cutoff, sorted newest-first. A zero cutoff includes every transcript.
-func listRecentTranscripts(dir string, cutoff time.Time) []string {
+func ListRecentTranscripts(dir string, cutoff time.Time) []string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil
@@ -135,7 +134,7 @@ func recentTranscriptSessionIDs(projectsRoot, cwd string, now time.Time) []strin
 	cutoff := now.Add(-fallbackRecentWindow)
 	var ids []string
 	seen := map[string]bool{}
-	for _, path := range listRecentTranscripts(dir, cutoff) {
+	for _, path := range ListRecentTranscripts(dir, cutoff) {
 		id := sessionIDFromTranscriptPath(path)
 		if id == "" || seen[id] {
 			continue
@@ -144,18 +143,6 @@ func recentTranscriptSessionIDs(projectsRoot, cwd string, now time.Time) []strin
 		ids = append(ids, id)
 	}
 	return ids
-}
-
-// sessionStartEnvelope is the minimal events.jsonl slice for SessionStart lookup.
-type sessionStartEnvelope struct {
-	Schema     int    `json:"schema"`
-	Tool       string `json:"tool"`
-	HookEvent  string `json:"hook_event"`
-	CapturedAt string `json:"captured_at"`
-	SessionID  string `json:"session_id"`
-	Raw        struct {
-		Cwd string `json:"cwd"`
-	} `json:"raw_event"`
 }
 
 // recentSessionStartsFromEvents returns session ids from SessionStart events in
@@ -179,7 +166,7 @@ func recentSessionStartsFromEvents(eventsPath, cwd string, now time.Time) ([]str
 		if line == "" {
 			continue
 		}
-		var e sessionStartEnvelope
+		var e envelope
 		if err := json.Unmarshal([]byte(line), &e); err != nil {
 			continue
 		}

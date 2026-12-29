@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 )
 
@@ -15,7 +14,6 @@ type CodexParser struct {
 	homeDir string
 }
 
-// NewCodexParser creates a new Codex CLI parser.
 func NewCodexParser() (*CodexParser, error) {
 	homeDir, err := os.UserHomeDir()
 	if err != nil {
@@ -45,14 +43,7 @@ func (p *CodexParser) GetTranscriptPaths() ([]string, error) {
 		return nil
 	})
 
-	sort.Slice(files, func(i, j int) bool {
-		ii, ei := os.Stat(files[i])
-		ij, ej := os.Stat(files[j])
-		if ei != nil || ej != nil {
-			return false
-		}
-		return ii.ModTime().After(ij.ModTime())
-	})
+	sortNewestFirst(files)
 
 	return files, nil
 }
@@ -67,7 +58,7 @@ func (p *CodexParser) ParseFile(path string) (*ParsedConversation, error) {
 	}
 	defer func() { _ = f.Close() }()
 
-	hash, err := calculateFileHash(path)
+	hash, err := CalculateFileHash(path)
 	if err != nil {
 		hash = ""
 	}
@@ -197,5 +188,4 @@ func repoNameFromPath(path string) string {
 	return name
 }
 
-// ensure CodexParser implements Parser at compile time
 var _ Parser = (*CodexParser)(nil)

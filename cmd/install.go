@@ -414,7 +414,6 @@ func installClaudeCode(exePath string) error {
 
 	settingsPath := filepath.Join(homeDir, ".claude", "settings.json")
 
-	// Read existing settings or create new
 	settings := make(map[string]interface{})
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -422,7 +421,6 @@ func installClaudeCode(exePath string) error {
 		}
 	}
 
-	// Build hook configuration
 	hookCmd := hookCommand(exePath)
 	hooks := buildClaudeCodeHooks(hookCmd)
 
@@ -431,17 +429,7 @@ func installClaudeCode(exePath string) error {
 	// keep every user-owned hook on the same events, then append ours.
 	mergePromptConduitHooks(settings, hooks)
 
-	// Write settings back
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
-		return fmt.Errorf("failed to create settings directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal settings: %w", err)
-	}
-
-	if err := os.WriteFile(settingsPath, data, 0644); err != nil {
+	if err := writeSettingsMap(settingsPath, settings); err != nil {
 		return fmt.Errorf("failed to write settings: %w", err)
 	}
 
@@ -554,7 +542,6 @@ func installCursor(exePath string) error {
 
 	settingsPath := filepath.Join(homeDir, ".cursor", "hooks.json")
 
-	// Read existing settings or create new
 	settings := make(map[string]interface{})
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -562,7 +549,6 @@ func installCursor(exePath string) error {
 		}
 	}
 
-	// Build hook configuration
 	hookCmd := hookCommand(exePath)
 	hooks := buildCursorHooks(hookCmd)
 
@@ -571,17 +557,7 @@ func installCursor(exePath string) error {
 	// keep every user-owned hook on the same events, then append ours.
 	mergePromptConduitHooks(settings, hooks)
 
-	// Write settings back
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
-		return fmt.Errorf("failed to create settings directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal settings: %w", err)
-	}
-
-	if err := os.WriteFile(settingsPath, data, 0644); err != nil {
+	if err := writeSettingsMap(settingsPath, settings); err != nil {
 		return fmt.Errorf("failed to write settings: %w", err)
 	}
 
@@ -663,7 +639,6 @@ func installGemini(exePath string) error {
 
 	settingsPath := filepath.Join(homeDir, ".gemini", "settings.json")
 
-	// Read existing settings or create new
 	settings := make(map[string]interface{})
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -671,7 +646,6 @@ func installGemini(exePath string) error {
 		}
 	}
 
-	// Build hook configuration
 	hookCmd := hookCommand(exePath) + geminiToolFlag
 	hooks := buildGeminiHooks(hookCmd)
 
@@ -680,17 +654,7 @@ func installGemini(exePath string) error {
 	// keep every user-owned hook on the same events, then append ours.
 	mergePromptConduitHooks(settings, hooks)
 
-	// Write settings back
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
-		return fmt.Errorf("failed to create settings directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal settings: %w", err)
-	}
-
-	if err := os.WriteFile(settingsPath, data, 0644); err != nil {
+	if err := writeSettingsMap(settingsPath, settings); err != nil {
 		return fmt.Errorf("failed to write settings: %w", err)
 	}
 
@@ -777,7 +741,6 @@ func installCodex(exePath string) error {
 
 	settingsPath := filepath.Join(homeDir, ".codex", "hooks.json")
 
-	// Read existing settings or create new
 	settings := make(map[string]interface{})
 	if data, err := os.ReadFile(settingsPath); err == nil {
 		if err := json.Unmarshal(data, &settings); err != nil {
@@ -793,16 +756,7 @@ func installCodex(exePath string) error {
 	// keep every user-owned hook on the same events, then append ours.
 	mergePromptConduitHooks(settings, hooks)
 
-	if err := os.MkdirAll(filepath.Dir(settingsPath), 0755); err != nil {
-		return fmt.Errorf("failed to create settings directory: %w", err)
-	}
-
-	data, err := json.MarshalIndent(settings, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal settings: %w", err)
-	}
-
-	if err := os.WriteFile(settingsPath, data, 0644); err != nil {
+	if err := writeSettingsMap(settingsPath, settings); err != nil {
 		return fmt.Errorf("failed to write settings: %w", err)
 	}
 

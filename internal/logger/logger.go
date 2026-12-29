@@ -98,9 +98,8 @@ func Debug(format string, args ...interface{}) {
 }
 
 var (
-	debugMu  sync.RWMutex
-	debugOn  bool
-	debugSet bool
+	debugMu sync.RWMutex
+	debugOn bool
 )
 
 // SetDebug toggles debug-level output. Call once during startup. Until it
@@ -109,14 +108,13 @@ var (
 func SetDebug(on bool) {
 	debugMu.Lock()
 	debugOn = on
-	debugSet = true
 	debugMu.Unlock()
 }
 
 func debugEnabled() bool {
 	debugMu.RLock()
 	defer debugMu.RUnlock()
-	return debugSet && debugOn
+	return debugOn
 }
 
 // echo, when set, receives a copy of every log line (the global --debug
@@ -198,22 +196,6 @@ func Tail(maxLines int) (string, error) {
 		return string(data), nil
 	}
 	return lastLines(data, maxLines), nil
-}
-
-// CopyTo streams the active log file to w. Used by `promptconduit logs
-// --follow` and for piping into other tools.
-func CopyTo(w io.Writer) error {
-	path := Path()
-	f, err := os.Open(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	defer func() { _ = f.Close() }()
-	_, err = io.Copy(w, f)
-	return err
 }
 
 func lastLines(data []byte, n int) string {

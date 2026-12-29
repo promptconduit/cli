@@ -11,8 +11,8 @@
 package outbound
 
 import (
-	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -44,13 +44,6 @@ type Entry struct {
 	Error           string            `json:"error,omitempty"`
 }
 
-// MarshalLine produces one ndjson line for the entry (no trailing newline).
-// Use AppendLine to write to a file; this is split out so it can be tested
-// without disk.
-func (e Entry) MarshalLine() ([]byte, error) {
-	return json.Marshal(e)
-}
-
 // headerMap returns a single-value header map keyed by canonical name.
 // Multi-value headers are joined with ", "; this is fine for an
 // observability surface and avoids the cost of nested slices in ndjson.
@@ -60,18 +53,7 @@ func headerMap(h http.Header) map[string]string {
 	}
 	out := make(map[string]string, len(h))
 	for k, v := range h {
-		if len(v) == 1 {
-			out[k] = v[0]
-			continue
-		}
-		joined := ""
-		for i, s := range v {
-			if i > 0 {
-				joined += ", "
-			}
-			joined += s
-		}
-		out[k] = joined
+		out[k] = strings.Join(v, ", ")
 	}
 	return out
 }

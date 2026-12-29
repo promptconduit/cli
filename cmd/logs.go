@@ -2,11 +2,9 @@ package cmd
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"time"
 
 	"github.com/promptconduit/cli/internal/logger"
 	"github.com/spf13/cobra"
@@ -114,33 +112,5 @@ func pollFollow(cmd *cobra.Command, path string) error {
 	if out, err := logger.Tail(logsTailN); err == nil {
 		cmd.Print(out)
 	}
-	var offset int64
-	if info, err := os.Stat(path); err == nil {
-		offset = info.Size()
-	}
-	for {
-		time.Sleep(500 * time.Millisecond)
-		var data string
-		if data, offset = readLogFrom(path, offset); data != "" {
-			cmd.Print(data)
-		}
-	}
-}
-
-// readLogFrom returns what path holds past offset, and the new offset. A file
-// that shrank (rotated or cleared) is read from its start.
-func readLogFrom(path string, offset int64) (string, int64) {
-	f, err := os.Open(path)
-	if err != nil {
-		return "", offset
-	}
-	defer func() { _ = f.Close() }()
-	if info, err := f.Stat(); err == nil && info.Size() < offset {
-		offset = 0
-	}
-	if _, err := f.Seek(offset, io.SeekStart); err != nil {
-		return "", offset
-	}
-	data, _ := io.ReadAll(f)
-	return string(data), offset + int64(len(data))
+	return pollFile(path, func(line string) { cmd.Print(line) })
 }

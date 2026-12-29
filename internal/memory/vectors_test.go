@@ -157,7 +157,7 @@ func TestTopRelevantRanksByProject(t *testing.T) {
 	generic, _ := s.Write(Entry{Body: "Always write full URLs in summaries.", Kind: KindDecision})
 	own, _ := s.Write(Entry{Body: "Run migrations after a backup.", Scope: "acme-billing", Kind: KindFact})
 
-	plain, _ := s.Top([]string{"acme-billing"}, 0)
+	plain, _ := s.TopRelevant([]string{"acme-billing"}, "", 0)
 	if plain[0].ID != own.ID || plain[1].ID != generic.ID {
 		t.Fatalf("Top order changed: %v", ids(plain))
 	}

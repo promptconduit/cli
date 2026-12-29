@@ -5,8 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 
 	"github.com/promptconduit/cli/internal/client"
 	"github.com/promptconduit/cli/internal/git"
@@ -148,7 +146,7 @@ func skillsMCPTools() []*mcp.Tool {
 
 // skillsCall runs fn with a signed-in client.
 func skillsCall(fn func(c *client.Client) (interface{}, error)) (interface{}, error) {
-	c, err := insightsClient()
+	c, err := newTeamClient()
 	if err != nil {
 		return nil, err
 	}
@@ -161,13 +159,7 @@ func skillRepo(repo *string, cwd string) string {
 	if repo != nil {
 		return *repo
 	}
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
-	if abs, err := filepath.Abs(cwd); err == nil {
-		cwd = abs
-	}
-	return git.GetRepoName(cwd)
+	return git.GetRepoName(absCwd(cwd))
 }
 
 // skillSummary keeps the fields an agent needs to decide about a skill.
@@ -356,6 +348,17 @@ func toolSkillsReject(_ context.Context, raw json.RawMessage) (interface{}, erro
 	return approveOrRejectTool(raw, false)
 }
 
+// resolveSkillID is resolveSkill plus the skill's id, an error when it has none.
+func resolveSkillID(c *client.Client, ref string) (skill map[string]interface{}, id string, err error) {
+	if skill, err = resolveSkill(c, ref); err != nil {
+		return nil, "", err
+	}
+	if id, _ = skill["id"].(string); id == "" {
+		return nil, "", fmt.Errorf("skill %q has no id", ref)
+	}
+	return skill, id, nil
+}
+
 func approveOrRejectTool(raw json.RawMessage, approve bool) (interface{}, error) {
 	var a struct {
 		Skill string `json:"skill"`
@@ -364,13 +367,9 @@ func approveOrRejectTool(raw json.RawMessage, approve bool) (interface{}, error)
 		return nil, err
 	}
 	return skillsCall(func(c *client.Client) (interface{}, error) {
-		skill, err := resolveSkill(c, a.Skill)
+		skill, id, err := resolveSkillID(c, a.Skill)
 		if err != nil {
 			return nil, err
-		}
-		id, _ := skill["id"].(string)
-		if id == "" {
-			return nil, fmt.Errorf("skill %q has no id", a.Skill)
 		}
 		resp := c.ApproveSkill(id, approve)
 		if !resp.Success {
@@ -403,13 +402,9 @@ func skillHealthTool(raw json.RawMessage, retire bool) (interface{}, error) {
 		return nil, err
 	}
 	return skillsCall(func(c *client.Client) (interface{}, error) {
-		skill, err := resolveSkill(c, a.Skill)
+		skill, id, err := resolveSkillID(c, a.Skill)
 		if err != nil {
 			return nil, err
-		}
-		id, _ := skill["id"].(string)
-		if id == "" {
-			return nil, fmt.Errorf("skill %q has no id", a.Skill)
 		}
 		resp, verb, done := skillHealthAction(c, id, retire)
 		if !resp.Success {
@@ -454,13 +449,7 @@ func toolSkillsInstall(_ context.Context, raw json.RawMessage) (interface{}, err
 	if a.Scope != "" && a.Scope != "project" && a.Scope != "global" {
 		return nil, fmt.Errorf("scope must be project or global, got %q", a.Scope)
 	}
-	cwd := a.Cwd
-	if cwd == "" {
-		cwd, _ = os.Getwd()
-	}
-	if abs, err := filepath.Abs(cwd); err == nil {
-		cwd = abs
-	}
+	cwd := absCwd(a.Cwd)
 	return skillsCall(func(c *client.Client) (interface{}, error) {
 		manifest, err := skillspkg.Load(client.ConfigDir())
 		if err != nil {
@@ -559,13 +548,9 @@ func toolSkillsDelete(_ context.Context, raw json.RawMessage) (interface{}, erro
 		return nil, errors.New("deleting a skill hides it for good; ask the user, then call again with confirm: true")
 	}
 	return skillsCall(func(c *client.Client) (interface{}, error) {
-		skill, err := resolveSkill(c, a.Skill)
+		skill, id, err := resolveSkillID(c, a.Skill)
 		if err != nil {
 			return nil, err
-		}
-		id, _ := skill["id"].(string)
-		if id == "" {
-			return nil, fmt.Errorf("skill %q has no id", a.Skill)
 		}
 		resp := c.DeleteSkill(id)
 		if !resp.Success {

@@ -99,7 +99,6 @@ func printCompareSummary(out io.Writer, c historyCompare) {
 	_, _ = fmt.Fprintf(out, "Change: cost %s, requests %s, tokens %s\n", fmtPct(c.DeltaPct.Cost), fmtPct(c.DeltaPct.Requests), fmtPct(c.DeltaPct.Tokens))
 }
 
-// runCostHistoryCompare handles `cost history --compare`.
 func runCostHistoryCompare(out io.Writer) error {
 	rows, err := loadCostHistory(costDays*2, dayBucket)
 	if err != nil {

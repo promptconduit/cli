@@ -6,7 +6,6 @@ import (
 	"os"
 	"text/tabwriter"
 
-	"github.com/promptconduit/cli/internal/client"
 	"github.com/spf13/cobra"
 )
 
@@ -56,20 +55,12 @@ func insightsCloudPeriod(p string) (string, error) {
 	return "", fmt.Errorf("--period must be 7d, 30d or 90d")
 }
 
-func insightsClient() (*client.Client, error) {
-	cfg := client.LoadConfig()
-	if !cfg.IsConfigured() {
-		return nil, fmt.Errorf("not signed in. Run: promptconduit login")
-	}
-	return client.NewClient(cfg, Version), nil
-}
-
 func runInsightsSpend(cmd *cobra.Command, args []string) error {
 	period, err := insightsCloudPeriod(insightsPeriod)
 	if err != nil {
 		return err
 	}
-	c, err := insightsClient()
+	c, err := newTeamClient()
 	if err != nil {
 		return err
 	}
@@ -123,7 +114,7 @@ func runInsightsTrends(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	c, err := insightsClient()
+	c, err := newTeamClient()
 	if err != nil {
 		return err
 	}

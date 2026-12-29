@@ -33,7 +33,7 @@ import (
 const AutoSyncInterval = 60 * time.Second
 
 // autoSyncFlushDelay is the delay before an immediate sync, letting the tool
-// finish flushing the transcript (the previous fixed `--delay 1`).
+// finish flushing the transcript.
 const autoSyncFlushDelay = 1 * time.Second
 
 const (
@@ -46,7 +46,7 @@ const (
 // now. spawn=false means an already-scheduled sync will cover this event;
 // otherwise the caller spawns `sync --file … --delay <delaySeconds>`. State
 // lives under baseDir/autosync. Best-effort: on any failure it falls back to
-// the old behaviour (spawn now with the flush delay).
+// spawning now with the flush delay.
 func PlanAutoSync(baseDir, sessionID string, now time.Time) (delaySeconds int, spawn bool, undo func()) {
 	fallback := int(autoSyncFlushDelay / time.Second)
 	undo = func() {}
@@ -170,31 +170,6 @@ func maybeSweepAutoSync(dir string, now time.Time) {
 		return
 	}
 	_ = os.WriteFile(marker, nil, 0o600)
-	sweepOld(dir, now)
-	sweepOld(filepath.Join(dir, "locks"), now)
-}
-
-// sweepOld removes files in dir older than autoSyncStampMaxAge. Lock files
-// are special: their mtime never changes while in use, so one is removed only
-// if it can be locked without waiting (nobody holds it).
-func sweepOld(dir string, now time.Time) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if e.IsDir() || e.Name() == ".swept" {
-			continue
-		}
-		info, err := e.Info()
-		if err != nil || now.Sub(info.ModTime()) <= autoSyncStampMaxAge {
-			continue
-		}
-		p := filepath.Join(dir, e.Name())
-		if strings.HasSuffix(p, ".lock") {
-			filelock.RemoveIfUnlocked(p)
-			continue
-		}
-		_ = os.Remove(p)
-	}
+	filelock.RemoveStale(dir, autoSyncStampMaxAge, now, filepath.Base(marker))
+	filelock.RemoveStale(filepath.Join(dir, "locks"), autoSyncStampMaxAge, now, "")
 }

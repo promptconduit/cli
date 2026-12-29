@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
+	"strings"
 	"testing"
 	"time"
 )
@@ -22,25 +24,15 @@ func TestClaudeDescendants(t *testing.T) {
 	parents, comms := parseProcessTree(out)
 	got := claudeDescendants("89754", parents, comms)
 	want := []string{"53134", "11351", "92000"}
-	if !reflect.DeepEqual(sortedStrings(got), sortedStrings(want)) {
+	sort.Strings(got)
+	sort.Strings(want)
+	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("claudeDescendants\n got: %v\nwant: %v", got, want)
 	}
 	got2 := claudeDescendants("15823", parents, comms)
 	if !reflect.DeepEqual(got2, []string{"77777"}) {
 		t.Fatalf("other shell: got %v", got2)
 	}
-}
-
-func sortedStrings(ss []string) []string {
-	cp := append([]string(nil), ss...)
-	for i := 0; i < len(cp); i++ {
-		for j := i + 1; j < len(cp); j++ {
-			if cp[j] < cp[i] {
-				cp[i], cp[j] = cp[j], cp[i]
-			}
-		}
-	}
-	return cp
 }
 
 func TestParseResumeSessionID(t *testing.T) {
@@ -72,10 +64,10 @@ func TestParseTranscriptSessionID(t *testing.T) {
 }
 
 func TestEncodeProjectPath(t *testing.T) {
-	got := encodeProjectPath("/Users/x/GitHub/foo")
+	got := EncodeProjectPath("/Users/x/GitHub/foo")
 	want := "-Users-x-GitHub-foo"
 	if got != want {
-		t.Fatalf("encodeProjectPath = %q, want %q", got, want)
+		t.Fatalf("EncodeProjectPath = %q, want %q", got, want)
 	}
 }
 
@@ -95,7 +87,7 @@ func TestListRecentTranscripts(t *testing.T) {
 	mustTouch("older.jsonl", now.Add(-30*time.Minute))
 	mustTouch("newer.jsonl", now.Add(-1*time.Minute))
 
-	got := listRecentTranscripts(dir, now.Add(-time.Hour))
+	got := ListRecentTranscripts(dir, now.Add(-time.Hour))
 	if len(got) != 2 {
 		t.Fatalf("got %d entries, want 2", len(got))
 	}
@@ -109,7 +101,7 @@ func TestResolveFallbackCandidates_transcript(t *testing.T) {
 	t.Setenv("HOME", home)
 	projects := filepath.Join(home, ".claude", "projects")
 	cwd := "/tmp/my-project"
-	projDir := filepath.Join(projects, encodeProjectPath(cwd))
+	projDir := filepath.Join(projects, EncodeProjectPath(cwd))
 	if err := os.MkdirAll(projDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +124,7 @@ func TestRecentSessionStartsFromEvents(t *testing.T) {
 		`{"schema":2,"tool":"claude-code","hook_event":"SessionStart","session_id":"new","captured_at":"2026-07-01T12:00:00Z","raw_event":{"cwd":"/a"}}`,
 		`{"schema":2,"tool":"cursor","hook_event":"sessionStart","session_id":"c1","captured_at":"2026-07-01T12:00:00Z","raw_event":{"cwd":"/a"}}`,
 	}
-	if err := os.WriteFile(path, []byte(stringsJoin(lines)), 0o644); err != nil {
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	now, _ := time.Parse(time.RFC3339, "2026-07-01T13:00:00Z")
@@ -158,17 +150,6 @@ func TestDedupeCandidates(t *testing.T) {
 	}
 }
 
-func stringsJoin(ss []string) string {
-	out := ""
-	for i, s := range ss {
-		if i > 0 {
-			out += "\n"
-		}
-		out += s
-	}
-	return out + "\n"
-}
-
 // Two claude processes in one folder: when both name their session, only those
 // two are candidates, each with its own pid. When one doesn't, the recent
 // sessions of the folder are offered.
@@ -179,7 +160,7 @@ func TestResolveTwoSessionsInOneFolder(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	cwd := "/tmp/my-project"
-	dir := filepath.Join(home, ".claude", "projects", encodeProjectPath(cwd))
+	dir := filepath.Join(home, ".claude", "projects", EncodeProjectPath(cwd))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

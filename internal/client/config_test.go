@@ -7,7 +7,6 @@ import (
 )
 
 func TestConfigPath(t *testing.T) {
-	// Save original env vars
 	origXDG := os.Getenv(EnvXDGConfigHome)
 	defer func() { _ = os.Setenv(EnvXDGConfigHome, origXDG) }()
 
@@ -117,26 +116,6 @@ func TestLoadConfigLocalOnlyFromFile(t *testing.T) {
 	}
 	if cfg := LoadConfig(); !cfg.LocalOnly {
 		t.Error("LocalOnly should be true when local_only:true is set in the config file")
-	}
-}
-
-func TestAllConfigPaths(t *testing.T) {
-	// Save original env vars
-	origXDG := os.Getenv(EnvXDGConfigHome)
-	defer func() { _ = os.Setenv(EnvXDGConfigHome, origXDG) }()
-
-	_ = os.Unsetenv(EnvXDGConfigHome)
-
-	paths := AllConfigPaths()
-	if len(paths) != 1 {
-		t.Errorf("Expected exactly 1 path, got %d", len(paths))
-	}
-
-	// Should contain XDG default
-	home, _ := os.UserHomeDir()
-	expected := filepath.Join(home, ".config", ConfigDirName, ConfigFileName)
-	if paths[0] != expected {
-		t.Errorf("Expected %s, got %s", expected, paths[0])
 	}
 }
 

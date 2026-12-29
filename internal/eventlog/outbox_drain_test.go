@@ -20,7 +20,7 @@ func deliverAll([]byte) ReplayResult { return ReplayDelivered }
 
 // A drain right after a background flush stamped the cooldown still runs.
 func TestDrainOutboxIgnoresCooldown(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 3)
 	if n := FlushOutbox(prod, 1, deliverAll); n != 1 {
 		t.Fatalf("background pass delivered %d, want 1", n)
@@ -36,7 +36,7 @@ func TestDrainOutboxIgnoresCooldown(t *testing.T) {
 
 // The background path keeps its cooldown after a drain (the drain stamps it).
 func TestFlushOutboxCooldownHonoredAfterDrain(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 1)
 	DrainOutbox(prod, deliverAll, nil)
 	queueN(t, 1)
@@ -48,7 +48,7 @@ func TestFlushOutboxCooldownHonoredAfterDrain(t *testing.T) {
 // The drain has no batch limit: one pass over the whole queue, well past the
 // background batch size.
 func TestDrainOutboxDeliversWholeQueue(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 1200)
 	sends := 0
 	res := DrainOutbox(prod, deliverAll, func(FlushStats) { sends++ })
@@ -67,7 +67,7 @@ func TestDrainOutboxDeliversWholeQueue(t *testing.T) {
 // no envelope is sent twice in one drain; the failures rotate to the back
 // once, in order.
 func TestDrainOutboxTriesEverythingBehindFailures(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 800)
 	seen := map[string]int{}
 	res := DrainOutbox(prod, func(env []byte) ReplayResult {
@@ -100,7 +100,7 @@ func TestDrainOutboxTriesEverythingBehindFailures(t *testing.T) {
 
 // ReplayStop (server down, bad credentials, cancelled) ends the drain.
 func TestDrainOutboxStopsOnReplayStop(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 5)
 	calls := 0
 	res := DrainOutbox(prod, func([]byte) ReplayResult {
@@ -117,7 +117,7 @@ func TestDrainOutboxStopsOnReplayStop(t *testing.T) {
 
 // A drain never runs alongside another flush holding the lock.
 func TestDrainOutboxBusyWhenLocked(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 2)
 	if err := os.WriteFile(outboxLockPath(prod), nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -137,7 +137,7 @@ func TestDrainOutboxReportsRewriteFailure(t *testing.T) {
 	if runtime.GOOS == "windows" || os.Geteuid() == 0 {
 		t.Skip("needs POSIX directory permissions as a non-root user")
 	}
-	useTempEventLog(t)
+	withTempDir(t)
 	queueN(t, 3)
 	dir := Dir()
 	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
@@ -158,7 +158,7 @@ func TestDrainOutboxReportsRewriteFailure(t *testing.T) {
 }
 
 func TestDrainOutboxEmptyOrDisabled(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	noSend := func([]byte) ReplayResult { t.Fatal("no sends expected"); return ReplayStop }
 	if res := DrainOutbox(prod, noSend, nil); res.Tried != 0 || res.Remaining != 0 {
 		t.Fatalf("empty drain = %+v", res)

@@ -83,7 +83,6 @@ get_latest_version() {
     echo "$version"
 }
 
-# Download and install the binary
 install_binary() {
     local version="$1"
     local platform="$2"
@@ -230,12 +229,10 @@ main() {
     echo "  ============================"
     echo ""
 
-    # Detect platform
     local platform
     platform=$(detect_platform)
     info "Detected platform: ${platform}"
 
-    # Get version
     if [ -z "$version" ]; then
         info "Fetching latest version..."
         version=$(get_latest_version)
@@ -251,7 +248,6 @@ main() {
         fi
     fi
 
-    # Install
     install_binary "$version" "$platform" "$install_dir"
     local installed_bin="${install_dir}/${BINARY_NAME}"
     if [[ "$platform" == windows_* ]]; then
@@ -259,7 +255,6 @@ main() {
     fi
     warn_if_shadowed "$installed_bin"
 
-    # Configure API key if provided
     configure_api_key "$api_key" "$installed_bin"
 
     # Remember the landing campaign, if the copied command carried one

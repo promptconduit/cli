@@ -172,13 +172,12 @@ OUTPUT JSON ONLY:
 // ============================================================================
 
 func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
-	// 1. Detect AI provider
 	provider, err := detectLocalAIProvider()
 	if err != nil {
 		return err
 	}
 
-	// 2. Resolve repo scope (mirrors platform mode logic)
+	// Resolve repo scope (mirrors platform mode logic)
 	repoFlag := cmd.Flags().Lookup("repo")
 	repo := skillsRepo
 	if !repoFlag.Changed {
@@ -188,9 +187,9 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 		}
 	}
 	cwd, _ := os.Getwd()
-	gitRoot := detectGitRoot(cwd)
+	gitRoot := skillspkg.DetectGitRoot(cwd)
 
-	// 3. Collect transcripts from all requested parsers
+	// Collect transcripts from all requested parsers
 	parsers := getActiveParsers(skillsTool)
 	if len(parsers) == 0 && skillsTool == cost.ToolPi {
 		return fmt.Errorf("no Pi sessions read: they are only used once Pi is set up, so run promptconduit install pi --experimental")
@@ -218,7 +217,6 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 		return fmt.Errorf("no transcripts found\n\nLocal skills are generated from your AI coding tool's transcripts (no hooks needed). Use Claude Code, Codex CLI, or Copilot CLI for a few sessions, then run again")
 	}
 
-	// 4. Filter by repo if scoped
 	if repo != "" {
 		globalCount := len(allConvos)
 		var filtered []*intsync.ParsedConversation
@@ -237,12 +235,11 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 	// Claude Code history would leave it no room under the cap.
 	newestFirstWithPi(allConvos)
 
-	// Cap at max
 	if len(allConvos) > localMaxConversations {
 		allConvos = allConvos[:localMaxConversations]
 	}
 
-	// 5. Load state and filter already-analyzed (unless --force)
+	// Load state and filter already-analyzed (unless --force)
 	state, _ := loadLocalSkillsState()
 	var toAnalyze []*intsync.ParsedConversation
 	if skillsForce {
@@ -264,7 +261,6 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 6. Minimum conversation guard
 	if len(toAnalyze) < localMinConversations {
 		total := len(allConvos)
 		already := total - len(toAnalyze)
@@ -278,7 +274,6 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 7. Progress header
 	if repo != "" {
 		fmt.Printf("Analyzing %d local transcripts (%s)...\n", len(toAnalyze), repo)
 	} else {
@@ -289,7 +284,6 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 	}
 	fmt.Printf("Using %s.\n\n", providerLabel(provider))
 
-	// 8. Detect skills via AI
 	skills, err := callLocalSkillDetection(provider, toAnalyze, repo)
 	if err != nil {
 		return fmt.Errorf("skill detection failed: %w", err)
@@ -300,21 +294,17 @@ func runSkillsGenerateLocal(cmd *cobra.Command, args []string) error {
 		return nil
 	}
 
-	// 9. Dry-run: preview without writing
 	if skillsDryRun {
 		outputLocalSkillsDryRun(skills, len(toAnalyze), gitRoot, repo)
 		return nil
 	}
 
-	// 10. Write SKILL.md files
 	written, writeErrs := writeLocalSkills(skills, gitRoot, repo)
 
-	// 11. Save state
 	markLocalTranscriptsAnalyzed(state, toAnalyze)
 	_ = saveLocalSkillsState(state)
 
-	// 12. Output results
-	outputLocalSkillsGenerated(skills, written, writeErrs, len(toAnalyze))
+	outputLocalSkillsGenerated(skills, written, writeErrs)
 
 	return nil
 }
@@ -897,7 +887,7 @@ func markLocalTranscriptsAnalyzed(s *localSkillsState, convos []*intsync.ParsedC
 // OUTPUT
 // ============================================================================
 
-func outputLocalSkillsGenerated(skills []localDetectedSkill, written map[string]string, errs []error, convCount int) {
+func outputLocalSkillsGenerated(skills []localDetectedSkill, written map[string]string, errs []error) {
 	fmt.Printf("Detected %d skills:\n\n", len(skills))
 
 	for _, s := range skills {

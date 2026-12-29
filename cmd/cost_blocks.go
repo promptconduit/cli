@@ -263,14 +263,6 @@ func usageSince(logPath, cachePath string, now time.Time) ([]usageMinute, error)
 	for id := range c.Seen {
 		seen[id] = true
 	}
-	minuteBucket := func(t time.Time, tool string) (string, costDay) {
-		if tool == "" {
-			tool = "unknown"
-		}
-		unix := t.Truncate(time.Minute).Unix()
-		return minuteKey(unix, tool), costDay{Day: strconv.FormatInt(unix, 10), Tool: tool}
-	}
-
 	// A read error keeps what was counted up to it; the next run goes on there.
 	_ = log.Lines(func(line []byte) {
 		if !bytes.Contains(line, costEnrichmentKey) && !bytes.Contains(line, subagentEnrichmentKey) {
@@ -278,17 +270,7 @@ func usageSince(logPath, cachePath string, now time.Time) ([]usageMinute, error)
 		}
 		rows := map[string]*costDay{}
 		aggregateLineBy(line, cutoff, now, time.UTC, seen, rows, minuteBucket)
-		for k, d := range rows {
-			unix, _ := strconv.ParseInt(d.Day, 10, 64)
-			m := byKey[k]
-			if m == nil {
-				m = &usageMinute{Minute: unix, Tool: d.Tool}
-				byKey[k] = m
-			}
-			m.USD += d.CostTotal
-			m.Tokens += d.Input + d.Output + d.CacheRead + d.CacheWrite
-			m.Requests += d.Requests
-		}
+		foldMinutes(byKey, rows)
 	})
 	if log.Position() == c.Position {
 		return pruneMinutes(c.Minutes, cutoff), nil
@@ -1017,4 +999,28 @@ func runCalibrate(cmd *cobra.Command, path string, c planConfig) error {
 		_, _ = fmt.Fprintf(out, "That is the baseline limit: the %gx boost was divided out.\n", boosted)
 	}
 	return nil
+}
+
+// minuteBucket is the aggregateLineBy bucket for per-minute usage by tool.
+func minuteBucket(t time.Time, tool string) (string, costDay) {
+	if tool == "" {
+		tool = "unknown"
+	}
+	unix := t.Truncate(time.Minute).Unix()
+	return minuteKey(unix, tool), costDay{Day: strconv.FormatInt(unix, 10), Tool: tool}
+}
+
+// foldMinutes adds rows bucketed by minuteBucket to byKey.
+func foldMinutes(byKey map[string]*usageMinute, rows map[string]*costDay) {
+	for k, d := range rows {
+		unix, _ := strconv.ParseInt(d.Day, 10, 64)
+		m := byKey[k]
+		if m == nil {
+			m = &usageMinute{Minute: unix, Tool: d.Tool}
+			byKey[k] = m
+		}
+		m.USD += d.CostTotal
+		m.Tokens += d.Input + d.Output + d.CacheRead + d.CacheWrite
+		m.Requests += d.Requests
+	}
 }

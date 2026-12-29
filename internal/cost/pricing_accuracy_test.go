@@ -10,10 +10,8 @@ import (
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-12 }
 
 // TestResolvePrice_ClaudeFiveFive pins the 5.5 generation to Anthropic's list
-// rates. claude-haiku-5-5 used to miss the table entirely (trim found nothing,
-// so subagent spend on it showed $0), and claude-sonnet-5-5 only priced by
-// accident through the claude-sonnet-5 trim. Sonnet 5.5 cache reads are 0.05x
-// input ($0.10/MTok), like Opus 5.5 — not Sonnet 5's standard 0.1x.
+// rates. Sonnet 5.5 cache reads are 0.05x input ($0.10/MTok), like Opus 5.5 —
+// not Sonnet 5's standard 0.1x.
 func TestResolvePrice_ClaudeFiveFive(t *testing.T) {
 	tbl := mustTable(t)
 	cases := []struct {
@@ -133,7 +131,7 @@ func TestResolvePriceForSpeed(t *testing.T) {
 func TestParseClaudeCodeLine_FastMode(t *testing.T) {
 	tbl := mustTable(t)
 	line := []byte(`{"type":"assistant","requestId":"req_fast","sessionId":"s","message":{"model":"claude-opus-5-5","usage":{"input_tokens":1000000,"output_tokens":0,"speed":"fast"}}}`)
-	ev, _, ok := parseClaudeCodeLine(line, tbl, "")
+	ev, _, ok := ParseTranscriptLine(line, tbl, "")
 	if !ok || !ev.ModelPriced {
 		t.Fatalf("fast line should parse and price: ok=%v %+v", ok, ev)
 	}

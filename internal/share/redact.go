@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/promptconduit/cli/internal/eventlog"
+	"github.com/promptconduit/cli/internal/sessions"
 )
 
 // Redaction for a share is stricter than the event log's: the reader is a
@@ -421,7 +422,7 @@ func (r *Redactor) paths(s string) string {
 		s = r.account.ReplaceAllString(s, "${1}user${2}")
 	}
 	for _, p := range r.home {
-		s = strings.ReplaceAll(s, encodePath(p)+"-", "-~-")
+		s = strings.ReplaceAll(s, sessions.EncodeProjectPath(p)+"-", "-~-")
 	}
 	return reSlug.ReplaceAllString(s, "-~-")
 }

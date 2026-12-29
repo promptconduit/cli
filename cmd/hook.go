@@ -83,7 +83,6 @@ func processHookEvent() error {
 
 	logger.Debug("Hook started")
 
-	// Read raw input from stdin
 	rawInput, err := io.ReadAll(os.Stdin)
 	if err != nil {
 		debugLog("Failed to read stdin: %v", err)
@@ -140,7 +139,6 @@ func processHookEvent() error {
 		logger.Debug("local-only mode — events captured to %s, nothing sent", eventlog.EventsJSONLPath())
 	}
 
-	// Detect tool (simple heuristics)
 	tool := detectTool(nativeEvent)
 	hookEvent := getHookEventName(nativeEvent)
 	sessionID, promptID := envelope.ExtractIDs(tool, nativeEvent)
@@ -243,7 +241,6 @@ func processHookEvent() error {
 					logger.Debug("Attachment %d: %s (%s, %d bytes)", i+1, att.Filename, att.MediaType, len(att.Data))
 				}
 
-				// Create envelope with attachment metadata
 				env := envelope.NewWithAttachments(Version, tool, hookEvent, sessionID, promptID, rawEvent, enrichments, envAttachments)
 
 				// Always record the captured event locally, before any send.
@@ -355,7 +352,6 @@ func detectTool(event map[string]interface{}) string {
 	if toolOverride != "" {
 		return toolOverride
 	}
-	// Check environment variable override next.
 	if tool := os.Getenv(client.EnvTool); tool != "" {
 		return tool
 	}
@@ -392,11 +388,6 @@ func detectTool(event map[string]interface{}) string {
 		return "gemini-cli"
 	}
 
-	// Generic: has event field
-	if _, ok := event["event"]; ok {
-		return "unknown"
-	}
-
 	return "unknown"
 }
 
@@ -420,7 +411,6 @@ func skipGrokCompatDuplicate() bool {
 	return err == nil
 }
 
-// getHookEventName extracts the hook event name from native event
 func getHookEventName(event map[string]interface{}) string {
 	// Claude Code uses hook_event_name or hook_event
 	if name, ok := event["hook_event_name"].(string); ok {
@@ -458,7 +448,6 @@ func firstStringArrayEntry(v interface{}) string {
 	return ""
 }
 
-// getWorkingDirectory extracts working directory from native event
 func getWorkingDirectory(event map[string]interface{}) string {
 	// Claude Code uses cwd
 	if cwd, ok := event["cwd"].(string); ok && cwd != "" {
@@ -546,7 +535,6 @@ func recordCursorCost(rawInput []byte) {
 	_ = cost.AppendCursorEvent(ev, cwd)
 }
 
-// outputContinueResponse writes the success response to stdout
 func outputContinueResponse() {
 	response := continueResponse(hookContextEvent, hookAdditionalContext)
 	applyBudgetVerdict(response, hookBudgetEvent, hookBudget)
@@ -679,10 +667,7 @@ var startAutoSyncProcess = func(transcriptPath string, delay int) (string, error
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
-	// Release the process so it runs independently
-	if cmd.Process != nil {
-		_ = cmd.Process.Release()
-	}
+	_ = cmd.Process.Release()
 	return exe, nil
 }
 
@@ -738,9 +723,7 @@ func retryFailedSyncs(exe string) {
 			continue
 		}
 
-		if cmd.Process != nil {
-			_ = cmd.Process.Release()
-		}
+		_ = cmd.Process.Release()
 
 		logger.Debug("Auto-sync retry: started retry for session %s", failed.SessionID)
 	}

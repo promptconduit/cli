@@ -30,7 +30,7 @@ func TestLoadOrCreateTrace_SkipsRewriteWhileLastSeenIsFresh(t *testing.T) {
 	// Make last_seen_at stale: the next event refreshes it.
 	rec, _ := readTrace(path)
 	rec.LastSeenAt = time.Now().UTC().Add(-2 * lastSeenRefresh)
-	if err := writeTraceAtomic(path, rec); err != nil {
+	if err := writeJSONAtomic(path, rec); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.LoadOrCreateTrace("s1")

@@ -1,6 +1,7 @@
 package eventlog
 
 import (
+	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -13,16 +14,6 @@ func outboxEnv(id string, capturedAt time.Time) []byte {
 	return []byte(`{"schema":2,"event_id":"` + id + `","captured_at":"` + capturedAt.UTC().Format(time.RFC3339) + `"}`)
 }
 
-func useTempEventLog(t *testing.T) {
-	t.Helper()
-	SetDirForTest(t.TempDir())
-	SetEnabled(true)
-	t.Cleanup(func() {
-		SetDirForTest("")
-		SetEnabled(false)
-	})
-}
-
 func idOf(env []byte) string {
 	s := string(env)
 	i := strings.Index(s, `"event_id":"`) + len(`"event_id":"`)
@@ -31,7 +22,7 @@ func idOf(env []byte) string {
 
 // Events queued for one API URL are never replayed to another.
 func TestOutboxIsPerTarget(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	AppendOutbox(prod, outboxEnv("p", time.Now()))
 	if n := FlushOutbox("http://localhost:8787", 10, func([]byte) ReplayResult {
 		t.Fatal("prod's queue must not be sent to another target")
@@ -42,7 +33,7 @@ func TestOutboxIsPerTarget(t *testing.T) {
 }
 
 func TestFlushOutboxOutcomes(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	now := time.Now()
 	for _, id := range []string{"ok1", "bad", "poison", "ok2", "stop", "later"} {
 		AppendOutbox(prod, outboxEnv(id, now))
@@ -93,7 +84,7 @@ func TestFlushOutboxOutcomes(t *testing.T) {
 }
 
 func TestFlushOutboxCooldownAndLimit(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	for _, id := range []string{"a", "b", "c"} {
 		AppendOutbox(prod, outboxEnv(id, time.Now()))
 	}
@@ -112,8 +103,8 @@ func TestFlushOutboxCooldownAndLimit(t *testing.T) {
 
 // A replay moves the event from failed to sent and counts it as replayed.
 func TestReplayMovesFailedToSent(t *testing.T) {
-	useTempEventLog(t)
-	RecordSendOutcome("e1", "Stop", 503, 5, 3, errFor("API error: 503"))
+	withTempDir(t)
+	RecordSendOutcome("e1", "Stop", 503, 5, 3, errors.New("API error: 503"))
 	AppendOutbox(prod, outboxEnv("e1", time.Now()))
 	FlushOutbox(prod, 10, func([]byte) ReplayResult { return ReplayDelivered })
 	st := LoadStatus()
@@ -123,7 +114,7 @@ func TestReplayMovesFailedToSent(t *testing.T) {
 }
 
 func TestRecordSendOutcomeCountsRetried(t *testing.T) {
-	useTempEventLog(t)
+	withTempDir(t)
 	RecordSendOutcome("e", "Stop", 201, 5, 3, nil)
 	RecordSendOutcome("f", "Stop", 201, 5, 1, nil)
 	st := LoadStatus()
@@ -131,8 +122,3 @@ func TestRecordSendOutcomeCountsRetried(t *testing.T) {
 		t.Fatalf("sent=%d retried=%d, want 2 and 1", st.Sent, st.Retried)
 	}
 }
-
-type testErr string
-
-func (e testErr) Error() string { return string(e) }
-func errFor(s string) error     { return testErr(s) }

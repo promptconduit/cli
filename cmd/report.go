@@ -205,7 +205,7 @@ func renderCostReport(out io.Writer, rep costReport) {
 	}
 	p("Claude Code cost, %s to %s\n\n", rep.From, rep.To)
 	p("  Total  $%s   %s sessions, %s requests, %s tokens\n",
-		dollars(rep.USD), commasInt(rep.Sessions), commasInt(rep.Requests), humanCount(rep.Tokens))
+		dollars(rep.USD), groupThousands(int64(rep.Sessions)), groupThousands(int64(rep.Requests)), humanCount(rep.Tokens))
 
 	table := func(title string, rows []reportRow, limit int) {
 		p("\n  %-34s %12s %7s %10s %9s\n", title, "COST (USD)", "SHARE", "REQUESTS", "TOKENS")
@@ -221,7 +221,7 @@ func renderCostReport(out io.Writer, rep costReport) {
 			if r.Unpriced == r.Requests {
 				usd, share = "unpriced", "-"
 			}
-			p("  %-34s %12s %7s %10s %9s\n", clip(r.Name, 34), usd, share, commasInt(r.Requests), humanCount(r.Tokens))
+			p("  %-34s %12s %7s %10s %9s\n", clip(r.Name, 34), usd, share, groupThousands(int64(r.Requests)), humanCount(r.Tokens))
 		}
 		for _, r := range shown {
 			line(r)
@@ -243,7 +243,7 @@ func renderCostReport(out io.Writer, rep costReport) {
 
 	p("\nAPI list rates. On a Pro or Max plan, this is what the same usage would cost on the API, not your bill.\n")
 	if rep.Unpriced > 0 {
-		p("%s request(s) used a model with no known price, so the total is a lower bound.\n", commasInt(rep.Unpriced))
+		p("%s request(s) used a model with no known price, so the total is a lower bound.\n", groupThousands(int64(rep.Unpriced)))
 	}
 	models := make([]string, 0, len(rep.FallbackModels))
 	for m := range rep.FallbackModels {

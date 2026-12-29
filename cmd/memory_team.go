@@ -24,7 +24,6 @@ var teamMemFlags struct {
 	org     string
 	approve bool
 	note    string
-	status  string
 }
 
 func addTeamTargetFlags(c *cobra.Command, withApprove bool) {

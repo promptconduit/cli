@@ -2,6 +2,7 @@ package outbound
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -68,22 +69,20 @@ func (m *Mirror) RoundTrip(req *http.Request) (*http.Response, error) {
 		// to the base transport with whatever Go has left of the body
 		// (often nothing) and record the error.
 		resp, sendErr := m.Base.RoundTrip(req)
-		m.record(req, reqBody, reqOriginal, reqTrunc, resp, nil, false, 0, time.Since(start), errors.Join(err, sendErr))
+		m.record(req, reqBody, reqOriginal, reqTrunc, resp, nil, false, time.Since(start), errors.Join(err, sendErr))
 		return resp, sendErr
 	}
 
 	resp, sendErr := m.Base.RoundTrip(req)
 
 	var respBody []byte
-	var respOriginal int
 	var respTrunc bool
 	if resp != nil {
-		respBody, respOriginal, respTrunc, _ = drainAndReplaceResponse(resp, m.maxBody())
-		_ = respOriginal // recorded for completeness; not currently exposed
+		respBody, _, respTrunc, _ = drainAndReplaceResponse(resp, m.maxBody())
 	}
 
 	elapsed := time.Since(start)
-	m.record(req, reqBody, reqOriginal, reqTrunc, resp, respBody, respTrunc, 0, elapsed, sendErr)
+	m.record(req, reqBody, reqOriginal, reqTrunc, resp, respBody, respTrunc, elapsed, sendErr)
 	debugLog(req, resp, elapsed, sendErr)
 	return resp, sendErr
 }
@@ -142,7 +141,7 @@ func (m *Mirror) now() time.Time {
 // record builds an Entry and appends one ndjson line. Best-effort:
 // errors are dropped so a failed write never corrupts the actual
 // network call. We do attempt rotation first.
-func (m *Mirror) record(req *http.Request, reqBody []byte, reqOriginal int, reqTrunc bool, resp *http.Response, respBody []byte, respTrunc bool, _ int, latency time.Duration, sendErr error) {
+func (m *Mirror) record(req *http.Request, reqBody []byte, reqOriginal int, reqTrunc bool, resp *http.Response, respBody []byte, respTrunc bool, latency time.Duration, sendErr error) {
 	entry := Entry{
 		TS:        m.now().UTC(),
 		Method:    req.Method,
@@ -180,7 +179,7 @@ func (m *Mirror) record(req *http.Request, reqBody []byte, reqOriginal int, reqT
 	}
 	_ = rotateIfNeeded(m.Path, rotateAt)
 
-	line, err := entry.MarshalLine()
+	line, err := json.Marshal(entry)
 	if err != nil {
 		return
 	}

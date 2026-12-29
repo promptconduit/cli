@@ -33,7 +33,7 @@ func TestSessionLine_Opus56(t *testing.T) {
 	tbl := mustTable(t)
 	parse := func(model string) CostEvent {
 		t.Helper()
-		ev, _, ok := parseClaudeCodeLine([]byte(`{"type":"assistant","requestId":"r","sessionId":"s","message":{"model":"`+model+`","usage":{"input_tokens":1000000,"output_tokens":1000000,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":1000000,"cache_creation":{"ephemeral_1h_input_tokens":1000000}}}}`), tbl, "s")
+		ev, _, ok := ParseTranscriptLine([]byte(`{"type":"assistant","requestId":"r","sessionId":"s","message":{"model":"`+model+`","usage":{"input_tokens":1000000,"output_tokens":1000000,"cache_read_input_tokens":1000000,"cache_creation_input_tokens":1000000,"cache_creation":{"ephemeral_1h_input_tokens":1000000}}}}`), tbl, "s")
 		if !ok {
 			t.Fatalf("%s: line not parsed", model)
 		}

@@ -48,7 +48,7 @@ func TestWriteTempVSIXRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read temp vsix: %v", err)
 	}
-	if !bytes.Equal(got, Bytes()) {
+	if !bytes.Equal(got, vsix) {
 		t.Error("temp vsix content does not match the embedded bytes")
 	}
 

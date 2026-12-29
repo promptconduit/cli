@@ -1,7 +1,6 @@
 package outbound
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -24,7 +23,7 @@ func RenderSummary(e Entry, verbose, color bool) string {
 	b.WriteString(" ")
 	b.WriteString(pathOnly(e.URL))
 	b.WriteString("  ")
-	b.WriteString(humanBytes(len(e.ReqBody)))
+	b.WriteString(HumanBytes(len(e.ReqBody)))
 	if e.ReqTruncated {
 		b.WriteString("+")
 	}
@@ -107,7 +106,8 @@ func pathOnly(s string) string {
 	return u.Path
 }
 
-func humanBytes(n int) string {
+// HumanBytes formats a byte count as B, KB or MB.
+func HumanBytes(n int) string {
 	switch {
 	case n < 1024:
 		return fmt.Sprintf("%dB", n)
@@ -136,11 +136,7 @@ func indent(prefix, s string) string {
 	if s == "" {
 		return s
 	}
-	lines := bytes.Split([]byte(s), []byte{'\n'})
-	for i, l := range lines {
-		lines[i] = append([]byte(prefix), l...)
-	}
-	return string(bytes.Join(lines, []byte{'\n'}))
+	return prefix + strings.ReplaceAll(s, "\n", "\n"+prefix)
 }
 
 const (

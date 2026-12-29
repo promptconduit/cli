@@ -21,11 +21,9 @@ import (
 )
 
 // ManifestVersion is the current on-disk schema version. Bump only on
-// backwards-incompatible changes; the array shape is already flexible enough
-// to absorb Phase 2 multi-file bundles without a version bump.
+// backwards-incompatible changes.
 const ManifestVersion = 1
 
-// ManifestFileName is the basename of the manifest file inside ConfigDir.
 const ManifestFileName = "skills-installed.json"
 
 // Scope identifies where a skill lives on disk. Stored verbatim so future
@@ -95,9 +93,6 @@ func Load(configDir string) (*Manifest, error) {
 // Save writes the manifest atomically. The temp file is created in the same
 // directory so os.Rename is a same-filesystem atomic swap.
 func Save(configDir string, m *Manifest) error {
-	if m == nil {
-		return errors.New("nil manifest")
-	}
 	if m.Version == 0 {
 		m.Version = ManifestVersion
 	}
