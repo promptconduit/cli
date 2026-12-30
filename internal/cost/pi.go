@@ -413,12 +413,14 @@ func (s PiSession) Summary() SessionSummary {
 	var tokens Tokens
 	var usd Cost
 	var toolNames []string
+	var main []mainRequest
 	for _, r := range s.Requests {
 		if r.Tokens.Input+r.Tokens.Output+r.Tokens.CacheRead+r.Tokens.CacheWrite == 0 {
 			out.MissingUsageRequests++
 			continue
 		}
 		out.Requests++
+		main = append(main, mainRequest{ts: r.Timestamp, model: r.Model})
 		toolNames = append(toolNames, r.toolNames...)
 		tokens.Input += r.Tokens.Input
 		tokens.Output += r.Tokens.Output
@@ -458,6 +460,7 @@ func (s PiSession) Summary() SessionSummary {
 		CacheWrite: tokens.CacheWrite, CostTotal: usd.Total, Currency: Currency,
 	}
 	out.Tools = summarizeToolNames(toolNames)
+	out.ModelChanges, out.SubagentModels = modelChanges(main), []SubagentModel{}
 	if len(out.ByModel) > 0 {
 		top := out.ByModel[0]
 		out.Signals = computeSignals(tokens, usd, top.Model, top.ModelPriced, out.Tools.Total)

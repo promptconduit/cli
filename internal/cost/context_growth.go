@@ -30,9 +30,11 @@ type ContextGrowth struct {
 	Warning bool `json:"warning"`
 }
 
-// mainRequest is what context growth needs from one main-thread request.
+// mainRequest is what context growth and model changes need from one
+// main-thread request.
 type mainRequest struct {
 	ts     string
+	model  string
 	input  int64
 	usd    float64
 	priced bool
