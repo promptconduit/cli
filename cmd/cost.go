@@ -75,7 +75,13 @@ A Claude Code session with 30 or more main-thread requests also compares the
 median per request of the latest 10 with the first 10 (subagents excluded).
 When input tokens, cache reads and writes included, have grown 3x or more, one
 line shows the input and USD figures and suggests a fresh session. --json has
-context_growth, null when there is too little data.`,
+context_growth, null when there is too little data.
+
+Each main-thread request whose recorded model differs from the previous one is
+listed with its time, old and new model; subagent models are counted on their
+own line and are never changes. --json has model_changes and subagent_models
+(null for Cursor). This reflects what the local transcript records and cannot
+verify vendor-side routing.`,
 	SilenceUsage: true,
 	RunE:         runCostSession,
 }
@@ -308,6 +314,9 @@ func sessionCostByID(sessionID string, from, to time.Time) (summary cost.Session
 			Source:    cost.SourceExact,
 			Totals:    cost.SessionTotal{Currency: cost.Currency},
 			ByModel:   []cost.ModelTotal{},
+
+			ModelChanges:   []cost.ModelChange{},
+			SubagentModels: []cost.SubagentModel{},
 		}
 	}
 	return summary, true, nil
@@ -393,8 +402,31 @@ func renderSessionHuman(out io.Writer, s cost.SessionSummary) {
 	if models := sessionFallbacks(s); len(models) > 0 {
 		_, _ = fmt.Fprintf(out, "  Guessed price: %s. Run `promptconduit cost refresh-card` for the latest rates.\n", formatFallbacks(models))
 	}
+	renderModelChangesHuman(out, s)
 	renderSignalsHuman(out, s.Signals)
 	renderContextGrowthHuman(out, s.ContextGrowth)
+}
+
+// renderModelChangesHuman prints one line per main-thread model change, and
+// the subagent models on their own line. It prints nothing without either.
+func renderModelChangesHuman(out io.Writer, s cost.SessionSummary) {
+	for _, c := range s.ModelChanges {
+		at := c.Timestamp
+		if t, err := time.Parse(time.RFC3339Nano, at); err == nil {
+			at = t.Local().Format("2006-01-02 15:04:05")
+		}
+		_, _ = fmt.Fprintf(out, "  Model changed: %s  %s → %s\n", at, c.PreviousModel, c.NewModel)
+	}
+	if len(s.ModelChanges) > 0 {
+		_, _ = fmt.Fprintln(out, "    As recorded in the local transcript; this cannot verify vendor-side routing.")
+	}
+	if len(s.SubagentModels) > 0 {
+		parts := make([]string, len(s.SubagentModels))
+		for i, m := range s.SubagentModels {
+			parts[i] = fmt.Sprintf("%s ×%d", m.Model, m.Requests)
+		}
+		_, _ = fmt.Fprintf(out, "  Subagent models (requests): %s\n", strings.Join(parts, ", "))
+	}
 }
 
 // renderContextGrowthHuman prints one line when the latest requests carry far

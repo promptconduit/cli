@@ -56,8 +56,11 @@ type sessionState struct {
 	// (cache-miss cost share) need the Input/CacheWrite components, so we sum
 	// them here as turns are applied.
 	cost Cost
-	// main holds the Claude Code main-thread requests, for context growth.
+	// main holds the Claude Code main-thread requests, for context growth and
+	// model changes.
 	main []mainRequest
+	// subagent counts Claude Code subagent requests per model.
+	subagent map[string]int
 }
 
 // NewWatcher builds a watcher. Pass emitEvents=false for one-shot summaries
@@ -458,10 +461,16 @@ func (w *Watcher) applyLine(ev CostEvent) (fresh, toolsAdded bool) {
 	if ev.Tool == ToolClaudeCode && !ev.sidechain {
 		st.main = append(st.main, mainRequest{
 			ts:     ev.Timestamp,
+			model:  ev.Model,
 			input:  ev.Tokens.Input + ev.Tokens.CacheRead + ev.Tokens.CacheWrite,
 			usd:    ev.Cost.Total,
 			priced: ev.ModelPriced,
 		})
+	} else if ev.Tool == ToolClaudeCode {
+		if st.subagent == nil {
+			st.subagent = map[string]int{}
+		}
+		st.subagent[ev.Model]++
 	}
 
 	if ev.toolCalls != nil {
@@ -588,6 +597,12 @@ func (w *Watcher) summaryLocked(id string) SessionSummary {
 	summary.Signals = sessionSignals(summary, st.cost)
 	summary.MissingUsageRequests = w.missingUsageLocked(id)
 	summary.ContextGrowth = contextGrowth(st.main)
+	// Cursor feeds don't mark subagent requests, so a switch can't be told
+	// apart from a subagent: both fields stay null there.
+	if summary.Tool == ToolClaudeCode {
+		summary.ModelChanges = modelChanges(st.main)
+		summary.SubagentModels = subagentModels(st.subagent)
+	}
 	return summary
 }
 

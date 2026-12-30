@@ -389,6 +389,12 @@ type SessionSummary struct {
 	// ContextGrowth compares the latest main-thread requests with the first
 	// ones. Null when there is too little data. Set on one-shot summaries only.
 	ContextGrowth *ContextGrowth `json:"context_growth"`
+	// ModelChanges lists where the model recorded on a main-thread request
+	// differs from the previous one; SubagentModels counts subagent requests
+	// apart from them. Both reflect the local transcript only, not vendor-side
+	// routing. Set on one-shot Claude Code and Pi summaries; null for Cursor.
+	ModelChanges   []ModelChange   `json:"model_changes"`
+	SubagentModels []SubagentModel `json:"subagent_models"`
 }
 
 // SessionTotal is the flattened token+cost total for a session.
