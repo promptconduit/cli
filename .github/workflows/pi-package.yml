@@ -20,6 +20,16 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      # A manual run can pick any branch, and an npm version can't be reused.
+      - name: Refuse to run off main
+        env:
+          REF: ${{ github.ref }}
+        run: |
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "::error::the Pi package only publishes from main (got $REF)"
+            exit 1
+          fi
+
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v6
