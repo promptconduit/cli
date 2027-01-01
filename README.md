@@ -19,6 +19,12 @@ curl -fsSL https://promptconduit.dev/report | bash
 
 It downloads the CLI to a temporary folder, runs `promptconduit report` and deletes it. The report reads Claude Code's own transcripts in `~/.claude/projects`. Nothing is installed or uploaded.
 
+With the CLI installed, `promptconduit report --html` turns the same data into a page and opens it:
+
+![A month of Claude Code use drawn as a strip chart: one line per day, one stroke per ten minutes](docs/images/report.png)
+
+It shows every day in ten-minute strokes, what you could change and what each of those cost (expired prompt caches, heavy session starts, subagents on a premium model), and the prompts that cost the most. The page is one file in `~/.promptconduit/reports` that loads nothing from the network. It holds the start of some of your prompts, with secrets masked where they were recognized; `--no-prompts` leaves them out for a page you want to share.
+
 Turn your existing AI coding transcripts into reusable Claude Code skills — **no sign-up required**.
 
 ```bash
@@ -407,7 +413,8 @@ promptconduit mcp status --json      # where it is registered (machine-readable)
 |------|------------------|--------------|
 | `session_cost` | no | Cost of the current session (tokens, per-model USD) |
 | `cost_history` | no | Daily cost on this machine |
-| `cost_report` | no | Claude Code spend by day, model and repo, from its transcripts |
+| `cost_report` | no | Claude Code spend by day, model, repo, subagent and skill, what could cost less, and the most expensive prompts |
+| `cost_report_page` | no | The same report saved as an HTML page with charts (writes one file on this machine) |
 | `recent_sessions` | no | Recent sessions with their resume ids |
 | `setup_status` | no | What's installed, signed in, local or syncing |
 | `memory_search`, `memory_write` | no | Search and add to the [local memory](#memory-decisions-your-agents-remember) |

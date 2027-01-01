@@ -143,13 +143,29 @@ func mcpTools() []*mcp.Tool {
 		{
 			Name:  "cost_report",
 			Title: "Claude Code cost report",
-			Description: "Claude Code spend on this machine by day, model and repo, read straight from Claude Code's own transcripts, so it covers sessions from " +
-				"before PromptConduit was installed. USD at API list rates, subagents included. Models missing from the rate table count in unpriced_requests. No account needed.",
+			Description: "Claude Code spend on this machine by day, model, repo, subagent, skill and effort, read straight from Claude Code's own transcripts, so it covers " +
+				"sessions from before PromptConduit was installed. findings lists what could cost less, each with its USD, the reason and the fix (they overlap: never add them up). " +
+				"top_prompts has the most expensive prompts, secrets masked. USD at API list rates, subagents included. " +
+				"Models missing from the rate table count in unpriced_requests. No account needed.",
 			InputSchema: objectSchema(schemaProps{
-				"days": intProp("Number of days including today (default 30).", 1, maxCostDays),
+				"days":       intProp("Number of days including today (default 30).", 1, maxCostDays),
+				"no_prompts": boolProp("Leave out the text of the prompts."),
 			}),
 			Annotations: readOnly("Claude Code cost report"),
 			Handler:     toolCostReport,
+		},
+		{
+			Name:  "cost_report_page",
+			Title: "Claude Code cost report as a page",
+			Description: "Save the Claude Code cost report as one HTML page with charts (a timeline of every day, what to change, the most expensive prompts) in " +
+				"~/.promptconduit/reports and return its path. Use it when the user wants to see the report; open the path for them or tell them where it is. " +
+				"The page loads nothing from the network. It holds the start of some prompts unless no_prompts is set: set it for a page the user wants to share. No account needed.",
+			InputSchema: objectSchema(schemaProps{
+				"days":       intProp("Number of days including today (default 30).", 1, maxCostDays),
+				"no_prompts": boolProp("Leave out the text of the prompts."),
+			}),
+			Annotations: &mcp.Annotations{Title: "Claude Code cost report as a page", IdempotentHint: true},
+			Handler:     toolCostReportPage,
 		},
 		{
 			Name:  "cost_blocks",

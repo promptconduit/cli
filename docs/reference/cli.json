@@ -1354,7 +1354,7 @@
       "path": "promptconduit mcp",
       "usage": "promptconduit mcp [flags]",
       "short": "Run the PromptConduit MCP server so AI agents can use your cost data",
-      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, cost_report, recent_sessions, setup_status,\nmemory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
+      "long": "Run the PromptConduit Model Context Protocol server over stdio. Agents that\nspeak MCP (Claude Code, Cursor, Gemini CLI, Pi, ...) start it themselves and can\nthen answer \"what has this session cost?\" or \"are we on track for this\nmonth's AI budget?\" on their own.\n\n'promptconduit install' registers it for Claude Code, Cursor, Gemini CLI and Pi.\nTo manage the registration yourself:\n  promptconduit mcp install [tool...]     # default: every tool with hooks installed\n  promptconduit mcp uninstall [tool...]   # and stop re-adding it after upgrades\n  promptconduit mcp tools                 # list the tools agents see\n  promptconduit mcp status [--json]       # where it is registered\n\nLocal tools (session_cost, cost_history, cost_report, cost_report_page,\nrecent_sessions, setup_status, memory_search, memory_write) work on the Free tier and touch only files on\nthis machine. team_* tools need\n'promptconduit login' and a team.\n\nUsage events (which agent app, which tool) are off unless you run\n'promptconduit telemetry on'; --offline keeps them off regardless.",
       "example": "promptconduit mcp install           # register with every tool you use\npromptconduit mcp install cursor\npromptconduit mcp status --json\npromptconduit mcp tools",
       "flags": [
         {
@@ -1901,9 +1901,9 @@
     {
       "path": "promptconduit report",
       "usage": "promptconduit report [flags]",
-      "short": "What Claude Code cost you, by day, model and repo (100% local)",
-      "long": "Print what Claude Code cost over the last --days days, by day, model and repo.\n\nIt reads the transcripts Claude Code already keeps in ~/.claude/projects,\nsubagents included, so it works without hooks, setup or an account. It makes no\nnetwork request and sends no telemetry.\n\nAmounts are USD at API list rates. On a Pro or Max plan they show what the same\nusage would cost on the API, not what you pay. Claude Code deletes transcripts\nafter 30 days unless you raise cleanupPeriodDays in its settings, so a longer\nwindow may find nothing older.\n\nTo run it without installing the CLI:\n  curl -fsSL https://promptconduit.dev/report | bash",
-      "example": "promptconduit report\npromptconduit report --days 7\npromptconduit report --json",
+      "short": "What Claude Code cost you, where it went and what to change (100% local)",
+      "long": "Print what Claude Code cost over the last --days days, by day, model and repo,\nand what stands out: expired prompt caches, heavy session starts, subagents on a\npremium model.\n\nWith --html it makes a page instead and opens it: every day drawn in ten-minute\nstrokes, the most expensive prompts, and where each dollar went. The page is one\nfile that loads nothing from the network, saved in ~/.promptconduit/reports. It\nholds the start of some of your prompts, with secrets masked where they were\nrecognized; add --no-prompts for one to share.\n\nIt reads the transcripts Claude Code already keeps in ~/.claude/projects,\nsubagents included, so it works without hooks, setup or an account. It makes no\nnetwork request and sends no telemetry.\n\nAmounts are USD at API list rates. On a Pro or Max plan they show what the same\nusage would cost on the API, not what you pay. Claude Code deletes transcripts\nafter 30 days unless you raise cleanupPeriodDays in its settings, so a longer\nwindow may find nothing older.\n\nTo run it without installing the CLI:\n  curl -fsSL https://promptconduit.dev/report | bash",
+      "example": "promptconduit report\npromptconduit report --html\npromptconduit report --days 7\npromptconduit report --html --no-prompts -o cost.html\npromptconduit report --json",
       "flags": [
         {
           "name": "days",
@@ -1912,9 +1912,30 @@
           "usage": "number of local days to include (1-365)"
         },
         {
+          "name": "html",
+          "type": "bool",
+          "usage": "make a page with charts and open it in the browser"
+        },
+        {
           "name": "json",
           "type": "bool",
           "usage": "emit JSON instead of tables"
+        },
+        {
+          "name": "no-open",
+          "type": "bool",
+          "usage": "save the page without opening it"
+        },
+        {
+          "name": "no-prompts",
+          "type": "bool",
+          "usage": "leave out what you typed, in --html and --json"
+        },
+        {
+          "name": "output",
+          "shorthand": "o",
+          "type": "string",
+          "usage": "where to save the page (default: a file in ~/.promptconduit/reports)"
         }
       ]
     },

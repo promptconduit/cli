@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="en" data-brand="promptconduit">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<title>Claude Code cost report</title>
+<!--
+  Written by `promptconduit report --html`. Source: promptconduit/cli
+  internal/report/page.html. It loads nothing from the network, and every value
+  from your transcripts is written as text, never as HTML.
+  Fonts: IBM Plex, SIL Open Font License 1.1, (c) IBM Corp.
+-->
+<style>
+__REPORT_FONTS__
+:root {
+  --brand-ground: #fbfbf9; --brand-surface: #ffffff; --brand-ink: #1b1e23; --brand-muted: #545c66; --brand-faint: #6a717b;
+  --brand-line: #e4e5e1; --brand-line-strong: #c9cbc5; --brand-accent: #0e7490; --brand-accent-wash: #ecf7f9;
+  --brand-term: #14181d; --brand-term-line: #262c34; --brand-term-ink: #c4cbd4; --brand-term-muted: #8b949f;
+  --brand-term-cyan: #67e8f9; --brand-term-amber: #fcd34d;
+  --mono: 'Plex Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --sans: 'Plex Sans', -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--brand-ground); color: var(--brand-ink); font: 400 1rem/1.6 var(--sans); -webkit-text-size-adjust: 100%; }
+body { margin: 0; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ol, ul, dl, dd, figure { margin: 0; padding: 0; }
+a { color: var(--brand-accent); text-underline-offset: .18em; }
+button { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--brand-accent); outline-offset: 2px; }
+.page { max-width: 69rem; margin: 0 auto; padding: 0 1.5rem; }
+.num { font-variant-numeric: tabular-nums; }
+
+.mast { display: flex; align-items: center; gap: .6rem; padding-top: 1.5rem; font: 600 1rem/1 var(--mono); }
+.mast svg { width: 1.5rem; height: 1.5rem; display: block; }
+.mast span { margin-left: auto; font: 400 .875rem/1.4 var(--sans); color: var(--brand-muted); text-align: right; }
+
+h1 { font: 600 clamp(1.75rem, 4.6vw, 3rem)/1.15 var(--mono); letter-spacing: -.035em; max-width: 21ch; margin-top: 3.5rem; text-wrap: balance; }
+.sum { margin-top: 1.1rem; max-width: 64ch; font-size: 1.0625rem; color: var(--brand-muted); }
+
+section { margin-top: 5rem; }
+.slug { font: 400 .8125rem/1.4 var(--mono); color: var(--brand-accent); }
+.slug::before { content: '» '; color: var(--brand-faint); }
+h2 { font: 600 1.5rem/1.3 var(--mono); letter-spacing: -.02em; margin-top: .35rem; text-wrap: balance; }
+.lead { margin-top: .6rem; max-width: 64ch; color: var(--brand-muted); }
+
+/* The record: a strip chart, one line per day, like a seismograph drum. */
+.record { margin-top: 2.5rem; background: var(--brand-term); border: 1px solid var(--brand-term-line); border-radius: 6px; color: var(--brand-term-ink); font: 400 .8125rem/1.5 var(--mono); position: relative; }
+.record :focus-visible { outline-color: var(--brand-term-cyan); outline-offset: -2px; }
+.record .top { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; padding: 1rem 1.25rem .25rem; color: var(--brand-term-muted); }
+.record .key { display: inline-flex; align-items: center; gap: .5rem; }
+.record .key i { width: 2px; height: .8rem; border-radius: 1px; background: var(--brand-term-amber); }
+.drum { padding: .25rem 0 .5rem; }
+.line { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 6.5rem; width: 100%; padding: 0 1.25rem; align-items: center; background: none; border: 0; text-align: left; cursor: pointer; color: var(--brand-term-muted); font: inherit; }
+.line svg { display: block; width: 100%; overflow: visible; pointer-events: none; }
+.line .usd { text-align: right; }
+.line:hover { background: rgb(255 255 255 / .03); }
+.line[aria-pressed=true] { background: rgb(103 232 249 / .07); color: var(--brand-term-ink); }
+.line[aria-pressed=true] .date::before { content: '» '; color: var(--brand-term-cyan); margin-left: -1.05em; }
+.line .base { stroke: var(--brand-term-line); }
+.line .wave { stroke: var(--brand-term-cyan); opacity: .7; }
+.line:hover .wave, .line[aria-pressed=true] .wave { opacity: 1; }
+.line .lost { stroke: var(--brand-term-amber); }
+.line .cross { stroke: var(--brand-term-ink); opacity: 0; }
+.hours { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 6.5rem; padding: 0 1.25rem; color: var(--brand-term-muted); font-size: .75rem; }
+.hours div { grid-column: 2; display: flex; justify-content: space-between; }
+
+.dayview { border-top: 1px solid var(--brand-term-line); padding: 1.1rem 1.25rem 1.25rem; }
+.dayview h3 { font: 600 1rem/1.4 var(--mono); color: #fff; color: var(--brand-term-cyan); }
+.dayview p { color: var(--brand-term-ink); font-family: var(--sans); font-size: .9375rem; margin-top: .15rem; }
+.lanes { margin-top: .9rem; }
+.lane { display: grid; grid-template-columns: 16.5rem minmax(0, 1fr) 6.5rem; align-items: start; padding: .25rem 0; border-top: 1px solid var(--brand-term-line); }
+.lane .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 1rem; direction: rtl; text-align: left; }
+.lane .usd { text-align: right; color: var(--brand-term-muted); }
+.lane .track { position: relative; margin-top: .25rem; }
+.span { position: absolute; height: 6px; min-width: 4px; padding: 0; border: 0; border-radius: 2px; background: var(--brand-term-cyan); opacity: .75; cursor: default; }
+.span::after { content: ''; position: absolute; inset: -1px -4px; }
+.span:hover, .span:focus-visible { opacity: 1; z-index: 1; }
+.lanes .hours { grid-template-columns: 16.5rem minmax(0, 1fr) 6.5rem; padding: .3rem 0 0; border-top: 1px solid var(--brand-term-line); }
+.more { margin-top: 1rem; background: none; border: 1px solid var(--brand-line-strong); border-radius: 4px; padding: .5rem .9rem; font: 400 .875rem/1.4 var(--mono); cursor: pointer; }
+.more:hover { border-color: var(--brand-ink); }
+.dayview .more { border-color: var(--brand-term-line); color: var(--brand-term-ink); }
+.dayview .more:hover { border-color: var(--brand-term-muted); }
+
+.tip { position: fixed; z-index: 10; max-width: 24rem; padding: .6rem .75rem; background: var(--brand-surface); color: var(--brand-ink); border: 1px solid var(--brand-line-strong); border-radius: 4px; font: 400 .8125rem/1.5 var(--sans); pointer-events: none; }
+.tip b { display: block; font: 600 .9375rem/1.4 var(--mono); }
+.tip span { display: block; color: var(--brand-muted); overflow-wrap: anywhere; }
+
+.found { list-style: none; margin-top: 1.75rem; border-bottom: 1px solid var(--brand-line); }
+.found li { display: grid; grid-template-columns: 11rem minmax(0, 1fr) minmax(0, 1fr); gap: .5rem 2.5rem; padding: 1.5rem 0; border-top: 1px solid var(--brand-line); }
+.found .amt { font: 600 1.5rem/1.3 var(--mono); letter-spacing: -.03em; }
+.found .amt small { display: block; font: 400 .875rem/1.5 var(--sans); letter-spacing: 0; color: var(--brand-muted); }
+.found h3 { font: 600 1.0625rem/1.4 var(--sans); }
+.found p { margin-top: .3rem; color: var(--brand-muted); font-size: .9375rem; }
+.found .fix { align-self: start; background: var(--brand-accent-wash); border-radius: 4px; padding: .8rem 1rem; }
+.found .fix p { color: var(--brand-ink); margin: 0; }
+code { font: 400 .9em var(--mono); overflow-wrap: anywhere; }
+
+.tabs { display: flex; flex-wrap: wrap; margin-top: 1.5rem; gap: .25rem 1.5rem; border-bottom: 1px solid var(--brand-line-strong); }
+.tabs button { background: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding: .5rem 0; font: 400 .9375rem/1.4 var(--mono); color: var(--brand-muted); cursor: pointer; }
+.tabs button:hover { color: var(--brand-ink); }
+.tabs button[aria-selected=true] { color: var(--brand-ink); font-weight: 600; border-color: var(--brand-accent); }
+table { width: 100%; border-collapse: collapse; margin-top: .5rem; font-size: .9375rem; }
+th { font: 400 .8125rem/1.4 var(--sans); color: var(--brand-faint); text-align: right; padding: .6rem 0 .4rem 1rem; }
+td { text-align: right; padding: .45rem 0 .45rem 1rem; border-top: 1px solid var(--brand-line); font-variant-numeric: tabular-nums; white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; padding-left: 0; width: 34%; max-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--mono); font-size: .875rem; }
+td:first-child { direction: rtl; } /* cut the start of a long name, not the repo */
+th:first-child { font: 400 .8125rem/1.4 var(--sans); }
+td.bar { width: 30%; }
+td.bar i, .pair i { display: block; height: .625rem; min-width: 2px; background: var(--brand-accent); border-radius: 0 3px 3px 0; }
+td.usd { font-weight: 600; }
+
+.pairs { margin-top: 1.5rem; display: grid; grid-template-columns: 9rem minmax(0, 1fr) minmax(0, 1fr); gap: .8rem 2.5rem; align-items: center; }
+.pairs .h { font-size: .8125rem; color: var(--brand-faint); }
+.pairs .k { font: 400 .9375rem/1.4 var(--mono); }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; align-items: center; gap: .75rem; font-variant-numeric: tabular-nums; font-size: .9375rem; }
+.pair.dim i { background: var(--brand-line-strong); }
+.pair span { text-align: right; }
+.pair em { font-style: normal; color: var(--brand-muted); }
+
+.asks { margin-top: 1.5rem; border-bottom: 1px solid var(--brand-line); }
+.asks details { border-top: 1px solid var(--brand-line); }
+.asks summary { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 1rem; gap: 0 1.5rem; padding: .9rem 0; cursor: pointer; list-style: none; }
+.asks summary::-webkit-details-marker { display: none; }
+.asks summary::after { grid-column: 3; grid-row: 1; content: '+'; font: 400 1rem/1.5 var(--mono); color: var(--brand-faint); }
+.asks details[open] summary::after { content: '–'; }
+.asks summary:hover .say { color: var(--brand-accent); }
+.asks .amt { font: 600 1rem/1.5 var(--mono); }
+.asks .say { overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.asks details[open] .say { display: block; }
+.asks .meta { grid-column: 2; font-size: .875rem; color: var(--brand-muted); }
+.asks .body { margin: 0 0 1.25rem 8.5rem; }
+.asks dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .9rem 1.5rem; }
+.asks dt { font-size: .8125rem; color: var(--brand-faint); }
+.asks dd { font-variant-numeric: tabular-nums; }
+.cmd { display: flex; align-items: center; gap: 1rem; margin-top: 1.1rem; background: var(--brand-term); color: var(--brand-term-ink); border-radius: 6px; padding: .6rem .6rem .6rem 1rem; font: 400 .875rem/1.5 var(--mono); }
+.cmd code { flex: 1; min-width: 0; }
+.cmd button { background: none; border: 1px solid var(--brand-term-line); border-radius: 4px; padding: .25rem .7rem; cursor: pointer; }
+.cmd button:hover { border-color: var(--brand-term-muted); }
+
+.notes { margin-top: 1.25rem; padding-left: 1.2rem; max-width: 68ch; color: var(--brand-muted); }
+.notes li { margin-top: .5rem; }
+footer { margin-top: 5rem; border-top: 1px solid var(--brand-line); color: var(--brand-muted); font-size: .9375rem; }
+footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap: .4rem; }
+
+@media (max-width: 48rem) {
+  .page { padding: 0 1.1rem; }
+  .mast span { display: none; }
+  h1 { margin-top: 2.25rem; }
+  section { margin-top: 3.75rem; }
+  .record { margin-left: -.6rem; margin-right: -.6rem; }
+  .record .top, .dayview { padding-left: .8rem; padding-right: .8rem; }
+  .line, .hours { grid-template-columns: 3.6rem minmax(0, 1fr) 4.4rem; padding: 0 .8rem; gap: 0 .4rem; }
+  .line .dow, .hours span:nth-child(even) { display: none; }
+  .line[aria-pressed=true] .date::before { content: none; }
+  .lane, .lanes .hours { grid-template-columns: minmax(0, 1fr) auto; padding-left: 0; padding-right: 0; }
+  .lane .track, .lanes .hours div { grid-column: 1 / -1; grid-row: 2; }
+  .found li { grid-template-columns: minmax(0, 1fr); }
+  .found .amt small { display: inline; margin-left: .5rem; }
+  td.bar, th.bar, td.opt, th.opt { display: none; }
+  th:first-child, td:first-child { width: 48%; }
+  .pairs { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+  .pairs .h { display: none; }
+  .pairs .k { margin-top: .8rem; }
+  .asks summary { grid-template-columns: minmax(0, 1fr) 1rem; }
+  .asks .say, .asks .meta { grid-column: 1; }
+  .asks summary::after { grid-column: 2; grid-row: 1; }
+  .asks .body { margin-left: 0; }
+}
+@media print {
+  .more, .cmd button { display: none; }
+  .record { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <div class="mast">
+      <svg viewBox="0 0 128 128" aria-hidden="true"><rect width="128" height="128" rx="28" fill="#14181d"/><path d="M24 64H40L52 96L68 32L80 64H104" fill="none" stroke="#67e8f9" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      promptconduit <span id="stamp"></span>
+    </div>
+    <h1 id="title">Claude Code cost report</h1>
+    <p class="sum" id="sum"></p>
+    <noscript><p class="sum">This page needs JavaScript to draw the report.</p></noscript>
+  </header>
+  <main id="main">
+    <figure class="record" id="record" aria-label="Cost through each day"></figure>
+    <section id="found"></section>
+    <section id="where"></section>
+    <section id="kinds"></section>
+    <section id="asks"></section>
+    <section id="notes"></section>
+  </main>
+</div>
+<footer><div class="page">
+  <p>Made on this machine with <a href="https://promptconduit.dev/?utm_source=cli&amp;utm_campaign=report-html" rel="noopener">PromptConduit</a>. Nothing was uploaded.</p>
+  <p>Claude Code deletes transcripts after 30 days by default. <a href="https://promptconduit.dev/pricing?utm_source=cli&amp;utm_campaign=report-html-pro" rel="noopener">Pro</a> keeps 90 days of cost history, and <a href="https://promptconduit.dev/pricing?utm_source=cli&amp;utm_campaign=report-html-team" rel="noopener">Team</a> shows spend by member, repo and pull request.</p>
+</div></footer>
+<div class="tip" id="tip" role="status" hidden></div>
+<script type="application/json" id="data">__REPORT_DATA__</script>
+<script>
+(function () {
+  'use strict';
+  var R = JSON.parse(document.getElementById('data').textContent);
+  var $ = function (id) { return document.getElementById(id); };
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = String(text);
+    return n;
+  }
+  function put(parent) {
+    for (var i = 1; i < arguments.length; i++) if (arguments[i]) parent.appendChild(arguments[i]);
+    return parent;
+  }
+  var NS = 'http://www.w3.org/2000/svg';
+  function shape(tag, attrs) {
+    var n = document.createElementNS(NS, tag);
+    Object.keys(attrs).forEach(function (k) { n.setAttribute(k, attrs[k]); });
+    return n;
+  }
+  function list(v) { return Array.isArray(v) ? v : []; }
+  function usd(v) {
+    if (v > 0 && v < 0.01) return 'under $0.01';
+    return '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function num(n) { return n.toLocaleString('en-US'); }
+  function tok(n) {
+    return n >= 999.5e6 ? (n / 1e9).toFixed(1) + 'B' : n >= 999.5e3 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? Math.round(n / 1e3) + 'K' : String(n);
+  }
+  function many(n, one) { return num(n) + ' ' + one + (n === 1 ? '' : 's'); }
+  function pct(a, b) {
+    if (!b) return '0%';
+    var p = 100 * a / b;
+    return p > 0 && p < 0.1 ? 'under 0.1%' : p.toFixed(p < 9.95 ? 1 : 0) + '%';
+  }
+  function local(date) { var p = date.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }
+  function long(date, year) { return local(date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: year ? 'numeric' : undefined }); }
+  function clock(min) { return String(Math.floor(min / 60) % 24).padStart(2, '0') + ':' + String(min % 60).padStart(2, '0'); }
+  // Backticks in our own sentences mark commands.
+  function prose(tag, text) {
+    var n = el(tag);
+    String(text).split(/(`[^`]+`)/).forEach(function (p) {
+      n.appendChild(p[0] === '`' ? el('code', '', p.slice(1, -1)) : document.createTextNode(p));
+    });
+    return n;
+  }
+  function head(id, slug, title, lead) {
+    return put($(id), el('p', 'slug', slug), el('h2', '', title), lead ? prose('p', lead) : null);
+  }
+
+  // ---- tooltip --------------------------------------------------------------
+  var tip = $('tip');
+  function show(x, y, value, lines) {
+    tip.textContent = '';
+    tip.appendChild(el('b', '', value));
+    lines.forEach(function (l) { if (l) tip.appendChild(el('span', '', l)); });
+    tip.hidden = false;
+    var b = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(x + 14, innerWidth - b.width - 8)) + 'px';
+    tip.style.top = (y + 18 + b.height > innerHeight ? Math.max(8, y - b.height - 12) : y + 18) + 'px';
+  }
+  function hide() { tip.hidden = true; }
+  addEventListener('scroll', hide, { passive: true });
+
+  // ---- header ---------------------------------------------------------------
+  var repos = list(R.by_repo), strip = list(R.strip);
+  var partly = R.unpriced_requests > 0 ? 'at least ' : '';
+  $('title').textContent = 'Claude Code cost ' + partly + usd(R.usd) + ' in ' + many(R.window_days, 'day') + '.';
+  document.title = 'Claude Code cost, ' + long(R.from) + ' to ' + long(R.to, true);
+  $('stamp').textContent = (R.from === R.to ? '' : long(R.from) + ' to ') + long(R.to, true);
+  $('sum').textContent = many(R.sessions, 'session') + ' in ' + many(repos.length, 'repo') + ' made ' + many(R.requests, 'request') +
+    '. Amounts are API list prices. On a Pro or Max plan they show what the same work would cost on the API, not your bill.';
+  if (R.sample) $('sum').appendChild(el('strong', '', ' This is a sample: the repos, prompts and amounts are invented.'));
+
+  // ---- the record -----------------------------------------------------------
+  (function () {
+    var box = $('record');
+    var ROWS = 31, shown = strip.slice(-ROWS);
+    var all = [], pick = 0;
+    shown.forEach(function (d, i) {
+      list(d.bins).forEach(function (v) { if (v) all.push(v); });
+      if (d.usd > shown[pick].usd) pick = i;
+    });
+    // One huge stroke would flatten every other, so the tallest few are cut.
+    all.sort(function (a, b) { return a - b; });
+    var top = all.length ? all[Math.min(all.length - 1, Math.floor(all.length * .98))] : 1;
+    var cut = all.length && all[all.length - 1] > top;
+    var H = shown.length <= 8 ? 46 : shown.length <= 16 ? 34 : 24;
+    var t = put(el('div', 'top'), el('span', '', 'Each line is a day. Each stroke is ten minutes, and its height is what they cost: ' + usd(top) + (cut ? ' or more' : '') + ' at full height.'));
+    if (shown.some(function (d) { return d.expired; })) {
+      var k = put(el('span', 'key'), el('i'));
+      k.appendChild(document.createTextNode('the part spent storing an expired cache again'));
+      t.appendChild(k);
+    }
+    if (strip.length > ROWS) t.appendChild(el('span', '', 'The last ' + ROWS + ' days are drawn. Everything else on this page covers all ' + strip.length + '.'));
+    box.appendChild(t);
+
+    var drum = el('div', 'drum'), view = el('div', 'dayview'), lines = [];
+    view.setAttribute('aria-live', 'polite');
+    shown.forEach(function (d, i) {
+      var b = el('button', 'line');
+      b.type = 'button';
+      var when = local(d.date), name = el('span', 'date');
+      put(name, el('span', 'dow', when.toLocaleDateString('en-US', { weekday: 'short' }) + ' '), document.createTextNode(when.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })));
+      var svg = shape('svg', { viewBox: '0 0 1440 ' + H, height: H, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+      put(b, name, svg, el('span', 'usd num', d.usd ? usd(d.usd) : ''));
+      b.setAttribute('aria-label', long(d.date) + ', ' + (d.usd ? usd(d.usd) + ', ' + many(d.sessions, 'session') : 'no usage'));
+      b.addEventListener('click', function () { choose(i); });
+      b.addEventListener('keydown', function (e) {
+        var to = e.key === 'ArrowDown' ? i + 1 : e.key === 'ArrowUp' ? i - 1 : -1;
+        if (to < 0 || to >= shown.length) return;
+        e.preventDefault(); lines[to].focus(); choose(to);
+      });
+      b.addEventListener('pointermove', function (e) {
+        var r = svg.getBoundingClientRect(), bin = Math.floor((e.clientX - r.left) / r.width * 144);
+        if (bin < 0 || bin > 143) { leave(); return; }
+        var cross = svg.querySelector('.cross');
+        cross.setAttribute('x1', bin * 10 + 5); cross.setAttribute('x2', bin * 10 + 5); cross.style.opacity = .35;
+        var v = list(d.bins)[bin] || 0, work = {}, n = 0;
+        list(d.repos).forEach(function (p) {
+          p.spans.forEach(function (s) { if (s.start < bin * 10 + 10 && s.end >= bin * 10) { work[p.name] = 1; n++; } });
+        });
+        var names = Object.keys(work), lost = d.expired && d.expired[bin];
+        show(e.clientX, e.clientY, usd(v), [long(d.date) + ', ' + clock(bin * 10) + ' to ' + clock(bin * 10 + 10),
+          n ? many(n, 'session') + ' at work in ' + names.slice(0, 3).join(', ') + (names.length > 3 ? ' and ' + (names.length - 3) + ' more' : '') : '',
+          lost ? usd(lost) + ' of it stored an expired cache again' : '']);
+      });
+      function leave() { hide(); svg.querySelector('.cross').style.opacity = 0; }
+      b.addEventListener('pointerleave', leave);
+      lines.push(b); drum.appendChild(b);
+      draw(svg, d);
+    });
+    function draw(svg, d) {
+      // Strokes are linear in dollars and may cross into the next line, as on
+      // a real drum.
+      var mid = H / 2, reach = H * .62, wave = '', lost = '';
+      svg.appendChild(shape('line', { class: 'base', x1: 0, x2: 1440, y1: mid, y2: mid, 'vector-effect': 'non-scaling-stroke' }));
+      function stroke(x, h) { return 'M' + x + ' ' + (mid - h).toFixed(1) + 'V' + (mid + h).toFixed(1); }
+      list(d.bins).forEach(function (v, i) {
+        if (!v) return;
+        var h = Math.max(1, Math.min(1, v / top) * reach), part = (d.expired && d.expired[i] || 0) / v;
+        wave += stroke(i * 10 + 5, h);
+        if (h * part >= .5) lost += stroke(i * 10 + 5, h * Math.min(1, part));
+      });
+      [['wave', wave], ['lost', lost]].forEach(function (p) {
+        if (p[1]) svg.appendChild(shape('path', { class: p[0], d: p[1], 'stroke-width': 2, 'vector-effect': 'non-scaling-stroke' }));
+      });
+      svg.appendChild(shape('line', { class: 'cross', y1: 0, y2: H, 'vector-effect': 'non-scaling-stroke' }));
+    }
+    function hours() {
+      var h = el('div', 'hours'), d = el('div');
+      ['00:00', '06:00', '12:00', '18:00', '24:00'].forEach(function (x) { d.appendChild(el('span', '', x)); });
+      h.setAttribute('aria-hidden', 'true');
+      return put(h, d);
+    }
+    put(box, drum); drum.appendChild(hours()); box.appendChild(view);
+
+    function choose(i) {
+      lines.forEach(function (b, j) { b.setAttribute('aria-pressed', String(i === j)); });
+      var d = shown[i];
+      view.textContent = '';
+      view.appendChild(el('h3', '', local(d.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })));
+      if (!d.requests) { view.appendChild(el('p', '', 'No Claude Code usage on this day.')); return; }
+      view.appendChild(el('p', '', usd(d.usd) + ' over ' + many(d.sessions, 'session') + ' in ' + many(d.repos.length, 'repo') + '. At the busiest moment ' + many(d.peak, 'session') + (d.peak === 1 ? ' was' : ' were') + ' at work.'));
+      var box2 = el('div', 'lanes'), LIMIT = 10;
+      d.repos.slice(0, LIMIT).forEach(lane);
+      if (d.repos.length > LIMIT) {
+        var more = el('button', 'more', 'Show ' + (d.repos.length - LIMIT) + ' more repos');
+        more.type = 'button';
+        more.addEventListener('click', function () {
+          more.remove();
+          var foot = box2.lastChild;
+          d.repos.slice(LIMIT).forEach(lane);
+          box2.appendChild(foot);
+        });
+      }
+      box2.appendChild(hours());
+      put(view, box2, more);
+      function lane(p) {
+        var row = el('div', 'lane'), track = el('div', 'track'), ends = [];
+        var name = el('span', 'name'); name.appendChild(el('bdi', '', p.name)); name.title = p.name;
+        p.spans.forEach(function (s) {
+          // Sessions that overlap stack.
+          var at = 0;
+          while (at < ends.length && ends[at] > s.start) at++;
+          ends[at] = Math.max(s.end, s.start + 8);
+          var b = el('button', 'span');
+          b.type = 'button';
+          b.style.left = s.start / 14.4 + '%';
+          b.style.width = Math.max(0, s.end - s.start) / 14.4 + '%';
+          b.style.top = at * 8 + 'px';
+          var facts = [clock(s.start) + ' to ' + clock(s.end) + ', ' + many(s.requests, 'request'), s.title];
+          b.setAttribute('aria-label', usd(s.usd) + ', ' + facts.filter(Boolean).join('. '));
+          b.addEventListener('pointermove', function (e) { show(e.clientX, e.clientY, usd(s.usd), facts); });
+          b.addEventListener('focus', function () { var r = b.getBoundingClientRect(); show(r.left, r.bottom - 10, usd(s.usd), facts); });
+          b.addEventListener('pointerleave', hide); b.addEventListener('blur', hide);
+          track.appendChild(b);
+        });
+        track.style.height = Math.max(1, ends.length) * 8 + 6 + 'px';
+        box2.appendChild(put(row, name, track, el('span', 'usd num', usd(p.usd))));
+      }
+    }
+    choose(pick);
+  })();
+
+  // ---- what stands out ------------------------------------------------------
+  (function () {
+    var f = list(R.findings);
+    if (!f.length) {
+      head('found', 'what_stands_out', 'Nothing stands out');
+      $('found').appendChild(el('p', 'lead', 'No habit we check for made up 1% of the total or more: expired caches, model switches, heavy session starts, subagents on a premium model, very long conversations.'));
+      return;
+    }
+    head('found', 'what_stands_out', 'What you could change');
+    $('found').appendChild(el('p', 'lead', 'Worked out from token counts, largest first. They overlap, so don’t add them up, and some of each is the normal price of the work.'));
+    var ol = el('ol', 'found');
+    f.forEach(function (x) {
+      var amt = el('div', 'amt', usd(x.usd));
+      amt.appendChild(el('small', '', pct(x.usd, R.usd) + ' of the total'));
+      ol.appendChild(put(el('li'), amt, put(el('div'), el('h3', '', x.title), prose('p', x.why)), put(el('div', 'fix'), prose('p', x.fix))));
+    });
+    $('found').appendChild(ol);
+  })();
+
+  // ---- where it went --------------------------------------------------------
+  (function () {
+    var cuts = [['Repo', 'by_repo'], ['Model', 'by_model'], ['Subagent', 'by_subagent'], ['Skill', 'by_skill'], ['Effort', 'by_effort']]
+      .filter(function (c) { return list(R[c[1]]).length; });
+    head('where', 'where_it_went', 'Where it went');
+    var tabs = el('div', 'tabs'), panel = el('div'), buttons = [];
+    tabs.setAttribute('role', 'tablist'); tabs.setAttribute('aria-label', 'Break the cost down by');
+    panel.id = 'cut'; panel.setAttribute('role', 'tabpanel');
+    cuts.forEach(function (c, i) {
+      var b = el('button', '', c[0]);
+      b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-controls', 'cut');
+      b.addEventListener('click', function () { open(i, false); });
+      b.addEventListener('keydown', function (e) {
+        var to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : -1;
+        if (to >= 0 && to < cuts.length) { open(to, false); buttons[to].focus(); }
+      });
+      buttons.push(b); tabs.appendChild(b);
+    });
+    put($('where'), tabs, panel);
+    function open(i, all) {
+      buttons.forEach(function (b, j) { b.setAttribute('aria-selected', String(i === j)); b.tabIndex = i === j ? 0 : -1; });
+      var rows = list(R[cuts[i][1]]), some = all ? rows : rows.slice(0, 12), sum = 0;
+      rows.forEach(function (r) { sum += r.usd; });
+      panel.textContent = '';
+      var tr = el('tr');
+      [[cuts[i][0], ''], ['', 'bar'], ['Cost', ''], ['Share', ''], ['Requests', 'opt'], ['Tokens', 'opt']].forEach(function (h) { var th = el('th', h[1], h[0]); th.scope = 'col'; tr.appendChild(th); });
+      var body = el('tbody');
+      some.forEach(function (r) {
+        var bar = el('td', 'bar'), fill = el('i'), name = el('td');
+        fill.style.width = (rows[0].usd ? 100 * r.usd / rows[0].usd : 0) + '%';
+        bar.appendChild(fill); name.appendChild(el('bdi', '', r.name)); name.title = r.name;
+        var none = r.unpriced_requests === r.requests;
+        body.appendChild(put(el('tr'), name, bar, el('td', 'usd', none ? 'no known price' : usd(r.usd)), el('td', '', none ? '' : pct(r.usd, R.usd)), el('td', 'opt', num(r.requests)), el('td', 'opt', tok(r.tokens))));
+      });
+      panel.appendChild(put(el('table'), put(el('thead'), tr), body));
+      var part = { by_subagent: 'Subagents made ', by_skill: 'Requests made while a skill was active are ' }[cuts[i][1]];
+      if (part) { var p = el('p', 'lead', part + pct(sum, R.usd) + ' of the total.'); panel.appendChild(p); }
+      if (some.length < rows.length) {
+        var more = el('button', 'more', 'Show all ' + rows.length);
+        more.type = 'button';
+        more.addEventListener('click', function () { open(i, true); });
+        panel.appendChild(more);
+      }
+    }
+    open(0, false);
+  })();
+
+  // ---- tokens against dollars ----------------------------------------------
+  (function () {
+    var k = list(R.by_token_kind), total = 0, by = {};
+    k.forEach(function (x) { total += x.tokens; by[x.name] = x; });
+    var reads = by['cache reads'] || { tokens: 0, usd: 0 };
+    head('kinds', 'tokens_and_dollars', 'Cache reads were ' + pct(reads.tokens, total) + ' of the tokens and ' + pct(reads.usd, R.usd) + ' of the cost');
+    $('kinds').appendChild(el('p', 'lead', 'A raw token count says little about cost, because each kind of token has its own price. Without the prompt cache, the same reads would have cost ' + usd(R.cache_saved_usd) + ' more.'));
+    var g = el('div', 'pairs');
+    put(g, el('span', 'h'), el('span', 'h', 'Share of tokens'), el('span', 'h', 'Share of cost'));
+    k.forEach(function (x) {
+      put(g, el('span', 'k', x.name), pair(x.tokens, total, tok(x.tokens), 'dim'), pair(x.usd, R.usd, usd(x.usd), ''));
+    });
+    $('kinds').appendChild(g);
+    function pair(v, of, label, cls) {
+      var d = el('div', 'pair ' + cls), i = el('i'), s = el('span', '', pct(v, of) + ' ');
+      i.style.width = (of ? 100 * v / of : 0) + '%';
+      s.appendChild(el('em', '', label));
+      return put(d, put(el('div'), i), s);
+    }
+  })();
+
+  // ---- prompts --------------------------------------------------------------
+  (function () {
+    var all = list(R.top_prompts), SOME = 8;
+    if (!all.length) { $('asks').remove(); return; }
+    head('asks', 'most_expensive_prompts', 'The prompts that cost the most');
+    $('asks').appendChild(el('p', 'lead', 'Each amount covers everything the prompt set off, subagents and background tasks included. Open one for what drove it.'));
+    var box = el('div', 'asks');
+    $('asks').appendChild(box);
+    all.slice(0, SOME).forEach(add);
+    if (all.length > SOME) {
+      var more = el('button', 'more', 'Show ' + (all.length - SOME) + ' more');
+      more.type = 'button';
+      more.addEventListener('click', function () { more.remove(); all.slice(SOME).forEach(add); });
+      $('asks').appendChild(more);
+    }
+    function add(p) {
+      var at = new Date(p.time), d = el('details'), s = el('summary');
+      put(s, el('span', 'amt', usd(p.usd)), el('span', 'say', p.text || 'A prompt in ' + p.repo),
+        el('span', 'meta', p.repo + ', ' + at.toLocaleDateString('en-US', { month: 'long', day: 'numeric' }) + ' at ' + at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })));
+      var body = el('div', 'body'), dl = el('dl');
+      [['Share of the total', pct(p.usd, R.usd)], ['Requests', num(p.requests)], ['Model', p.model],
+        ['Ran for', p.minutes < 1 ? 'under a minute' : p.minutes < 90 ? many(Math.round(p.minutes), 'minute') : (p.minutes / 60).toFixed(1) + ' hours'],
+        ['Largest context', tok(p.peak_context_tokens) + ' tokens'],
+        ['Subagents', p.subagent_requests ? usd(p.subagent_usd) + ' in ' + many(p.subagent_requests, 'request') : 'none'],
+        ['Storing lost cache again', p.cache_rebuild_usd ? usd(p.cache_rebuild_usd) : 'none']
+      ].forEach(function (f) { dl.appendChild(put(el('div'), el('dt', '', f[0]), el('dd', '', f[1]))); });
+      body.appendChild(dl);
+      if (p.session_id) {
+        var cmd = el('div', 'cmd'), text = 'claude --resume ' + p.session_id, copy = el('button', '', 'Copy');
+        copy.type = 'button';
+        copy.addEventListener('click', function () {
+          navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select the text to copy it'; });
+          setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
+        });
+        body.appendChild(put(cmd, el('code', '', text), copy));
+      }
+      box.appendChild(put(d, s, body));
+    }
+  })();
+
+  // ---- notes ----------------------------------------------------------------
+  (function () {
+    head('notes', 'how_to_read_it', 'How the numbers are made');
+    var ul = el('ul', 'notes');
+    function li(t) { ul.appendChild(prose('li', t)); }
+    li('Every request in the transcripts Claude Code keeps in `~/.claude/projects` is priced once, subagents included, even when a resumed session repeats it.');
+    li('Worktrees count as the repo they belong to. Times are this machine’s local time.');
+    li('An expired or lost cache counts when at least 20,000 tokens the previous request had carried were sent again at full price. Its amount is the extra over reading them from the cache. Compaction isn’t counted.');
+    if (R.unpriced_requests) li(many(R.unpriced_requests, 'request') + ' used a model with no known price, so the total is a lower bound.');
+    Object.keys(R.fallback_models || {}).sort().forEach(function (m) { li(m + ' has no price of its own yet, so it uses the rates of ' + R.fallback_models[m] + '.'); });
+    if (R.unreadable_transcripts) li(many(R.unreadable_transcripts, 'transcript') + ' couldn’t be read to the end, so some usage may be missing.');
+    li(R.prompts_hidden ? 'Prompts were left out of this page with `--no-prompts`. Repo names are still in it.'
+      : 'This page holds the start of some of your prompts, with secrets masked where we recognized them. To make one you can share, add `--no-prompts`.');
+    $('notes').appendChild(ul);
+  })();
+})();
+</script>
+</body>
+</html>

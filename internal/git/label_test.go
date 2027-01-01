@@ -57,3 +57,23 @@ func TestRepoLabel(t *testing.T) {
 		}
 	}
 }
+
+func TestRepoLabelsMatchesRepoLabel(t *testing.T) {
+	repo := t.TempDir()
+	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
+		t.Skip("git not available")
+	}
+	if err := exec.Command("git", "-C", repo, "remote", "add", "origin", "git@github.com:acme/shop.git").Run(); err != nil {
+		t.Fatal(err)
+	}
+	dirs := []string{repo, filepath.Join(repo, "gone"), "/nowhere/else", ""}
+	got := RepoLabels(dirs)
+	for _, dir := range dirs {
+		if want := RepoLabel(dir); got[dir] != want {
+			t.Errorf("RepoLabels[%q] = %q, want %q", dir, got[dir], want)
+		}
+	}
+	if got[repo] != "acme/shop" || got[""] != "unknown" {
+		t.Errorf("got %v", got)
+	}
+}
