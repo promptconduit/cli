@@ -1962,7 +1962,8 @@
         }
       ],
       "subcommands": [
-        "resolve"
+        "resolve",
+        "waits"
       ]
     },
     {
@@ -1980,6 +1981,31 @@
           "name": "pid",
           "type": "string",
           "usage": "shell process id from the focused terminal"
+        }
+      ]
+    },
+    {
+      "path": "promptconduit sessions waits",
+      "usage": "promptconduit sessions waits [flags]",
+      "short": "How long finished turns waited for your next prompt",
+      "long": "Measure, from the local event log, how long your agents waited for you: the\ntime from a main-agent turn ending to the next prompt in the same session.\nReports the count, total and median wait per repository and day, and the peak\nnumber of sessions active at the same time. Subagent stops, a final turn with no\nfollowing prompt, and turns the agent resumed by itself after a background task\nare not waits. Gaps longer than --idle-cutoff (default 30m) count as away time\nand are reported separately.\n\nOnly events captured by installed hooks are covered, as far back as the log's\nretention window (30 days by default, see 'promptconduit prune'). Pi sessions\nare not in the event log. Reads only the local event log: no network, and no\naccount needed.",
+      "example": "promptconduit sessions waits\npromptconduit sessions waits --since 7d --json\npromptconduit sessions waits --idle-cutoff 1h",
+      "flags": [
+        {
+          "name": "idle-cutoff",
+          "type": "duration",
+          "default": "30m0s",
+          "usage": "gaps longer than this are away time"
+        },
+        {
+          "name": "json",
+          "type": "bool",
+          "usage": "emit JSON instead of a table"
+        },
+        {
+          "name": "since",
+          "type": "string",
+          "usage": "only events since then: 14d, 36h or a date (2026-12-01)"
         }
       ]
     },

@@ -28,6 +28,7 @@ Inventory of every user-facing capability of the `promptconduit` CLI, written fr
 ## Sessions
 
 - **`promptconduit sessions`** — lists recent resumable sessions from the local event log (worktree-aware directory, branch, session id) and, in the table view, warns about unsynced transcripts near Claude Code's deletion; `--since`, `--all`, `--under`, `--json`.
+- **`promptconduit sessions waits`** — how long finished turns waited for your next prompt, from the local event log (rotated files included): count, total and median wait per repository and day, and peak concurrent sessions. Subagent stops, unanswered final turns and background-task resumes are not waits; gaps above `--idle-cutoff` (default 30m) are reported separately as away time; `--since`, `--json`. Covers only events captured by installed hooks (not Pi session files), within the log's retention window. Local only, no account or network.
 - **`promptconduit sessions resolve --pid <pid>`** — maps a terminal shell PID to its Claude Code session (JSON).
 - **`promptconduit resume [session-id]`** — reopens a Claude Code session in the directory it ran in (`claude --resume`); partial ids accepted; `--print`.
 - **`promptconduit debug trace <session_id>`** — prints the correlation trace tree (prompts, tools, subagents) for a session.

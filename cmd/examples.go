@@ -33,6 +33,10 @@ func init() {
   promptconduit sessions --all --since 48h
   promptconduit sessions --under ~/code/my-repo --json`,
 
+		&sessionsWaitsCmd.Example: `  promptconduit sessions waits
+  promptconduit sessions waits --since 7d --json
+  promptconduit sessions waits --idle-cutoff 1h`,
+
 		&resumeCmd.Example: `  promptconduit resume                 # most recent interrupted session
   promptconduit resume 3f2a9c1e
   promptconduit resume 3f2a9c1e --print   # show the command instead of running it`,
