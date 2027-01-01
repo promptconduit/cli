@@ -140,6 +140,9 @@ td.usd { font-weight: 600; }
 .cmd button { background: none; border: 1px solid var(--brand-term-line); border-radius: 4px; padding: .25rem .7rem; cursor: pointer; }
 .cmd button:hover { border-color: var(--brand-term-muted); }
 
+.make { margin-top: 1.5rem; max-width: 46rem; }
+.make .cmd { margin-top: .5rem; }
+
 .notes { margin-top: 1.25rem; padding-left: 1.2rem; max-width: 68ch; color: var(--brand-muted); }
 .notes li { margin-top: .5rem; }
 footer { margin-top: 5rem; border-top: 1px solid var(--brand-line); color: var(--brand-muted); font-size: .9375rem; }
@@ -196,7 +199,7 @@ footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap:
   </main>
 </div>
 <footer><div class="page">
-  <p>Made on this machine with <a href="https://promptconduit.dev/?utm_source=cli&amp;utm_campaign=report-html" rel="noopener">PromptConduit</a>. Nothing was uploaded.</p>
+  <p id="made">Made on this machine with <a href="https://promptconduit.dev/?utm_source=cli&amp;utm_campaign=report-html" rel="noopener">PromptConduit</a>. Nothing was uploaded.</p>
   <p>Claude Code deletes transcripts after 30 days by default. <a href="https://promptconduit.dev/pricing?utm_source=cli&amp;utm_campaign=report-html-pro" rel="noopener">Pro</a> keeps 90 days of cost history, and <a href="https://promptconduit.dev/pricing?utm_source=cli&amp;utm_campaign=report-html-team" rel="noopener">Team</a> shows spend by member, repo and pull request.</p>
 </div></footer>
 <div class="tip" id="tip" role="status" hidden></div>
@@ -248,6 +251,15 @@ footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap:
     });
     return n;
   }
+  function command(text) {
+    var copy = el('button', '', 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', function () {
+      navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select the text to copy it'; });
+      setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
+    });
+    return put(el('div', 'cmd'), el('code', '', text), copy);
+  }
   function head(id, slug, title, lead) {
     return put($(id), el('p', 'slug', slug), el('h2', '', title), lead ? prose('p', lead) : null);
   }
@@ -274,7 +286,13 @@ footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap:
   $('stamp').textContent = (R.from === R.to ? '' : long(R.from) + ' to ') + long(R.to, true);
   $('sum').textContent = many(R.sessions, 'session') + ' in ' + many(repos.length, 'repo') + ' made ' + many(R.requests, 'request') +
     '. Amounts are API list prices. On a Pro or Max plan they show what the same work would cost on the API, not your bill.';
-  if (R.sample) $('sum').appendChild(el('strong', '', ' This is a sample: the repos, prompts and amounts are invented.'));
+  if (R.sample) {
+    $('sum').textContent += ' This is a sample: the repos, prompts and amounts are invented.';
+    var make = put(el('div', 'make'), el('p', '', 'Make your own. It reads the Claude Code sessions on your machine, installs nothing and uploads nothing:'),
+      command('curl -fsSL https://promptconduit.dev/report | bash -s -- --html'));
+    $('sum').parentNode.appendChild(make);
+    $('made').textContent = 'Made with PromptConduit from invented data.';
+  }
 
   // ---- the record -----------------------------------------------------------
   (function () {
@@ -522,13 +540,7 @@ footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap:
       ].forEach(function (f) { dl.appendChild(put(el('div'), el('dt', '', f[0]), el('dd', '', f[1]))); });
       body.appendChild(dl);
       if (p.session_id) {
-        var cmd = el('div', 'cmd'), text = 'claude --resume ' + p.session_id, copy = el('button', '', 'Copy');
-        copy.type = 'button';
-        copy.addEventListener('click', function () {
-          navigator.clipboard.writeText(text).then(function () { copy.textContent = 'Copied'; }, function () { copy.textContent = 'Select the text to copy it'; });
-          setTimeout(function () { copy.textContent = 'Copy'; }, 2000);
-        });
-        body.appendChild(put(cmd, el('code', '', text), copy));
+        body.appendChild(command('claude --resume ' + p.session_id));
       }
       box.appendChild(put(d, s, body));
     }
@@ -545,7 +557,7 @@ footer .page { padding-top: 1.75rem; padding-bottom: 3.5rem; display: grid; gap:
     if (R.unpriced_requests) li(many(R.unpriced_requests, 'request') + ' used a model with no known price, so the total is a lower bound.');
     Object.keys(R.fallback_models || {}).sort().forEach(function (m) { li(m + ' has no price of its own yet, so it uses the rates of ' + R.fallback_models[m] + '.'); });
     if (R.unreadable_transcripts) li(many(R.unreadable_transcripts, 'transcript') + ' couldn’t be read to the end, so some usage may be missing.');
-    li(R.prompts_hidden ? 'Prompts were left out of this page with `--no-prompts`. Repo names are still in it.'
+    if (!R.sample) li(R.prompts_hidden ? 'Prompts were left out of this page with `--no-prompts`. Repo names are still in it.'
       : 'This page holds the start of some of your prompts, with secrets masked where we recognized them. To make one you can share, add `--no-prompts`.');
     $('notes').appendChild(ul);
   })();
