@@ -266,6 +266,9 @@ type CostEvent struct {
 	toolCalls []toolCall
 	// sidechain marks a subagent request (never serialized).
 	sidechain bool
+	// What the request ran under, for local reports (never serialized). Empty
+	// in transcripts that don't record it.
+	effort, skill, agent string
 	// cwd is the request's full working directory (never serialized).
 	cwd string
 }

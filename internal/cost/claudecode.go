@@ -134,7 +134,12 @@ type ccLine struct {
 	Cwd       string `json:"cwd"`
 	// IsSidechain is true on subagent turns.
 	IsSidechain bool `json:"isSidechain"`
-	Message     struct {
+	// What the request ran under, in versions that record it.
+	Effort looseString `json:"effort"`
+	Skill  looseString `json:"attributionSkill"`
+	Agent  looseString `json:"attributionAgent"`
+
+	Message struct {
 		Model string `json:"model"`
 		// Content holds the assistant turn's blocks. We read only the `type`
 		// and (for tool_use) the `name` of each — never the `input`, which
@@ -154,6 +159,18 @@ type ccLine struct {
 			} `json:"cache_creation"`
 		} `json:"usage"`
 	} `json:"message"`
+}
+
+// looseString reads a JSON string and leaves any other type empty, so a field
+// that changes shape in a later Claude Code version can't cost us the request.
+type looseString string
+
+func (s *looseString) UnmarshalJSON(b []byte) error {
+	var v string
+	if json.Unmarshal(b, &v) == nil {
+		*s = looseString(v)
+	}
+	return nil
 }
 
 // ccContentBlock is the privacy-narrowed view of one assistant content block.
@@ -285,6 +302,9 @@ func ParseTranscriptLine(line []byte, table *PriceTable, sessionFallback string)
 		Signals:     computeSignals(tokens, c, l.Message.Model, priced, tools.Total),
 		toolCalls:   calls,
 		sidechain:   l.IsSidechain,
+		effort:      string(l.Effort),
+		skill:       string(l.Skill),
+		agent:       string(l.Agent),
 	}
 	return ev, dedupKey, true
 }

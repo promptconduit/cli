@@ -24,6 +24,18 @@ import (
 //go:embed viewer.html
 var viewerHTML string
 
+// FontFaces returns the viewer's embedded @font-face rules, so another local
+// page can use the same fonts without a second copy of them in the binary.
+func FontFaces() string {
+	var b strings.Builder
+	for _, line := range strings.Split(viewerHTML, "\n") {
+		if strings.HasPrefix(line, "@font-face{") {
+			b.WriteString(line + "\n")
+		}
+	}
+	return b.String()
+}
+
 const (
 	dataSlot  = "__SHARE_DATA__"
 	titleSlot = "__SHARE_TITLE__"

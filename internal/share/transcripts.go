@@ -357,7 +357,7 @@ func (r *reader) claudeLine(line []byte) {
 		if a.Type != "queued_command" || a.CommandMode != "prompt" || a.IsMeta || (a.Origin != nil && a.Origin.Kind != "human") {
 			return
 		}
-		if text := cleanPrompt(blockText(a.Prompt)); text != "" {
+		if text := CleanPrompt(blockText(a.Prompt)); text != "" {
 			r.time(rec.Timestamp)
 			r.prompt(rec.Timestamp, text, 0)
 		}
@@ -396,7 +396,7 @@ func (r *reader) claudeLine(line []byte) {
 			r.step(Step{Type: StepNote, Text: "Interrupted by the author"})
 			return
 		}
-		if text = cleanPrompt(text); text != "" || images > 0 {
+		if text = CleanPrompt(text); text != "" || images > 0 {
 			r.time(rec.Timestamp)
 			r.prompt(rec.Timestamp, text, images)
 		}
@@ -412,9 +412,9 @@ var (
 	reStamp    = regexp.MustCompile(`<timestamp>([^<]+)</timestamp>`)
 )
 
-// cleanPrompt returns what the author typed, without what the tool wrapped
+// CleanPrompt returns what the author typed, without what the tool wrapped
 // around it. A slash command reads as it was typed.
-func cleanPrompt(s string) string {
+func CleanPrompt(s string) string {
 	s = reInjected.ReplaceAllString(s, "")
 	if m := reCommand.FindStringSubmatch(s); m != nil {
 		cmd := m[1]
@@ -464,7 +464,7 @@ func (r *reader) cursorLine(line []byte) {
 		} else {
 			text = reStamp.ReplaceAllString(text, "")
 		}
-		if text = cleanPrompt(text); text != "" || images > 0 {
+		if text = CleanPrompt(text); text != "" || images > 0 {
 			r.time(at)
 			r.prompt(at, text, images)
 		}

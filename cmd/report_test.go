@@ -5,52 +5,23 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/promptconduit/cli/internal/cost"
+	"github.com/promptconduit/cli/internal/report"
 )
 
-func reportFixture() costReport {
-	now := time.Date(2026, 12, 29, 1, 0, 0, 0, time.FixedZone("UTC-5", -5*3600))
-	req := func(day int, session, model, cwd string, usd float64, priced bool) cost.ScannedRequest {
-		return cost.ScannedRequest{
-			// 03:00 UTC is still the previous day at UTC-5.
-			Time: time.Date(2026, 12, day, 3, 0, 0, 0, time.UTC), SessionID: session, Model: model, Cwd: cwd,
-			USD: usd, Priced: priced, Tokens: cost.Tokens{Input: 1000},
-		}
-	}
-	reqs := []cost.ScannedRequest{
-		req(28, "s1", "opus", "/w/a", 1200, true),
-		req(28, "s1", "haiku", "/w/a/sub", 34.5, true),
-		req(29, "s2", "mystery", "/w/b", 0, false),
-		req(30, "s3", "opus", "/w/b", 9, true), // after now
-	}
-	reqs[1].PricedAs = "haiku-old"
-	return buildCostReport(reqs, now, 7, func(cwd string) string { return "acme/" + strings.Split(cwd, "/")[2] })
-}
-
-func TestBuildCostReport(t *testing.T) {
-	rep := reportFixture()
-	if rep.From != "2026-12-23" || rep.To != "2026-12-29" || rep.Sessions != 2 || rep.Requests != 3 || rep.USD != 1234.5 || rep.Unpriced != 1 {
-		t.Fatalf("totals = %+v", rep)
-	}
-	names := func(rows []reportRow) string {
-		var n []string
-		for _, r := range rows {
-			n = append(n, r.Name)
-		}
-		return strings.Join(n, ",")
-	}
-	if got := names(rep.ByDay); got != "2026-12-28,2026-12-27" {
-		t.Errorf("days = %s", got)
-	}
-	if got := names(rep.ByModel); got != "opus,haiku,mystery" {
-		t.Errorf("models = %s", got)
-	}
-	if got := names(rep.ByRepo); got != "acme/a,acme/b" {
-		t.Errorf("repos = %s", got)
+func reportFixture() report.Report {
+	return report.Report{
+		From: "2026-12-23", To: "2026-12-29", Days: 7, Sessions: 2,
+		Row:            report.Row{Name: "total", USD: 1234.5, Requests: 3, Tokens: 3000, Unpriced: 1},
+		ByModel:        []report.Row{{Name: "opus", USD: 1200, Requests: 1}, {Name: "haiku", USD: 34.5, Requests: 1}, {Name: "mystery", Requests: 1, Unpriced: 1}},
+		FallbackModels: map[string]string{"haiku": "haiku-old"},
+		Findings: []report.Finding{
+			{USD: 300, Title: "First"}, {USD: 200, Title: "Second"}, {USD: 100, Title: "Third"}, {USD: 50, Title: "Fourth"},
+		},
 	}
 }
 
@@ -59,33 +30,27 @@ func TestRenderCostReport(t *testing.T) {
 	renderCostReport(&b, reportFixture())
 	for _, want := range []string{
 		"$1,234.50", "2 sessions, 3 requests", "97.2%", "unpriced", "lower bound", "rates of haiku-old",
-		"not your bill", "Nothing was uploaded", reportProURL, reportTeamURL,
+		"$300.00  First", "Third", "promptconduit report --html --days 7", "not your bill", "Nothing was uploaded", reportProURL, reportTeamURL,
 	} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("missing %q in:\n%s", want, b.String())
 		}
 	}
 
+	if strings.Contains(b.String(), "Fourth") {
+		t.Error("the terminal shows the top three findings only")
+	}
+
 	b.Reset()
-	renderCostReport(&b, costReport{Days: 30})
+	renderCostReport(&b, report.Report{Days: 30})
 	if !strings.Contains(b.String(), "No Claude Code usage found") || strings.Contains(b.String(), "Pro") {
 		t.Errorf("empty report:\n%s", b.String())
 	}
 }
 
-func TestDollars(t *testing.T) {
-	for v, want := range map[float64]string{0: "0.00", 999.999: "1,000.00", 1234567.8: "1,234,567.80", 12.3: "12.30"} {
-		if got := dollars(v); got != want {
-			t.Errorf("dollars(%v) = %q, want %q", v, got, want)
-		}
-	}
-}
-
-// The report promises no account, no upload and nothing left behind.
-func TestReportStaysQuietAndLocal(t *testing.T) {
-	if !skipUpdateCheckFor(reportCmd) {
-		t.Error("report must skip the update check, rate-card download, hook migration and telemetry ping")
-	}
+// claudeHome is a home directory with one Claude Code session in it.
+func claudeHome(t *testing.T) string {
+	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
@@ -94,18 +59,29 @@ func TestReportStaysQuietAndLocal(t *testing.T) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	line := `{"type":"assistant","requestId":"r1","sessionId":"s1","timestamp":"` + time.Now().UTC().Format(time.RFC3339) +
+	now := time.Now().UTC().Format(time.RFC3339)
+	lines := `{"type":"user","uuid":"u1","promptId":"p1","sessionId":"s1","timestamp":"` + now + `","cwd":"/nowhere/shop","message":{"content":"Fix the cart"}}` + "\n" +
+		`{"type":"assistant","requestId":"r1","sessionId":"s1","timestamp":"` + now +
 		`","cwd":"/nowhere/shop","message":{"model":"claude-sonnet-4-5","usage":{"input_tokens":1000,"output_tokens":1000}}}` + "\n"
-	if err := os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(line), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(lines), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	return home
+}
+
+// The report promises no account, no upload and nothing left behind.
+func TestReportStaysQuietAndLocal(t *testing.T) {
+	if !skipUpdateCheckFor(reportCmd) {
+		t.Error("report must skip the update check, rate-card download, hook migration and telemetry ping")
+	}
+	home := claudeHome(t)
 
 	r := callTool(t, "cost_report", `{}`)
-	var got costReport
+	var got report.Report
 	if err := json.Unmarshal([]byte(toolText(r)), &got); err != nil || r["isError"] == true {
 		t.Fatalf("cost_report = %v (%v)", r, err)
 	}
-	if got.Requests != 1 || got.USD <= 0 || len(got.ByRepo) != 1 || got.ByRepo[0].Name != "shop" {
+	if got.Requests != 1 || got.USD <= 0 || len(got.ByRepo) != 1 || got.ByRepo[0].Name != "shop" || len(got.TopPrompts) != 1 || got.TopPrompts[0].Text != "Fix the cart" {
 		t.Errorf("cost_report = %+v", got)
 	}
 	if r := callTool(t, "cost_report", `{"days":0.5}`); r["isError"] != true {
@@ -114,5 +90,49 @@ func TestReportStaysQuietAndLocal(t *testing.T) {
 	entries, err := os.ReadDir(home)
 	if err != nil || len(entries) != 1 {
 		t.Errorf("report left files behind: %v (%v)", entries, err)
+	}
+}
+
+func TestReportPage(t *testing.T) {
+	home := claudeHome(t)
+	r := callTool(t, "cost_report_page", `{"days":7}`)
+	var got struct {
+		Path            string `json:"path"`
+		ContainsPrompts bool   `json:"contains_prompts"`
+	}
+	if err := json.Unmarshal([]byte(toolText(r)), &got); err != nil || r["isError"] == true {
+		t.Fatalf("cost_report_page = %v (%v)", r, err)
+	}
+	if filepath.Dir(got.Path) != filepath.Join(home, ".promptconduit", "reports") || !got.ContainsPrompts {
+		t.Errorf("got %+v", got)
+	}
+	page, err := os.ReadFile(got.Path)
+	if err != nil || !strings.Contains(string(page), "Fix the cart") {
+		t.Fatalf("page is missing or has no prompt (%v)", err)
+	}
+	if info, err := os.Stat(got.Path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o600) {
+		t.Errorf("only the user may read the page: %v %v", info.Mode(), err)
+	}
+
+	r = callTool(t, "cost_report_page", `{"days":7,"no_prompts":true}`)
+	page, err = os.ReadFile(got.Path)
+	if err != nil || r["isError"] == true || strings.Contains(string(page), "Fix the cart") {
+		t.Errorf("no_prompts left a prompt in the page (%v)", err)
+	}
+}
+
+func TestReportFlagsThatNeedHTML(t *testing.T) {
+	for _, set := range []func(){
+		func() { reportJSON, reportHTML = true, true },
+		func() { reportOutput = "x.html" },
+		func() { reportNoOpen = true },
+	} {
+		reportDays = 30
+		set()
+		err := reportCmd.RunE(reportCmd, nil)
+		reportJSON, reportHTML, reportOutput, reportNoOpen = false, false, "", false
+		if err == nil || !strings.Contains(err.Error(), "--html") {
+			t.Errorf("err = %v", err)
+		}
 	}
 }
