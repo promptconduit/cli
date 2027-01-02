@@ -61,6 +61,31 @@ func TestResolvePrice_December2026Models(t *testing.T) {
 	}
 }
 
+// TestResolvePrice_January2027Rates pins the 2027-01-01 card: Google's
+// introductory Gemini 3.6/3.7/3.8 Flash price ended, and Cursor's Grok 5 Beta
+// got rows. An effort suffix must stay on the same row, so a 576k request is
+// never priced at the cheaper standard rate.
+func TestResolvePrice_January2027Rates(t *testing.T) {
+	tbl := mustTable(t)
+	for _, tc := range []struct {
+		model, key       string
+		in, out, cacheRd float64
+	}{
+		{"gemini-3.6-flash", "gemini-3.6-flash", 1.5e-6, 7.5e-6, 0.15e-6},
+		{"gemini-3.7-flash", "gemini-3.7-flash", 1.5e-6, 7.5e-6, 0.15e-6},
+		{"gemini-3.8-flash", "gemini-3.8-flash", 1.5e-6, 7.5e-6, 0.15e-6},
+		{"grok-5-beta", "grok-5-beta", 1e-6, 3e-6, 0.1e-6},
+		{"grok-5-beta-high", "grok-5-beta", 1e-6, 3e-6, 0.1e-6},
+		{"grok-5-beta-576k", "grok-5-beta-576k", 2e-6, 6e-6, 0.2e-6},
+		{"grok-5-beta-576k-high", "grok-5-beta-576k", 2e-6, 6e-6, 0.2e-6},
+	} {
+		key, mp, ok := tbl.resolve(tc.model)
+		if !ok || key != tc.key || !near(mp.Input, tc.in) || !near(mp.Output, tc.out) || !near(mp.CacheRead, tc.cacheRd) {
+			t.Errorf("%s: resolved to %q ok=%v, rates %+v", tc.model, key, ok, mp)
+		}
+	}
+}
+
 // TestCostForUsage_HaikuLongContext checks Haiku 5.5's two rate cards: a
 // prompt (input + cache read + cache write) of 100K tokens or fewer uses the
 // standard card; above that the whole request bills at the 5x card.
