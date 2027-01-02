@@ -19,6 +19,7 @@ concurrency: pi-package
 jobs:
   publish:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       # A manual run can pick any branch, and an npm version can't be reused.
       - name: Refuse to run off main
