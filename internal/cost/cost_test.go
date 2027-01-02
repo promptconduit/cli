@@ -123,7 +123,7 @@ func TestResolvePrice(t *testing.T) {
 	if !ok {
 		t.Fatal("gemini-3.6-flash should resolve")
 	}
-	if gem36.Input != 0.00000075 || gem36.Output != 0.00000375 {
+	if gem36.Input != 0.0000015 || gem36.Output != 0.0000075 {
 		t.Fatalf("gemini 3.6 rates wrong: in=%v out=%v", gem36.Input, gem36.Output)
 	}
 	if _, ok := tbl.ResolvePrice("gemini-3.8-flash"); !ok {
